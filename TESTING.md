@@ -36,7 +36,8 @@
 
 - Окружение: Linux container; GCC 14.2.0; CMake Release.
 - Команда: cmake -S . -B build-gcc -DCMAKE_BUILD_TYPE=Release && cmake --build build-gcc -j2 && ctest --test-dir build-gcc --output-on-failure && ./build-gcc/ace_strategy_tests.
-- Результат: конфигурация и сборка успешны; CTest 1/1; прямые assertions 15/15.
+- Результат для восстановленного локального архива: конфигурация и сборка успешны; CTest 1/1; прямые assertions 15/15.
+- Важно: исходники и тесты затем были перенесены в GitHub отдельными API-записями. Точный байтовый snapshot GitHub после этих записей не пересобирался в этой сессии. Следующий QA-run должен получить файлы с GitHub и выполнить clean build именно опубликованного HEAD.
 - Область: только переносимый планировщик; тесты не копируют реальные файлы.
 - Clang и ASan/UBSan — ранее зафиксированные результаты, не повторялись.
 - Windows, Explorer, устройства, сети и производительность не тестировались.
