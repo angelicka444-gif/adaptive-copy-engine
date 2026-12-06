@@ -1,0 +1,5 @@
+# Windows Explorer integration — design notes
+
+Интеграция пока не реализована. IExplorerCommand/IContextMenu подходят для команд контекстного меню; IDataObject и OleGetClipboard — для явной команды Paste with ACE; IDropTarget — только для областей, где расширение владеет drop target и может сохранить Copy/Move semantics; IFileOperation — для shell-aware операций ACE. ICopyHook может разрешить или запретить операцию, но не подменяет копирование.
+
+Нельзя обещать универсальный перехват Ctrl+C/Ctrl+V. Не использовать глобальные keyboard hooks, внедрение в Explorer или недокументированные хаки. Shell extension должна быть минимальной in-process прослойкой и передавать работу отдельному worker-процессу. Fallback к штатной операции обязателен. Undo/redo semantics требуют проверки; Ctrl+Z не обещать без тестов.
