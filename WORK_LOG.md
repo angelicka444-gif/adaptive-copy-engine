@@ -32,3 +32,13 @@
 - Выявлено расхождение лицензирования: восстановленный пакет содержал MIT LICENSE и утверждение о MIT, но постоянная память владельца фиксирует, что лицензия проекта не выбрана. Во избежание самовольного юридического решения LICENSE не импортировался; статус и licensing audit приведены к факту.
 - Не выполнялись Windows-сборка, shell QA, физические испытания устройств и бенчмарки.
 - Ранее названные локальные Git SHA не подтверждены доступной .git историей восстановленного каталога; не приписываются GitHub.
+
+
+## 2026-12-06 — Verify repository baseline and enforce strict buffer cap
+
+- Located the dedicated public repository `angelicka444-gif/adaptive-copy-engine` and read its mandatory `AGENTS.md`, `AI_CONTEXT.md`, `PROJECT_MEMORY.md`, `BACKUP_AND_RECOVERY.md`, requirements, decisions, roadmap and test records.
+- Verified that the repository already contained the earlier imported C++17 planner, CMake project and 15 deterministic tests; this corrected the previous session's mistaken assumption that no ACE repository/source was available.
+- Recovered the fuller working snapshot from `AdaptiveCopyEngine-prototype-2026-12-06.zip`, compared its planner scope with the repository and used the repository's existing code as the source of truth.
+- Found a remaining hard-cap edge case: if `min_buffer_per_io_bytes` exceeded `max_buffer_budget_bytes`, the old `max(min, max)` expression raised the effective hard cap. Fixed the budget calculation and invalid-input fallback so the configured maximum wins.
+- Added a regression test for minimum > maximum. GCC 14.2.0 Release, Clang 17 Release, and GCC Debug ASan+UBSan each passed CMake build, CTest 1/1 and all 16 assertions on Linux x86_64.
+- No Windows build, real copy, Shell integration, hardware benchmark or release was performed. No `LICENSE` file was added because the repository's owner-approved decision says the project licence remains unselected; the MIT file in the temporary archive was intentionally excluded.

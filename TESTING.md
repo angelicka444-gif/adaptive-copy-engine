@@ -41,3 +41,13 @@
 - Область: только переносимый планировщик; тесты не копируют реальные файлы.
 - Clang и ASan/UBSan — ранее зафиксированные результаты, не повторялись.
 - Windows, Explorer, устройства, сети и производительность не тестировались.
+
+
+## 2026-12-06 follow-up — strict hard buffer cap
+
+- Added a regression test where `min_buffer_per_io_bytes` is 1 MiB while `max_buffer_budget_bytes` is 512 KiB.
+- Expected and observed: returned total budget never exceeds the configured maximum.
+- GCC 14.2.0 Release: CMake configure/build passed, CTest 1/1 passed, 16/16 direct assertions passed.
+- Clang 17 Release: CMake configure/build passed, CTest 1/1 passed, 16/16 direct assertions passed.
+- GCC Debug with AddressSanitizer + UndefinedBehaviorSanitizer: CMake configure/build passed, CTest 1/1 passed, 16/16 direct assertions passed.
+- Environment: Linux x86_64 container; these are portable planner tests, not Windows integration or copy-engine tests.

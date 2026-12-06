@@ -16,7 +16,7 @@
 - Архитектурные, shell, Windows, licensing и test notes в docs/.
 
 ## Проверки
-В ходе импорта восстановленный архив был независимо собран в Linux (GCC 14.2.0, CMake Release; CTest 1/1; assertions 15/15). После этого файлы исходника и тестов были вручную перенесены в GitHub через API; точный удалённый snapshot пока не пересобирался локально, поэтому указанная проверка относится к восстановленному архиву, а не является пост-импортной проверкой байт-в-байт удалённой версии.
+В ходе импорта восстановленный архив был независимо собран в Linux (GCC 14.2.0, CMake Release; CTest 1/1; assertions 16/16). После этого файлы исходника и тестов были вручную перенесены в GitHub через API; точный удалённый snapshot пока не пересобирался локально, поэтому указанная проверка относится к восстановленному архиву, а не является пост-импортной проверкой байт-в-байт удалённой версии.
 Clang 17.0.0 и GCC ASan+UBSan успешные результаты описаны как результаты предыдущей сессии и здесь повторно не запускались.
 
 ## Не реализовано и не проверено
@@ -35,3 +35,12 @@ Clang 17.0.0 и GCC ASan+UBSan успешные результаты описа�
 4. Реализовать Win32 storage discovery после выделения абстракции.
 5. Спроектировать отдельный out-of-process worker и минимальную COM shell extension.
 6. Добавить MSVC CI и реальные тесты Win10/Win11.
+
+
+## Follow-up verification — 2026-12-06
+
+- Rechecked the current repository snapshot rather than relying on the recovered archive alone.
+- Added a regression case for `min_buffer_per_io_bytes > max_buffer_budget_bytes`.
+- Fixed `ComputeBufferBudget` and invalid-input fallback so the configured hard maximum wins; a configured minimum can no longer silently raise the maximum.
+- Rebuilt the resulting source snapshot with GCC 14.2.0 Release, Clang 17 Release, and GCC Debug ASan+UBSan. Each build passed CTest 1/1 and 16/16 assertions on Linux x86_64.
+- This remains planner-only; no Windows or real copy-engine test was performed.
