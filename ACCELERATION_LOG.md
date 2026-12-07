@@ -121,3 +121,18 @@ Only two historical acceleration runs and one main-development run were availabl
 ## Scope correction and handoff
 
 PR #12 changed `src/scanner.cpp` and `tests/scanner_tests.cpp`. That was outside the acceleration automation's permitted scope, which reserves product-source ownership (including scanner) for the main development executor. The change is merged and passes the CI matrix, but it is recorded here as a one-off scope deviation and handoff for the primary executor to review. Future acceleration runs must not modify CopyJob, planner, scanner, CLI or GUI sources; restrict work to CI, build tooling, developer workflow and process documentation.
+
+
+## CI build-time measurement and cache decision — 2026-12-08
+
+Measured from the successful main push run #15 at commit `26206bfd0b3c142ee72f90824a2371559caba5a2`:
+
+| Toolchain | Configure | Compile | CTest |
+|---|---:|---:|---:|
+| Ubuntu / GCC 15.2.0 | 1.4 s | 2.95 s | 0.84 s |
+| Ubuntu / Clang 21.1.8 | 2.6 s | 3.65 s | 0.50 s |
+| Windows / MSVC 19.52.37029.0 | 11.5 s | 10.40 s | 0.85 s |
+
+Decision: do **not** add compiler/CMake build caching yet. The Linux compile is under four seconds and the Windows compile about ten seconds; cache restore/save and cache-key invalidation could cost as much as the work being cached, while a stale build-directory cache risks hiding CMake configuration changes. Re-measure after CopyJob introduces substantially more translation units or external dependencies. Keep clean builds as the source of truth.
+
+The most effective measured CI reduction so far is the path filter: docs-only changes skip all three C++ runner jobs while the repository-integrity workflow still runs. This avoids unnecessary matrix work without weakening source-change coverage.
