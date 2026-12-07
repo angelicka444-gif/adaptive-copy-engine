@@ -51,3 +51,14 @@
 - Clang 17 Release: CMake configure/build passed, CTest 1/1 passed, 16/16 direct assertions passed.
 - GCC Debug with AddressSanitizer + UndefinedBehaviorSanitizer: CMake configure/build passed, CTest 1/1 passed, 16/16 direct assertions passed.
 - Environment: Linux x86_64 container; these are portable planner tests, not Windows integration or copy-engine tests.
+
+
+## 2026-12-07 — Scanner module (standalone harness)
+
+- Local source harness: /mnt/data/ace-scanner (temporary working directory; not part of repository).
+- GCC 14.2.0 Release: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j2 && ctest --test-dir build --output-on-failure — PASS, CTest 1/1; 12 assertions.
+- Clang 17 Release: same commands with -B build-clang -DCMAKE_CXX_COMPILER=clang++ — PASS, CTest 1/1; 12 assertions.
+- GCC 14.2.0 Debug ASan+UBSan: -B build-asan -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' -DCMAKE_EXE_LINKER_FLAGS='-fsanitize=address,undefined' — PASS, CTest 1/1; 12 assertions.
+- Final harness build logs contained no compiler warnings. Symlink-cycle test executed and passed on Linux.
+- Scope is the scanner source/test harness only. The repository combined top-level CMake build has not yet been run against the exact remote snapshot; Windows/MSVC and Win32 reparse-point branch are untested.
+- Missing-root error path tested. ACL-denied directory and a file disappearing during iteration are not yet deterministically tested.
