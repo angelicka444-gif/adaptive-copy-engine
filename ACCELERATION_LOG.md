@@ -1,0 +1,55 @@
+# ACE Acceleration Log
+
+This file records process improvements and measured execution evidence. It does not report product features as complete and does not replace the product work log.
+
+## Baseline — 2026-12-08
+
+Repository: `angelicka444-gif/adaptive-copy-engine`
+Branch observed: `main`
+Observed HEAD: `7f649d4fd73017b06dab4eb18a1f616f3a4d3355` (workflow run #68; queued at observation time)
+
+### CI evidence
+
+The only workflow currently present is `.github/workflows/repo-integrity.yml` ("Repository integrity"). It runs on pushes and pull requests to `main`, plus manual dispatch. Its sole job checks out the repository, sets up Python 3.12, and runs:
+
+```sh
+python tools/validate_project_docs.py
+```
+
+It does not configure CMake, compile C++, or run CTest. Therefore a green result is documentation-integrity evidence only, not build or test evidence.
+
+Measured recent run durations from GitHub Actions:
+- Run #67: 2026-12-07 10:50:56–10:51:07 UTC, 11 seconds end-to-end; job #67 took 7 seconds (10:51:00–10:51:07 UTC).
+- Run #66: 8 seconds end-to-end (10:50:48–10:50:56 UTC).
+- Run #65: 8 seconds end-to-end (10:50:46–10:50:54 UTC).
+- Run #64: 9 seconds end-to-end (10:50:37–10:50:46 UTC).
+
+These are short documentation checks, not measurements of C++ build/test duration. A burst of sequential push-triggered runs (#49–#67) occurred within a few minutes on 2026-12-07; this is evidence of repeated workflow invocations, but not enough to conclude that commits should be squashed or that the runs were avoidable.
+
+## Findings and safe next actions
+
+1. The clearest CI gap is absence of a real root CMake build/CTest workflow. Do not silently fold this into the documentation workflow or claim it is covered by the current green badge.
+2. The current product plan already has a separate scanner QA issue (#1) and a primary CopyJob issue (#2). This acceleration track must not duplicate scanner QA or modify product implementation. Any C++ CI change should be coordinated with the existing QA work so it supplies build evidence without creating a competing QA effort.
+3. No dependency installation or third-party package restore is currently visible in the root CMake configuration. Do not add a compiler/dependency cache speculatively; measure clean build time first. Caching a generated build directory can conceal stale configuration and is not justified by the present evidence.
+4. The documentation-only workflow is already very fast (8–11 seconds in the sampled runs). Optimizing it is not a meaningful current bottleneck. Prioritize adding missing build/test evidence over shaving seconds from this check.
+
+## Compact checkpoint protocol for subsequent agent runs
+
+At the start of each run, append or update a single checkpoint with:
+- observed UTC timestamp, branch, exact HEAD SHA, and clean/dirty working-tree state;
+- active issue/PR and its acceptance criteria;
+- exact files changed in the current run and files intentionally left untouched;
+- last successful configure/build/test commands and their actual results (or explicitly "not run");
+- one next executable action, not a broad list of ideas.
+
+Before committing:
+- re-check branch and HEAD to detect concurrent work;
+- inspect the complete diff and ensure no product-source files were changed by the acceleration track;
+- run only the checks relevant to the process/documentation change;
+- record actual results and commit SHA after the commit exists.
+
+On resumption, read this checkpoint and the current GitHub state first. Re-read project documents only when the active task requires them. Never treat a previous run's unverified plan as completed work.
+
+## Measurement policy
+
+Keep separate measurements for workflow wall time, job duration, CMake configure time, compilation time, CTest time, and useful completed work. Compare like-for-like runs on the same runner class and similar commit contents. Report medians over multiple runs where possible. Do not claim a speedup until an after-change measurement exists.
