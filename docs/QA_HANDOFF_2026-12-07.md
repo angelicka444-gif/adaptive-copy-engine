@@ -72,3 +72,8 @@ No new code increment was completed in this audit, so no release/tag/binary was 
 ## Verification update — 2026-12-08
 
 The root project has since passed full CMake configure/build/CTest on GCC 15.2.0, Clang 21.1.8 and MSVC 19.52.37029.0. The earlier "no root build" statement above is historical and superseded by the verified section in `docs/BUILD_REPORT_2026-12-07.md`. Main HEAD at the time of this update: `be444ae12ad4127f93cb92d21603576f08fcc20a`.
+
+
+## Scanner increment-error update — 2026-12-08
+
+The iterator advancement error path is no longer outstanding: scanner records the issue and stops immediately. A POSIX permission-denied subtree test verifies incomplete status and retained path/operation. PR #12 and main run #15 passed the GCC/Clang/MSVC CI matrix. Remaining work is entry-status and file-disappearance injection, concurrent mutation, and Windows runtime/ACL/reparse-point validation.

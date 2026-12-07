@@ -104,3 +104,11 @@ The first full root build exposed two compile blockers that were not caught by t
 - It does not close scanner error/race QA: deterministic entry-status failure, disappearance between enumeration and stat, iterator increment failure, ACL-denied directories and concurrent tree mutation remain outstanding.
 - Win32 reparse-point behavior is compiled by MSVC but not yet exercised by dedicated Windows runtime tests.
 - No CopyJob, real file-copy behavior, cancellation, integrity hashing, performance benchmark or Explorer integration is covered.
+
+
+## Scanner iterator error regression — 2026-12-08
+
+- Scanner now fails closed on `recursive_directory_iterator::increment(ec)`: record the issue and break immediately rather than clearing the error and continuing.
+- Added a POSIX permission-denied subtree regression test. On non-root POSIX runners it asserts that the scan is incomplete and the `iterate_directory` issue retains the denied directory path. Windows and root executions skip this specific permission test.
+- CI PR run #14 and main run #15 passed on GCC 15.2.0, Clang 21.1.8 and MSVC 19.52.37029.0; 2/2 CTest on each.
+- This does not close all scanner QA. Entry-status failure injection, file disappearance between enumeration and stat, concurrent mutation and Windows ACL/reparse-point runtime tests remain outstanding.
