@@ -19,3 +19,12 @@
 - GCC 14.2 Release, Clang 17 Release, and GCC 14.2 Debug ASan+UBSan standalone scanner harness: build passed, CTest 1/1 in each configuration; 12 assertions passed, no compiler warnings in the final local harness build.
 - The full repository CMake build was not executed in this environment. No Windows, access-denied ACL, disappearing-file race, or physical-device tests were performed.
 - Not a product release; no licence decision was made.
+
+
+## 2026-12-07 — Independent QA audit
+- Audited the published scanner implementation, root CMake registration, test cases, status docs and Git history.
+- Opened issue #1 for exact-root build validation and deterministic iterator/access/race failure testing.
+- Added docs/QA_HANDOFF_2026-12-07.md with the verified HEAD, source blob SHAs, limitations, current Windows baseline and next-session acceptance criteria.
+- Corrected PROJECT_STATUS.md: scanner is implemented; prior standalone harness results are not a full root-project build. The current environment could not resolve github.com for a local clone, so no build was claimed.
+- GitHub Actions Repository integrity run 47749369408 passed; no compile/test workflow result was found for audited HEAD.
+- No source code was changed, no binary/release/tag was produced, and no Windows/Shell/physical-device test was performed.
