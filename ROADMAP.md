@@ -57,3 +57,8 @@
 Этап A по исходному коду частично закрыт: C++17/CMake StrategyPlanner и тесты уже находятся в репозитории; portable builds подтверждены GCC/Clang/sanitizers. Этап A не считается полностью закрытым, пока не восстановлены все исходные журналы/спецификация и не подтверждён полный baseline Windows.
 
 Следующий приоритет: scanner API + тесты (threshold boundaries, overflow, inaccessible/disappearing entries, reparse points/cycles), затем CopyJob state machine и Windows device discovery. Обязательные пользовательские требования по Windows 10/11, Explorer integration и публикации каждого значимого инкремента см. `REQUIREMENTS.md` и `DECISIONS.md`.
+
+
+## Актуализация — 2026-12-07
+
+Scanner API и первые детерминированные тесты добавлены. Следующий приоритет — выделить тестируемую абстракцию перечисления файловой системы, чтобы воспроизводимо проверять access denied, исчезающие записи и ошибки итератора; затем интегрировать cancellation/progress без потери семантики ошибок. Win32 reparse-point detection требует сборки и теста на Windows. После этого — CopyJob state machine до реализации записи файлов.
