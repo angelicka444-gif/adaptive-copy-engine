@@ -44,3 +44,14 @@ Clang 17.0.0 и GCC ASan+UBSan успешные результаты описа�
 - Fixed `ComputeBufferBudget` and invalid-input fallback so the configured hard maximum wins; a configured minimum can no longer silently raise the maximum.
 - Rebuilt the resulting source snapshot with GCC 14.2.0 Release, Clang 17 Release, and GCC Debug ASan+UBSan. Each build passed CTest 1/1 and 16/16 assertions on Linux x86_64.
 - This remains planner-only; no Windows or real copy-engine test was performed.
+
+
+## Scanner increment — 2026-12-07
+
+Branch: main. Код scanner добавлен в include/adaptive_copy/scanner.hpp, src/scanner.cpp, tests/scanner_tests.cpp; root CMakeLists.txt получил ace_scanner и workload_scanner targets. Изменения опубликованы последовательными fast-forward commits; latest commit SHA следует брать из GitHub branch main.
+
+Реализовано: regular-file scan, recursive option, inclusive size thresholds, issue collection, checked uint64 accumulation, symlink skip и Win32 FILE_ATTRIBUTE_REPARSE_POINT skip (junction/reparse). Проверены 12 assertions в отдельном scanner CMake harness под GCC 14.2 Release, Clang 17 Release, GCC Debug ASan+UBSan; CTest 1/1 в каждом. Это не root-project clean build и не проверка Windows.
+
+Ограничения: root combined CMake build ещё не выполнен; Windows/MSVC и reparse branch не испытаны; ACL-denied и disappearing-entry cases не имеют deterministic tests; scan не snapshot-consistent, не отменяемый, без progress и per-file manifest. Planner и scanner — пока единственные функциональные модули. Реальное копирование, storage discovery, GUI, Shell extension, installer, integrity verification отсутствуют. Лицензия не выбрана.
+
+Следующая задача: ввести injectable enumeration/filesystem interface для deterministic error/race tests; затем добавить cancellation/progress contract. После этого — CopyJob state machine. Не заявлять Windows support до MSVC/Win10/Win11 QA.
