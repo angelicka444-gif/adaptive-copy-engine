@@ -1,0 +1,117 @@
+#include "adaptive_copy/scanner.hpp"
+
+#include <limits>
+
+namespace adaptive_copy {
+namespace {
+void AddIssue(ScanResult& result, const std::filesystem::path& path,
+              const char* operation, const std::error_code& error) {
+    result.complete = false;
+    result.issues.push_back({path, operation, error});
+}
+}
+
+WorkloadAccumulator::WorkloadAccumulator(ScanOptions options) noexcept
+    : options_(options) {}
+
+bool WorkloadAccumulator::AddFile(std::uint64_t size_bytes) noexcept {
+    if (overflowed_) return false;
+    constexpr auto max = std::numeric_limits<std::uint64_t>::max();
+    if (summary_.file_count == max || summary_.total_bytes > max - size_bytes) {
+        overflowed_ = true;
+        return false;
+    }
+    const bool small = size_bytes <= options_.small_file_threshold_bytes;
+    const bool large = size_bytes >= options_.large_file_threshold_bytes;
+    if ((small && summary_.small_file_count == max) ||
+        (large && summary_.large_file_count == max)) {
+        overflowed_ = true;
+        return false;
+    }
+    ++summary_.file_count;
+    summary_.total_bytes += size_bytes;
+    if (small) ++summary_.small_file_count;
+    if (large) ++summary_.large_file_count;
+    return true;
+}
+
+ScanResult ScanWorkload(const std::filesystem::path& root,
+                        const ScanOptions& options) {
+    ScanResult result;
+    if (options.small_file_threshold_bytes >= options.large_file_threshold_bytes) {
+        AddIssue(result, root, "validate_thresholds",
+                 std::make_error_code(std::errc::invalid_argument));
+        return result;
+    }
+    WorkloadAccumulator accumulator(options);
+    std::error_code ec;
+    const auto root_status = std::filesystem::symlink_status(root, ec);
+    if (ec) {
+        AddIssue(result, root, "symlink_status", ec);
+        return result;
+    }
+    if (std::filesystem::is_symlink(root_status)) {
+        AddIssue(result, root, "root_is_symlink",
+                 std::make_error_code(std::errc::operation_not_permitted));
+        return result;
+    }
+
+    auto add_file = [&](const std::filesystem::path& path) {
+        std::error_code size_error;
+        const auto size = std::filesystem::file_size(path, size_error);
+        if (size_error) {
+            AddIssue(result, path, "file_size", size_error);
+            return;
+        }
+        if (!accumulator.AddFile(size)) {
+            result.arithmetic_overflow = accumulator.Overflowed();
+            AddIssue(result, path, "accumulate",
+                     std::make_error_code(std::errc::value_too_large));
+        }
+    };
+
+    if (std::filesystem::is_regular_file(root_status)) {
+        add_file(root);
+        result.workload = accumulator.Summary();
+        result.arithmetic_overflow = accumulator.Overflowed();
+        return result;
+    }
+    if (!std::filesystem::is_directory(root_status)) {
+        AddIssue(result, root, "validate_root",
+                 std::make_error_code(std::errc::invalid_argument));
+        return result;
+    }
+
+    std::filesystem::recursive_directory_iterator it(root,
+        std::filesystem::directory_options::none, ec), end;
+    if (ec) {
+        AddIssue(result, root, "open_directory", ec);
+        return result;
+    }
+
+    while (it != end) {
+        const auto path = it->path();
+        std::error_code status_error;
+        const auto status = it->symlink_status(status_error);
+        if (status_error) {
+            AddIssue(result, path, "symlink_status", status_error);
+        } else if (std::filesystem::is_symlink(status)) {
+            // Do not traverse symlink/reparse-point directory targets.
+            it.disable_recursion_pending();
+        } else if (std::filesystem::is_directory(status) && !options.recursive) {
+            it.disable_recursion_pending();
+        } else if (std::filesystem::is_regular_file(status)) {
+            add_file(path);
+        }
+        it.increment(ec);
+        if (ec) {
+            AddIssue(result, path, "iterate_directory", ec);
+            ec.clear();
+        }
+    }
+    result.workload = accumulator.Summary();
+    result.arithmetic_overflow = accumulator.Overflowed();
+    return result;
+}
+
+} // namespace adaptive_copy
