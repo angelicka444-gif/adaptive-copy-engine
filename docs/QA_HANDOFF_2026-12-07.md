@@ -32,15 +32,23 @@ Microsoft's Release Health page currently lists Windows 11 26H2 as the newest GA
 - https://learn.microsoft.com/en-us/windows/release-health/status-windows-11-26h2
 No ACE test was run on these Windows builds. Windows 10 22H2 remains the compatibility floor; Home/Pro is out of ordinary support since 2025-10-14, and any test must record ESU enrollment/update state.
 
-## Next session — highest priority
-Work issue #1 first:
-1. Obtain a full checkout of the exact current main HEAD and record `git status`, `git rev-parse HEAD`.
-2. Run clean root-level CMake configure/build/CTest with GCC and Clang; record exact compiler/CMake versions and full outputs.
-3. Introduce a narrow injectable enumerator/filesystem seam rather than trying to make ACL/race tests depend on host permissions and timing.
-4. Deterministically simulate status failure, file disappearance, iterator increment failure and partial traversal; assert `complete=false`, issue path/operation/error retention, and no false-success summary.
-5. Decide and document the iterator error recovery policy before implementation. Prefer stopping traversal after iterator advancement failure if continuing cannot be proven safe; preserve already accumulated partial counts but mark incomplete.
-6. Add MSVC CI and run Windows tests on latest GA Windows 11 (currently 26H2, exact installed build/KB) and Windows 10 22H2 with ESU state recorded.
-7. Only then proceed to cancellation/progress design and CopyJob state machine; do not begin destructive file writes until overwrite/temporary-file/commit/cancel semantics have tests.
+## Next session — remaining scanner QA
+
+The root build/CTest and compiler matrix items are now complete; see the 2026-12-08 root verification section in `docs/BUILD_REPORT_2026-12-07.md` and workflow runs #5/#7.
+
+Completed:
+- Clean root CMake configure/build/CTest on GCC 15.2.0 and Clang 21.1.8.
+- Windows/MSVC 19.52.37029.0 configure/build/CTest.
+- Both registered CTest targets pass on all three toolchains.
+- Compile fixes for the LP64 `uint64_t` division mismatch and Windows SDK `small` macro collision are merged.
+
+Remaining issue #1 work:
+1. Introduce a narrow injectable enumerator/filesystem seam so failure tests do not depend on host permissions or timing.
+2. Deterministically simulate status failure, file disappearance between enumeration and stat, iterator increment failure and partial traversal; assert `complete=false`, actionable issue path/operation/error retention and no false-success summary.
+3. Decide and document fail-closed iterator recovery. Prefer stopping traversal after iterator advancement failure if continuing cannot be proven safe; preserve partial counts but mark the scan incomplete.
+4. Run dedicated Windows runtime tests on latest GA Windows 11 and Windows 10 22H2 with exact build/KB/ESU state recorded; exercise Win32 reparse-point behavior.
+
+Issue #1 remains open until the deterministic failure cases are complete. This QA work must not block independent CopyJob development in issue #2. Do not begin destructive file writes until overwrite/temporary-file/commit/cancel semantics have tests.
 
 ## Shell QA gate
 Explorer context menu, explicit ACE Paste via documented clipboard APIs, drag/drop Copy vs Move, optional default-engine mode, complete fallback, extension disable/uninstall/restore, bitness, elevation, Explorer restart, Unicode/long paths, cancellation and third-party conflict tests remain entirely unimplemented. Never claim complete integration based only on a context-menu verb. Do not intercept arbitrary Ctrl+V globally or use undocumented hooks/injection. Document Ctrl+Z/undo limitations honestly.
@@ -59,3 +67,8 @@ No new code increment was completed in this audit, so no release/tag/binary was 
 - Final branch tip will be recorded after this handoff refresh.
 
 - Final audited documentation branch tip after all updates: `93f2392b60c02cff21ad378a7a6647b11866aeda` (`docs: append independent QA audit to current state`). No workflow run had appeared for this final docs-only commit at verification time; prior integrity success applies to the pre-audit code HEAD `b2e5c5f85703c0cd9903f19c3d62ef1faaf7ada8`.
+
+
+## Verification update — 2026-12-08
+
+The root project has since passed full CMake configure/build/CTest on GCC 15.2.0, Clang 21.1.8 and MSVC 19.52.37029.0. The earlier "no root build" statement above is historical and superseded by the verified section in `docs/BUILD_REPORT_2026-12-07.md`. Main HEAD at the time of this update: `be444ae12ad4127f93cb92d21603576f08fcc20a`.
