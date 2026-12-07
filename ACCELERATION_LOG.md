@@ -90,3 +90,11 @@ Verified by docs-only PR #10 and its merge:
 - Thus the three-job C++ matrix is skipped for documentation-only PRs and pushes, while documentation validation remains active.
 
 Before the filter, comparable documentation-only runs #9 and #10 each spent 42 and 39 seconds wall-clock respectively in the C++ matrix. The filter avoids those three runner jobs for text-only changes; this is a measured workflow reduction, not a product runtime speedup.
+
+
+## Scanner QA progress — 2026-12-08
+
+- Issue #1 iterator advancement risk addressed: scanner now records an increment error and stops immediately; it does not clear the error and continue.
+- Added a POSIX permission-denied subtree regression test for the iterator error path.
+- PR #12 merged; PR CI run #14 and main run #15 passed all three toolchains and both CTest targets.
+- Entry-status failure, file disappearance between enumeration and stat, concurrent tree mutation and Windows runtime/ACL/reparse-point tests remain open. Do not mark issue #1 complete.

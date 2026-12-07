@@ -60,3 +60,12 @@
 - Verified docs-only merge push: Repository integrity run #85 passed; no C++ matrix run was created.
 - Before filtering, two documentation-only C++ matrix runs took 39 and 42 seconds wall-clock (runs #10 and #9). The filter prevents this unnecessary three-runner matrix for text-only updates.
 - The C++ matrix itself remains active for code/build changes and when the workflow file changes; PR #9 run #12 and main push run #13 passed all three toolchains.
+
+
+## 2026-12-08 — Scanner iterator failure now stops safely
+
+- Updated scanner to stop immediately after `recursive_directory_iterator::increment(ec)` reports an error. The issue path, operation and error are preserved; partial workload remains available but `complete=false`.
+- Added a POSIX permission-denied subtree regression test for the iterator advancement error path; the test checks incomplete status and retained directory context, then restores permissions.
+- PR #12 merged: https://github.com/angelicka444-gif/adaptive-copy-engine/pull/12.
+- PR CI run #14 and main push run #15 passed GCC 15.2.0, Clang 21.1.8 and MSVC 19.52.37029.0; both CTest targets passed on each.
+- Remaining scanner QA: injected entry-status failure and file-disappearance tests, Windows ACL/reparse-point runtime coverage, and concurrent tree mutation.

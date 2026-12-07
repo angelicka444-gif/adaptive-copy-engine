@@ -90,3 +90,13 @@
 
 - Детерминированные тесты ошибки статуса записи каталога, исчезновения файла между перечислением и `file_size`, ошибки `recursive_directory_iterator::increment` и конкурентного изменения дерева остаются незавершёнными.
 - Текущий scanner по-прежнему очищает `ec` после ошибки increment; это требует отдельного fail-closed исправления и теста. До его выполнения issue #1 остаётся открытой.
+
+
+## 2026-12-08 — Scanner iterator error fail-closed
+
+- Changed `recursive_directory_iterator::increment(ec)` handling: on an advancement error, scanner records `iterate_directory` with the failing path and error, then stops traversal immediately. It no longer clears the error and attempts to continue.
+- Added a POSIX regression test that creates a subtree with no permissions (when not running as root), scans its parent and asserts: `complete == false`, an `iterate_directory` issue is retained for the denied directory, and permissions are restored after the test.
+- PR CI run #14: https://github.com/angelicka444-gif/adaptive-copy-engine/actions/runs/47908057652 — PASS on GCC 15.2.0, Clang 21.1.8 and MSVC 19.52.37029.0; 2/2 CTest on each.
+- Main push run #15: https://github.com/angelicka444-gif/adaptive-copy-engine/actions/runs/47908225392 — PASS.
+- The permission-denied case is skipped on Windows and when executed as root; this is not Windows ACL/reparse-point runtime coverage.
+- Still not tested deterministically: entry-status failure, file disappearance between enumeration and stat, concurrent tree mutation, Windows ACL denial, Windows 10/11 runtime and Explorer integration.

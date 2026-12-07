@@ -8,7 +8,7 @@
 
 ## Подтверждённая реализация
 - Переносимая библиотека C++17 StrategyPlanner.
-- Workload Scanner: рекурсивный/нерекурсивный обход обычных файлов, подсчёт нагрузки, сбор ошибок, защита uint64 от переполнения.
+- Workload Scanner: рекурсивный/нерекурсивный обход обычных файлов, подсчёт нагрузки, сбор ошибок, защита uint64 от переполнения; после ошибки продвижения итератора обход прекращается с incomplete result.
 - Ограничение памяти и глубины очереди согласно конфигурации планировщика.
 - Root CMake targets для planner/scanner и соответствующие тестовые executables.
 
@@ -16,6 +16,7 @@
 - Planner ранее собирался и тестировался в GCC/Clang/ASan+UBSan конфигурациях.
 - Scanner проверялся в standalone harness под GCC/Clang/ASan+UBSan.
 - Полная чистая root CMake сборка и оба CTest target подтверждены GitHub Actions на Ubuntu/GCC 15.2.0, Ubuntu/Clang 21.1.8 и Windows/MSVC 19.52.37029.0; каждый job завершился успешно (2/2 CTest).
+- Fail-closed обработка iterator increment error проверена POSIX permission-denied regression test; детерминированные entry-status/file-disappearance tests и Windows runtime QA остаются незавершёнными.
 - Отдельный workflow Repository integrity проверяет документацию; отдельный C++ workflow собирает root проект и запускает CTest.
 - Windows/MSVC, Windows 10/11 и Win32 reparse-point runtime не проверены.
 
