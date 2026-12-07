@@ -15,8 +15,8 @@
 ## Проверки и ограничения доказательств
 - Planner ранее собирался и тестировался в GCC/Clang/ASan+UBSan конфигурациях.
 - Scanner проверялся в standalone harness под GCC/Clang/ASan+UBSan.
-- Полная чистая сборка точного актуального root проекта не подтверждена.
-- GitHub Actions Repository integrity проверяет документацию, а не компилирует C++.
+- Полная чистая root CMake сборка и оба CTest target подтверждены GitHub Actions на Ubuntu/GCC 15.2.0, Ubuntu/Clang 21.1.8 и Windows/MSVC 19.52.37029.0; каждый job завершился успешно (2/2 CTest).
+- Отдельный workflow Repository integrity проверяет документацию; отдельный C++ workflow собирает root проект и запускает CTest.
 - Windows/MSVC, Windows 10/11 и Win32 reparse-point runtime не проверены.
 
 ## Не реализовано
@@ -30,11 +30,11 @@
 Issue #1 (scanner error/race QA и точный root build) сохраняется как параллельный QA-поток и не должен блокировать независимую реализацию CopyJob. Критические ошибки scanner, затрагивающие используемый путь обхода, всё равно должны быть устранены до его применения.
 
 ## Следующие действия
-1. Чистая root CMake сборка и CTest — короткая стабилизация.
+1. [x] Чистая root CMake сборка и CTest на GCC, Clang и MSVC.
 2. CopyJob: контракт, однофайловое копирование, временная запись и безопасная фиксация.
 3. Копирование каталогов, отчёт по каждому файлу и отмена.
 4. Подключение planner и минимальный CLI.
-5. MSVC/Windows CI и проверка на Windows 11 + Windows 10 22H2.
+5. Реальные runtime-проверки на Windows 11 и Windows 10 22H2; CI-сборка MSVC не заменяет эти испытания.
 6. GUI, контроль целостности, затем Explorer integration и релизная полировка.
 
 ## Неизменные ограничения
