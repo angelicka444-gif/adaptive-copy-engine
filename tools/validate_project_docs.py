@@ -3,6 +3,8 @@
 
 from pathlib import Path
 import sys
+import re
+from datetime import date
 
 ROOT = Path(__file__).resolve().parents[1]
 REQUIRED = (
@@ -47,8 +49,14 @@ def main() -> int:
     if "adaptive-copy-engine" not in context:
         print("AI_CONTEXT.md does not identify the repository.")
         return 1
-    if "2026-12-06" not in state:
-        print("CURRENT_STATE.md has no recognizable initial verification date.")
+    match = re.search(r"^\\*\\*Последняя актуализация:\\*\\*\\s*(\\d{4}-\\d{2}-\\d{2})\\s*$", state, re.MULTILINE)
+    if not match:
+        print("CURRENT_STATE.md has no valid 'Последняя актуализация' date (YYYY-MM-DD).")
+        return 1
+    try:
+        date.fromisoformat(match.group(1))
+    except ValueError:
+        print("CURRENT_STATE.md contains an invalid update date.")
         return 1
 
     print(f"Project documentation OK ({len(REQUIRED)} required files).")
