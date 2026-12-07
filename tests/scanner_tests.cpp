@@ -6,6 +6,9 @@
 #include <iostream>
 #include <limits>
 #include <string>
+#if defined(__unix__) || defined(__APPLE__)
+#include <unistd.h>
+#endif
 
 using namespace adaptive_copy;
 namespace fs = std::filesystem;
@@ -70,6 +73,38 @@ int main() {
     } else {
         std::cout << "SKIP: symlink cycle test unavailable: " << ec.message() << '\n';
     }
+
+#if defined(__unix__) || defined(__APPLE__)
+    if (::geteuid() == 0) {
+        std::cout << "SKIP: permission-denied traversal test requires a non-root user.\n";
+    } else {
+        const auto denied = base / "denied";
+        fs::create_directories(denied, ec);
+        WriteFile(denied / "hidden.bin", 1);
+        fs::permissions(denied, fs::perms::none, fs::perm_options::replace, ec);
+        if (ec) {
+            std::cout << "SKIP: cannot restrict test directory permissions: "
+                      << ec.message() << '\n';
+            ec.clear();
+        } else {
+            const auto denied_scan = ScanWorkload(base, thresholds);
+            std::error_code restore_error;
+            fs::permissions(denied, fs::perms::owner_all,
+                            fs::perm_options::replace, restore_error);
+            bool retained_increment_issue = false;
+            for (const auto& issue : denied_scan.issues) {
+                if (issue.operation == "iterate_directory" && issue.path == denied) {
+                    retained_increment_issue = true;
+                }
+            }
+            Check(!denied_scan.complete,
+                  "permission-denied subtree marks scan incomplete");
+            Check(retained_increment_issue,
+                  "iterator increment error retains denied directory context");
+            Check(!restore_error, "restore permissions after denied-directory test");
+        }
+    }
+#endif
 
     fs::remove_all(base, ec);
     if (failures) return EXIT_FAILURE;

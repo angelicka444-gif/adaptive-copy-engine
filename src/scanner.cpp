@@ -139,7 +139,9 @@ ScanResult ScanWorkload(const std::filesystem::path& root,
         it.increment(ec);
         if (ec) {
             AddIssue(result, path, "iterate_directory", ec);
-            ec.clear();
+            // Do not dereference or increment an iterator after an advancement
+            // error. The scan is incomplete and must fail closed.
+            break;
         }
     }
     result.workload = accumulator.Summary();
