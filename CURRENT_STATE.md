@@ -48,7 +48,7 @@ Clang 17.0.0 и GCC ASan+UBSan успешные результаты описа�
 
 ## Scanner increment — 2026-12-07
 
-Branch: main. Код scanner добавлен в include/adaptive_copy/scanner.hpp, src/scanner.cpp, tests/scanner_tests.cpp; root CMakeLists.txt получил ace_scanner и workload_scanner targets. Изменения опубликованы последовательными fast-forward commits; latest commit SHA следует брать из GitHub branch main.
+Branch: main. Код scanner добавлен в include/adaptive_copy/scanner.hpp, src/scanner.cpp, tests/scanner_tests.cpp; root CMakeLists.txt получил ace_scanner и workload_scanner targets. HEAD main перед этим обновлением состояния: 76af5938a9de6e1498f45b42cf2bc70c1d224ebe. Последовательность scanner/source/docs commits опубликована fast-forward; force push не использовался.
 
 Реализовано: regular-file scan, recursive option, inclusive size thresholds, issue collection, checked uint64 accumulation, symlink skip и Win32 FILE_ATTRIBUTE_REPARSE_POINT skip (junction/reparse). Проверены 12 assertions в отдельном scanner CMake harness под GCC 14.2 Release, Clang 17 Release, GCC Debug ASan+UBSan; CTest 1/1 в каждом. Это не root-project clean build и не проверка Windows.
 
