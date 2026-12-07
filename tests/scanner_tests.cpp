@@ -12,8 +12,8 @@ namespace fs = std::filesystem;
 namespace {
 int failures = 0;
 void Check(bool condition, const std::string& name) {
-    if (!condition) { ++failures; std::cerr << "FAIL: " << name << '\\n'; }
-    else std::cout << "PASS: " << name << '\\n';
+    if (!condition) { ++failures; std::cerr << "FAIL: " << name << '\n'; }
+    else std::cout << "PASS: " << name << '\n';
 }
 void WriteFile(const fs::path& path, std::uint64_t bytes) {
     std::ofstream out(path, std::ios::binary);
@@ -68,11 +68,11 @@ int main() {
         Check(with_link.complete && with_link.workload.file_count == 5,
               "directory symlink cycle is not followed");
     } else {
-        std::cout << "SKIP: symlink cycle test unavailable: " << ec.message() << '\\n';
+        std::cout << "SKIP: symlink cycle test unavailable: " << ec.message() << '\n';
     }
 
     fs::remove_all(base, ec);
     if (failures) return EXIT_FAILURE;
-    std::cout << "All scanner tests passed.\\n";
+    std::cout << "All scanner tests passed.\n";
     return EXIT_SUCCESS;
 }
