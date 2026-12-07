@@ -16,7 +16,7 @@ void AddIssue(ScanResult& result, const std::filesystem::path& path,
     result.issues.push_back({path, operation, error});
 }
 
-[[maybe_unused]] bool IsReparsePoint(const std::filesystem::path& path,
+[[maybe_unused]] [[maybe_unused]] bool IsReparsePoint(const std::filesystem::path& path,
                     const std::filesystem::file_status& status,
                     std::error_code& error) {
 #ifdef _WIN32
