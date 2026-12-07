@@ -47,3 +47,13 @@ Explorer context menu, explicit ACE Paste via documented clipboard APIs, drag/dr
 
 ## Publication and release gate
 No new code increment was completed in this audit, so no release/tag/binary was produced. Issue #1 records the actionable QA work. Continue publishing every completed meaningful increment to this repository with a distinct non-force commit, tests, updated docs and exact SHA.
+
+## Final publication trail for this audit
+- Handoff initial commit: 2dde22c0d908b7eae008a97548f0aebc8545a8de.
+- Status correction: de79d9c3b2691649699576ec8df98531d82d1751.
+- Test plan: 8efaba2bf7affce671f1550eb32776f0ddcf27f0.
+- Changelog: 1a70a8f9a85aaccec853953cb8f6c944d6414e6f.
+- TESTING: 89b2a0d9f5fdd5432da54ef283ee40f74e100493.
+- Work log: b1267a9b5eb8a306bd6ec4dd07fecd7ddbb6a88d.
+- Each was a separate ordinary commit; no force update or history rewrite.
+- Final branch tip will be recorded after this handoff refresh.
