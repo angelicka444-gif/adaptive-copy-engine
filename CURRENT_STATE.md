@@ -57,3 +57,7 @@ Branch: main. Код scanner добавлен в include/adaptive_copy/scanner.h
 
 
 Build report for this increment: docs/BUILD_REPORT_2026-12-07.md. It records exact standalone harness commands, 3 successful compiler/sanitizer configurations, 12 assertions, and the explicit non-tested areas. The report file was added in commit 4d37a2dd1ed6bed3d790f5b5500ada992eea91e2.
+
+
+## Independent QA audit — 2026-12-07
+Remote source review and Git history verification were performed at HEAD b2e5c5f85703c0cd9903f19c3d62ef1faaf7ada8. Scanner implementation is present; earlier status text that called scanner unimplemented was stale. Previous 12-assertion scanner runs used a standalone harness, not a clean build of the exact root project. This audit could not clone because github.com DNS resolution failed, so it ran no local build. Repository integrity workflow 47749369408 passed but is not a build/test result. Issue #1 tracks deterministic iterator/access/race tests and exact-root GCC/Clang validation. Full audit and next-session acceptance criteria: docs/QA_HANDOFF_2026-12-07.md.
