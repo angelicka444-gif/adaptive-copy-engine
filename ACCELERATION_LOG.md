@@ -84,4 +84,9 @@ Before the path filter, two documentation-only root-build workflow runs were obs
 
 The C++ workflow now triggers only when CMake/build inputs, C++ source/header/test paths, presets or the workflow definition change. The repository-integrity workflow remains responsible for all documentation changes.
 
-A docs-only PR is being used to verify that the path filter suppresses the three-job C++ matrix while retaining documentation validation. Record the observed workflow list before treating the optimization as verified.
+Verified by docs-only PR #10 and its merge:
+- PR run #84: Repository integrity PASS; no C++ build-and-tests workflow run was created.
+- Main push run #85: Repository integrity PASS; no C++ build-and-tests workflow run was created.
+- Thus the three-job C++ matrix is skipped for documentation-only PRs and pushes, while documentation validation remains active.
+
+Before the filter, comparable documentation-only runs #9 and #10 each spent 42 and 39 seconds wall-clock respectively in the C++ matrix. The filter avoids those three runner jobs for text-only changes; this is a measured workflow reduction, not a product runtime speedup.

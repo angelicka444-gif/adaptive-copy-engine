@@ -51,3 +51,12 @@
 - Проверка PR: run #5 PASS на GCC 15.2.0, Clang 21.1.8 и MSVC 19.52.37029.0; 2/2 CTest на каждой платформе.
 - Проверка main: run #7 PASS на том же matrix; main HEAD `05dacd65ab76ae4ada238bb54e27efabb33241db`.
 - Продуктовый статус не меняется: реальное копирование и CopyJob ещё не реализованы. Issue #1 остаётся открытой из-за scanner error-path QA.
+
+
+## 2026-12-08 — Verify C++ CI path filtering
+
+- Added path filters so the GCC/Clang/MSVC matrix runs only when CMake files, C++ headers/sources/tests, presets or the C++ workflow change.
+- Verified docs-only PR #10: Repository integrity run #84 passed; no C++ matrix run was created.
+- Verified docs-only merge push: Repository integrity run #85 passed; no C++ matrix run was created.
+- Before filtering, two documentation-only C++ matrix runs took 39 and 42 seconds wall-clock (runs #10 and #9). The filter prevents this unnecessary three-runner matrix for text-only updates.
+- The C++ matrix itself remains active for code/build changes and when the workflow file changes; PR #9 run #12 and main push run #13 passed all three toolchains.
