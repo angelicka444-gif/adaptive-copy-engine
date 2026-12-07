@@ -53,3 +53,24 @@ On resumption, read this checkpoint and the current GitHub state first. Re-read 
 ## Measurement policy
 
 Keep separate measurements for workflow wall time, job duration, CMake configure time, compilation time, CTest time, and useful completed work. Compare like-for-like runs on the same runner class and similar commit contents. Report medians over multiple runs where possible. Do not claim a speedup until an after-change measurement exists.
+
+
+## Outcome — 2026-12-08
+
+### Completed process improvements
+
+- PR #3 merged: this acceleration baseline and checkpoint protocol are now in main.
+- PR #4 merged: `.github/workflows/cpp-ci.yml` now builds the actual root CMake project and runs CTest on Ubuntu/GCC, Ubuntu/Clang and Windows/MSVC.
+- PR #5 merged: documentation validator now validates the current ISO date instead of requiring the original bootstrap date. The previous failure was a stale hard-coded check, not missing project documentation.
+- PR #6 merged: fixed the two cross-toolchain compile blockers found by the new workflow.
+
+### Verified result
+
+- PR CI run #5: PASS — GCC 15.2.0, Clang 21.1.8, MSVC 19.52.37029.0; configure/build/CTest all successful; 2/2 tests on each job.
+- Main push run #7: PASS at `05dacd65ab76ae4ada238bb54e27efabb33241db`.
+- Documentation checks: main run #77 PASS.
+- The initial failed runs are intentionally retained in Actions history; do not describe the first root build as having passed before the compile fixes.
+
+### Remaining next action
+
+The next product step is CopyJob issue #2. The independent scanner QA issue #1 remains open for deterministic iterator/error-path tests. CI compilation is not a substitute for runtime testing on Windows 10/11 hardware.

@@ -73,3 +73,20 @@
 - ACL-denied directory, disappearing-entry race, iterator increment failure, concurrent tree mutation, MSVC, Win32 reparse behavior and all Windows/Shell/device tests remain NOT TESTED.
 - Current Windows 11 GA release-health baseline checked 2026-12-07: 26H2 build 26300.10075, KB5132057 (2026-11-19). No ACE Windows run was performed.
 - Detailed issue and acceptance criteria: https://github.com/angelicka444-gif/adaptive-copy-engine/issues/1
+
+
+## 2026-12-08 — Первый полный root CMake CI на трёх toolchain
+
+- Добавлен отдельный workflow `.github/workflows/cpp-ci.yml`: root configure/build и оба CTest target на Ubuntu/GCC, Ubuntu/Clang и Windows/MSVC.
+- Проверенный PR run #5: https://github.com/angelicka444-gif/adaptive-copy-engine/actions/runs/47905727879, HEAD `2093cd4e3645d3d9d13a8f13c7821f21535abec2`.
+- Проверенный main push run #7: https://github.com/angelicka444-gif/adaptive-copy-engine/actions/runs/47905966335, HEAD `05dacd65ab76ae4ada238bb54e27efabb33241db`.
+- Toolchains: GCC 15.2.0; Clang 21.1.8; MSVC 19.52.37029.0.
+- Во всех трёх jobs: CMake configure PASS, build PASS, CTest PASS; `strategy_planner` и `workload_scanner` — 2/2 теста на каждом toolchain.
+- Первый полный запуск на исходном HEAD выявил две реальные compile-проблемы: несовпадающий тип результата деления `uint64_t` на `16ULL` для `std::min` на LP64 и конфликт локального имени `small` с Windows SDK macro. Исправления вошли в main commit `05dacd65ab76ae4ada238bb54e27efabb33241db`.
+- Отдельно устранён устаревший hard-coded date check в `tools/validate_project_docs.py`; Repository integrity run #75 и main run #77 прошли.
+- Это подтверждает сборку и модульные тесты на GitHub-hosted runners, но не runtime на пользовательских Windows 10/11 системах, не Win32 reparse-point поведение на реальных деревьях и не Explorer integration.
+
+## Оставшиеся проверки issue #1
+
+- Детерминированные тесты ошибки статуса записи каталога, исчезновения файла между перечислением и `file_size`, ошибки `recursive_directory_iterator::increment` и конкурентного изменения дерева остаются незавершёнными.
+- Текущий scanner по-прежнему очищает `ec` после ошибки increment; это требует отдельного fail-closed исправления и теста. До его выполнения issue #1 остаётся открытой.
