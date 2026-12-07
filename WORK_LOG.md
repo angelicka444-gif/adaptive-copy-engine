@@ -42,3 +42,14 @@
 - Found a remaining hard-cap edge case: if `min_buffer_per_io_bytes` exceeded `max_buffer_budget_bytes`, the old `max(min, max)` expression raised the effective hard cap. Fixed the budget calculation and invalid-input fallback so the configured maximum wins.
 - Added a regression test for minimum > maximum. GCC 14.2.0 Release, Clang 17 Release, and GCC Debug ASan+UBSan each passed CMake build, CTest 1/1 and all 16 assertions on Linux x86_64.
 - No Windows build, real copy, Shell integration, hardware benchmark or release was performed. No `LICENSE` file was added because the repository's owner-approved decision says the project licence remains unselected; the MIT file in the temporary archive was intentionally excluded.
+
+
+## 2026-12-07 — Workload scanner increment
+
+- Rechecked repository main and restored project context from mandatory files and actual source.
+- Added include/adaptive_copy/scanner.hpp, src/scanner.cpp, tests/scanner_tests.cpp; integrated ace_scanner library and workload_scanner CTest target in root CMakeLists.txt.
+- Implemented recursive/nonrecursive regular-file scan, byte and count aggregation, inclusive thresholds, invalid-threshold rejection, issue reporting, overflow-safe accumulation and symlink avoidance.
+- Added Windows-specific GetFileAttributesW / FILE_ATTRIBUTE_REPARSE_POINT handling to skip junctions and reparse points. Source has not been compiled on Windows.
+- Local standalone scanner harness passed GCC 14.2 Release, Clang 17 Release and GCC Debug ASan+UBSan; CTest 1/1 and 12 assertions in each. Final harness builds had no compiler warnings; Linux symlink-cycle test executed and passed.
+- Root repository combined CMake build, Windows/MSVC build, ACL-denied and disappearing-file deterministic tests were not run.
+- No license, binary, release tag or product release was created.
