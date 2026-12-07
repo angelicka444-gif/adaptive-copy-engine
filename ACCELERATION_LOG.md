@@ -98,3 +98,26 @@ Before the filter, comparable documentation-only runs #9 and #10 each spent 42 a
 - Added a POSIX permission-denied subtree regression test for the iterator error path.
 - PR #12 merged; PR CI run #14 and main run #15 passed all three toolchains and both CTest targets.
 - Entry-status failure, file disappearance between enumeration and stat, concurrent tree mutation and Windows runtime/ACL/reparse-point tests remain open. Do not mark issue #1 complete.
+
+
+## Automation execution baseline — 2026-12-08
+
+Recorded task history (UTC):
+- ACE acceleration, 2026-12-07: 10:48:45.846969–10:50:56.234780 = **130.39 s**.
+- ACE acceleration, 2026-12-06: 10:36:26.428832–10:41:36.701053 = **310.27 s**.
+- Main ACE development, 2026-12-07: 04:22:25.177676–04:27:13.083949 = **287.91 s**.
+- The current manual `run_now` invocation returned an inline prompt but no recorded start/completion timestamps yet; its duration is therefore **not measured**.
+
+Only two historical acceleration runs and one main-development run were available. These samples are too small to infer a reliable trend or claim that the acceleration prompt shortens runtime. The current session has produced verifiable PR/CI results, but no platform-limit bypass is attempted.
+
+## Free cloud development options — 2026-12-08
+
+- **GitHub Actions:** the repository is public; standard GitHub-hosted runners for public repositories are free and unlimited. The current Ubuntu/GCC, Ubuntu/Clang and Windows/MSVC matrix uses this directly. It is ephemeral CI, not an interactive desktop. Official docs: https://docs.github.com/en/actions/concepts/billing-and-usage and https://docs.github.com/en/actions/how-tos/write-workflows/choose-where-workflows-run/choose-the-runner-for-a-job
+- **GitHub Codespaces:** personal GitHub Free accounts include 120 core-hours and 15 GB-month storage. A 2-core codespace consumes 2 core-hours per active hour, so the compute quota corresponds to 60 active hours/month at that size. Codespaces run Linux containers, not Windows; use it for interactive C++ editing/Linux builds and retain Windows/MSVC validation in Actions. Usage stops when the codespace is stopped; idle timeout defaults to 30 minutes. Official docs: https://docs.github.com/en/billing/concepts/product-billing/github-codespaces, https://docs.github.com/en/codespaces/troubleshooting/troubleshooting-included-usage, https://docs.github.com/en/codespaces/about-codespaces/what-are-codespaces
+- **github.dev / VS Code for the Web:** free browser editor for quick review/edit/commit, but no compute, terminal or build capability. It cannot replace Codespaces or Actions for C++ compilation. Official docs: https://docs.github.com/en/codespaces/the-githubdev-web-based-editor
+- **Ona / Gitpod cloud:** not a viable current option. Ona announced its cloud shutdown for 2026-10-31 and closed new signups; do not recommend it as a new cloud workspace. Source: https://ona.com/stories/ona-core-shutdown
+- No external workspace was created and no paid plan, payment method or financial commitment was used.
+
+## Scope correction and handoff
+
+PR #12 changed `src/scanner.cpp` and `tests/scanner_tests.cpp`. That was outside the acceleration automation's permitted scope, which reserves product-source ownership (including scanner) for the main development executor. The change is merged and passes the CI matrix, but it is recorded here as a one-off scope deviation and handoff for the primary executor to review. Future acceleration runs must not modify CopyJob, planner, scanner, CLI or GUI sources; restrict work to CI, build tooling, developer workflow and process documentation.
