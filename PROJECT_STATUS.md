@@ -4,15 +4,15 @@
 
 ## Implemented
 - Portable StrategyPlanner with bounded queue/buffer planning.
-- Workload scanner: recursive/nonrecursive regular-file enumeration, inclusive size thresholds, issue collection, checked uint64 aggregation, symlink avoidance, and a Windows reparse-point check in source.
+- Workload scanner: recursive/nonrecursive regular-file enumeration, inclusive size thresholds, issue collection, checked uint64 aggregation, symlink avoidance, and a Windows reparse-point check in source. Iterator-advancement errors now fail closed; a POSIX permission-denied regression test covers that path.
 - Deterministic planner and scanner test executables registered in the root CMake project.
 
 ## Verification evidence and limitations
 - Prior scanner GCC 14.2 Release, Clang 17 Release and GCC Debug ASan+UBSan results came from a standalone harness, not a clean build of the exact full repository snapshot.
-- A clean full-root build of the current repository snapshot remains unconfirmed.
-- GitHub Actions Repository integrity checks documentation; they are not compiler/test evidence.
-- No Windows/MSVC compilation, Windows 10/11 execution, reparse-point runtime test, real copy, cancellation, hashes, device discovery, physical-device benchmark, GUI, Explorer extension or installer has been verified.
-- Scanner ACL-denied, disappearing-entry and iterator-increment-error cases lack deterministic coverage. See issue #1.
+- A clean full-root CMake build and both CTest targets pass on Ubuntu/GCC 15.2.0, Ubuntu/Clang 21.1.8 and Windows/MSVC 19.52.37029.0 (2/2 tests per job).
+- GitHub Actions now separates repository-integrity checks from the C++ matrix; the C++ matrix skips documentation-only changes and remains active for build/source/test changes.
+- CI compilation is not Windows 10/11 runtime evidence. Win32 reparse-point behavior, Windows ACL denial, deterministic entry-status/file-disappearance injection, and concurrent tree mutation remain unverified.
+- No real copy, cancellation, hashes, device discovery, physical-device benchmark, GUI, Explorer extension or installer has been verified. See issue #1.
 
 ## Current development priority
 Main product track: issue #2 — implement the first safe end-to-end CopyJob and minimal CLI.
