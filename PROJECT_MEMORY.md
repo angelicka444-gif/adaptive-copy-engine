@@ -62,3 +62,12 @@
 - Обязательные платформы: свежая стабильная Windows 11 — приоритет; Windows 10 22H2 x64 — совместимость, с фиксацией ESU.
 - Обязательна Explorer integration через документированные механизмы; универсальный Ctrl+V interception не обещать.
 - Каждый законченный значимый инкремент публиковать в этом репозитории. Проектная лицензия не выбрана; не импортировать временный MIT LICENSE без решения владельца.
+
+
+## Подтверждённое состояние на 2026-12-07
+
+- Scanner module добавлен: ScanWorkload, WorkloadAccumulator, ScanOptions, ScanResult, ScanIssue.
+- Тесты: 12 assertions, включая thresholds, recursive mode, missing root, uint64 overflow и symlink cycle.
+- Проверены отдельный scanner harness: GCC 14.2 Release, Clang 17 Release, GCC Debug ASan+UBSan; CTest 1/1 для каждого.
+- Win32 reparse-point detection добавлен по GetFileAttributesW / FILE_ATTRIBUTE_REPARSE_POINT; Windows build не выполнялся.
+- Полный root CMake build и точный GitHub snapshot ещё требуют независимой сборки. Данные ограничения описаны в TESTING.md и CURRENT_STATE.md.
