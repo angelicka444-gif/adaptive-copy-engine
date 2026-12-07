@@ -76,7 +76,7 @@ int main() {
 
 #if defined(__unix__) || defined(__APPLE__)
     if (::geteuid() == 0) {
-        std::cout << "SKIP: permission-denied traversal test requires a non-root user.\\n";
+        std::cout << "SKIP: permission-denied traversal test requires a non-root user.\n";
     } else {
         const auto denied = base / "denied";
         fs::create_directories(denied, ec);
@@ -84,7 +84,7 @@ int main() {
         fs::permissions(denied, fs::perms::none, fs::perm_options::replace, ec);
         if (ec) {
             std::cout << "SKIP: cannot restrict test directory permissions: "
-                      << ec.message() << '\\n';
+                      << ec.message() << '\n';
             ec.clear();
         } else {
             const auto denied_scan = ScanWorkload(base, thresholds);
