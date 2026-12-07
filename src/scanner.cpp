@@ -1,6 +1,12 @@
 #include "adaptive_copy/scanner.hpp"
 
 #include <limits>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace adaptive_copy {
 namespace {
@@ -8,6 +14,24 @@ void AddIssue(ScanResult& result, const std::filesystem::path& path,
               const char* operation, const std::error_code& error) {
     result.complete = false;
     result.issues.push_back({path, operation, error});
+}
+
+[[maybe_unused]] bool IsReparsePoint(const std::filesystem::path& path,
+                    const std::filesystem::file_status& status,
+                    std::error_code& error) {
+#ifdef _WIN32
+    const DWORD attributes = ::GetFileAttributesW(path.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES) {
+        error = std::error_code(static_cast<int>(::GetLastError()),
+                                std::system_category());
+        return false;
+    }
+    return (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+#else
+    (void)path;
+    error.clear();
+    return std::filesystem::is_symlink(status);
+#endif
 }
 }
 
@@ -50,9 +74,14 @@ ScanResult ScanWorkload(const std::filesystem::path& root,
         AddIssue(result, root, "symlink_status", ec);
         return result;
     }
-    if (std::filesystem::is_symlink(root_status)) {
-        AddIssue(result, root, "root_is_symlink",
+    std::error_code reparse_error;
+    if (IsReparsePoint(root, root_status, reparse_error)) {
+        AddIssue(result, root, "root_is_reparse_point",
                  std::make_error_code(std::errc::operation_not_permitted));
+        return result;
+    }
+    if (reparse_error) {
+        AddIssue(result, root, "query_reparse_attributes", reparse_error);
         return result;
     }
 
@@ -95,9 +124,12 @@ ScanResult ScanWorkload(const std::filesystem::path& root,
         const auto status = it->symlink_status(status_error);
         if (status_error) {
             AddIssue(result, path, "symlink_status", status_error);
-        } else if (std::filesystem::is_symlink(status)) {
-            // Do not traverse symlink/reparse-point directory targets.
+        } else if (IsReparsePoint(path, status, reparse_error)) {
+            // Windows: skip every FILE_ATTRIBUTE_REPARSE_POINT, including junctions.
+            // Other platforms: skip symbolic links.
             it.disable_recursion_pending();
+        } else if (reparse_error) {
+            AddIssue(result, path, "query_reparse_attributes", reparse_error);
         } else if (std::filesystem::is_directory(status) && !options.recursive) {
             it.disable_recursion_pending();
         } else if (std::filesystem::is_regular_file(status)) {
