@@ -56,3 +56,51 @@ Final local harness build logs had no compiler warnings. Linux directory-symlink
 - Copy correctness, hashes, performance or Explorer integration.
 
 The Windows reparse-point implementation is present but is not claimed as validated. This increment is not a release.
+
+
+---
+
+# Root project build verification — 2026-12-08
+
+This section supersedes the earlier "complete top-level repository CMake build" item in the historical Not tested list above. The original standalone-harness results remain historical and are not rewritten.
+
+## Exact repository CI evidence
+
+- Repository HEAD after cross-platform fixes: `05dacd65ab76ae4ada238bb54e27efabb33241db`.
+- Pull-request run #5: https://github.com/angelicka444-gif/adaptive-copy-engine/actions/runs/47905727879 — PASS.
+- Main push run #7: https://github.com/angelicka444-gif/adaptive-copy-engine/actions/runs/47905966335 — PASS.
+- Commands executed in each matrix job:
+
+```sh
+# Linux
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel 2
+ctest --test-dir build -C Release --output-on-failure
+
+# Windows / Visual Studio generator
+cmake -S . -B build -A x64
+cmake --build build --config Release --parallel 2
+ctest --test-dir build -C Release --output-on-failure
+```
+
+## Toolchains and results
+
+| Runner | Compiler | Configure | Build | CTest |
+|---|---|---:|---:|---:|
+| Ubuntu latest | GCC 15.2.0 | PASS | PASS | 2/2 PASS |
+| Ubuntu latest | Clang 21.1.8 | PASS | PASS | 2/2 PASS |
+| Windows latest | MSVC 19.52.37029.0 | PASS | PASS | 2/2 PASS |
+
+CTest targets: `strategy_planner`, `workload_scanner`.
+
+The first full root build exposed two compile blockers that were not caught by the earlier standalone harnesses:
+1. GCC/Clang LP64 type mismatch in `std::min` after division of `uint64_t` by `16ULL`; fixed by using explicitly typed `std::uint64_t{16}` and `std::uint64_t{8}` divisors.
+2. MSVC Windows SDK macro collision on the local identifier `small`; fixed by renaming it to `is_small`.
+
+## Boundaries
+
+- This verifies a clean root build and the two existing unit-test targets on GitHub-hosted runners.
+- It does not verify runtime behavior on a user's Windows 10 22H2 or Windows 11 installation.
+- It does not close scanner error/race QA: deterministic entry-status failure, disappearance between enumeration and stat, iterator increment failure, ACL-denied directories and concurrent tree mutation remain outstanding.
+- Win32 reparse-point behavior is compiled by MSVC but not yet exercised by dedicated Windows runtime tests.
+- No CopyJob, real file-copy behavior, cancellation, integrity hashing, performance benchmark or Explorer integration is covered.
