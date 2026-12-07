@@ -67,3 +67,13 @@
 
 
 - Final branch-state snapshot recorded main HEAD 4d09e8214aaab8fad97fe11c39bbb93c7a459e62; CURRENT_STATE.md refresh was committed as 897e383497995859a4ff8c951d11c54d7072164d. This final handoff log is committed separately and follows that state snapshot without rewriting history.
+
+
+## 2026-12-07 — Independent QA audit
+- Verified remote main HEAD before audit: b2e5c5f85703c0cd9903f19c3d62ef1faaf7ada8.
+- Reviewed scanner header/source/tests, top-level CMake and previous build report. Found missing deterministic iterator/access/race tests and that prior scanner builds used a standalone harness rather than the complete root project.
+- Opened https://github.com/angelicka444-gif/adaptive-copy-engine/issues/1 with reproducible acceptance criteria.
+- Tried cloning exact repository to /tmp/ace-qa; network DNS resolution for github.com failed. Consequently no root build/CTest was run in this audit.
+- Verified GitHub Actions Repository integrity run 47749369408 completed successfully; this is not compilation evidence.
+- Checked Microsoft Windows Release Health: Windows 11 26H2 GA build 26300.10075 / KB5132057 is the current baseline. No Windows host was available for ACE testing.
+- Added docs/QA_HANDOFF_2026-12-07.md; corrected PROJECT_STATUS.md, TEST_PLAN.md, TESTING.md and CHANGELOG.md. No source code or licence changes, no release artifact.
