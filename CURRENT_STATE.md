@@ -54,3 +54,6 @@ Branch: main. Код scanner добавлен в include/adaptive_copy/scanner.h
 Ограничения: root combined CMake build ещё не выполнен; Windows/MSVC и reparse branch не испытаны; ACL-denied и disappearing-entry cases не имеют deterministic tests; scan не snapshot-consistent, не отменяемый, без progress и per-file manifest. Planner и scanner — пока единственные функциональные модули. Реальное копирование, storage discovery, GUI, Shell extension, installer, integrity verification отсутствуют. Лицензия не выбрана.
 
 Следующая задача: ввести injectable enumeration/filesystem interface для deterministic error/race tests; затем добавить cancellation/progress contract. После этого — CopyJob state machine. Не заявлять Windows support до MSVC/Win10/Win11 QA.
+
+
+Build report for this increment: docs/BUILD_REPORT_2026-12-07.md. It records exact standalone harness commands, 3 successful compiler/sanitizer configurations, 12 assertions, and the explicit non-tested areas. The report file was added in commit 4d37a2dd1ed6bed3d790f5b5500ada992eea91e2.
