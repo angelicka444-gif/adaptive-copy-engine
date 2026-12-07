@@ -105,3 +105,8 @@
 Последняя проверка после hard-cap regression fix: GCC 14.2.0 Release, Clang 17 Release и GCC Debug ASan+UBSan — все CMake builds прошли, CTest 1/1, 16/16 assertions, Linux x86_64. Windows build/test отсутствует.
 
 Дополнительно утверждено владельцем: Windows 11 latest stable + current cumulative updates — приоритет; Windows 10 22H2 x64 — обязательная совместимость; Explorer integration — обязательная часть релиза, только документированными Shell API и без недокументированных глобальных hooks/injection; каждый законченный значимый increment публиковать в этом выделенном репозитории. Лицензия не выбрана.
+
+
+## Scanner increment — 2026-12-07
+
+В репозитории появились include/adaptive_copy/scanner.hpp, src/scanner.cpp, tests/scanner_tests.cpp; CMake добавляет библиотеку и отдельный CTest target. Scanner формирует WorkloadSummary для StrategyPlanner, считает regular files, байты и inclusive small/large buckets, сообщает ошибки, защищает uint64 накопление от переполнения и не следует symlinks. На Windows код дополнительно проверяет FILE_ATTRIBUTE_REPARSE_POINT (junctions и прочие reparse points), но эта ветка не тестировалась. Локально проверен отдельный scanner harness: GCC 14.2 Release, Clang 17 Release, GCC ASan+UBSan — все PASS, CTest 1/1, 12 assertions. Это не подтверждает полный root build или Windows compatibility. Не реализованы per-file manifest, cancellation, progress, ACL-denied/disappearing-file deterministic tests.
