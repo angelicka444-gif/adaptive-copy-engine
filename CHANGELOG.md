@@ -10,3 +10,12 @@
 - Fixed the planner so `max_buffer_budget_bytes` remains a hard upper bound even when `min_buffer_per_io_bytes` is configured higher.
 - Applied the same clamp to invalid-workload fallback.
 - Added regression coverage; 16/16 assertions pass under GCC Release, Clang Release and GCC ASan+UBSan on Linux.
+
+
+## 2026-12-07 — Initial workload scanner increment
+- Added ScanWorkload and WorkloadAccumulator in C++17.
+- Added deterministic tests for recursive/non-recursive enumeration, exact byte/file counts, inclusive size thresholds, invalid threshold ordering, missing root, overflow without corrupting the prior summary, and symlink-cycle avoidance.
+- Added Win32 FILE_ATTRIBUTE_REPARSE_POINT checks to skip junctions/reparse points; this branch is source-reviewed only and not Windows-tested.
+- GCC 14.2 Release, Clang 17 Release, and GCC 14.2 Debug ASan+UBSan standalone scanner harness: build passed, CTest 1/1 in each configuration; 12 assertions passed, no compiler warnings in the final local harness build.
+- The full repository CMake build was not executed in this environment. No Windows, access-denied ACL, disappearing-file race, or physical-device tests were performed.
+- Not a product release; no licence decision was made.
