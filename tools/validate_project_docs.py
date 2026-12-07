@@ -3,7 +3,6 @@
 
 from pathlib import Path
 import sys
-import re
 from datetime import date
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,12 +48,17 @@ def main() -> int:
     if "adaptive-copy-engine" not in context:
         print("AI_CONTEXT.md does not identify the repository.")
         return 1
-    match = re.search(r"^\\*\\*Последняя актуализация:\\*\\*\\s*(\\d{4}-\\d{2}-\\d{2})\\s*$", state, re.MULTILINE)
-    if not match:
-        print("CURRENT_STATE.md has no valid 'Последняя актуализация' date (YYYY-MM-DD).")
+    date_line = next(
+        (line for line in state.splitlines()
+         if line.startswith("**Последняя актуализация:**")),
+        None,
+    )
+    if date_line is None:
+        print("CURRENT_STATE.md has no 'Последняя актуализация' date.")
         return 1
+    date_text = date_line.partition(":**")[2].strip()
     try:
-        date.fromisoformat(match.group(1))
+        date.fromisoformat(date_text)
     except ValueError:
         print("CURRENT_STATE.md contains an invalid update date.")
         return 1
