@@ -20,6 +20,7 @@ void AddIssue(ScanResult& result, const std::filesystem::path& path,
                     const std::filesystem::file_status& status,
                     std::error_code& error) {
 #ifdef _WIN32
+    (void)status;
     const DWORD attributes = ::GetFileAttributesW(path.c_str());
     if (attributes == INVALID_FILE_ATTRIBUTES) {
         error = std::error_code(static_cast<int>(::GetLastError()),
@@ -45,16 +46,16 @@ bool WorkloadAccumulator::AddFile(std::uint64_t size_bytes) noexcept {
         overflowed_ = true;
         return false;
     }
-    const bool small = size_bytes <= options_.small_file_threshold_bytes;
+    const bool is_small = size_bytes <= options_.small_file_threshold_bytes;
     const bool large = size_bytes >= options_.large_file_threshold_bytes;
-    if ((small && summary_.small_file_count == max) ||
+    if ((is_small && summary_.small_file_count == max) ||
         (large && summary_.large_file_count == max)) {
         overflowed_ = true;
         return false;
     }
     ++summary_.file_count;
     summary_.total_bytes += size_bytes;
-    if (small) ++summary_.small_file_count;
+    if (is_small) ++summary_.small_file_count;
     if (large) ++summary_.large_file_count;
     return true;
 }
