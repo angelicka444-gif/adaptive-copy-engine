@@ -3,8 +3,26 @@ name: C++ build and tests
 on:
   push:
     branches: [main]
+    paths:
+      - 'CMakeLists.txt'
+      - '**/CMakeLists.txt'
+      - '**/*.cmake'
+      - 'CMakePresets.json'
+      - 'include/**'
+      - 'src/**'
+      - 'tests/**'
+      - '.github/workflows/cpp-ci.yml'
   pull_request:
     branches: [main]
+    paths:
+      - 'CMakeLists.txt'
+      - '**/CMakeLists.txt'
+      - '**/*.cmake'
+      - 'CMakePresets.json'
+      - 'include/**'
+      - 'src/**'
+      - 'tests/**'
+      - '.github/workflows/cpp-ci.yml'
   workflow_dispatch:
 
 concurrency:
