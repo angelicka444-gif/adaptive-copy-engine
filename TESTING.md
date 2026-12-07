@@ -62,3 +62,14 @@
 - Final harness build logs contained no compiler warnings. Symlink-cycle test executed and passed on Linux.
 - Scope is the scanner source/test harness only. The repository combined top-level CMake build has not yet been run against the exact remote snapshot; Windows/MSVC and Win32 reparse-point branch are untested.
 - Missing-root error path tested. ACL-denied directory and a file disappearing during iteration are not yet deterministically tested.
+
+
+## Independent QA audit — 2026-12-07
+- Audited remote source and test registration at HEAD `b2e5c5f85703c0cd9903f19c3d62ef1faaf7ada8`.
+- GitHub Actions Repository integrity run `47749369408`: completed / success. This workflow does not establish that C++ compiled or tests executed.
+- Attempted exact-repository checkout: `git clone https://github.com/angelicka444-gif/adaptive-copy-engine.git /tmp/ace-qa`; failed before checkout with `Could not resolve host: github.com`. No local build or CTest run was therefore made in this audit.
+- Full root-project clean build remains outstanding. Existing GCC/Clang/ASan scanner results are from the standalone harness documented in `docs/BUILD_REPORT_2026-12-07.md`.
+- Source-review-only risk: scanner iterator increment error is recorded, then `ec` is cleared and iteration continues. Add deterministic injected iterator failure before deciding this is safe.
+- ACL-denied directory, disappearing-entry race, iterator increment failure, concurrent tree mutation, MSVC, Win32 reparse behavior and all Windows/Shell/device tests remain NOT TESTED.
+- Current Windows 11 GA release-health baseline checked 2026-12-07: 26H2 build 26300.10075, KB5132057 (2026-11-19). No ACE Windows run was performed.
+- Detailed issue and acceptance criteria: https://github.com/angelicka444-gif/adaptive-copy-engine/issues/1
