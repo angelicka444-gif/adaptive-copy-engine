@@ -60,3 +60,7 @@
 
 - State-document correction committed: 7bd1400a12974714986c9cdff071c50960291a65. This is a documentation-only correction to the scanner increment; implementation source and tests are unchanged.
 - GitHub Actions Repository integrity run 47749222543 completed successfully for commit 5ef3c8e4a9d3dbaa855e7b56fb73beeeb5cec702. The final state-only commits are not yet associated with a completed workflow result at the time of this log update.
+
+
+- Added docs/BUILD_REPORT_2026-12-07.md in commit 4d37a2dd1ed6bed3d790f5b5500ada992eea91e2 and linked it from CURRENT_STATE.md. The report distinguishes standalone scanner-harness verification from the not-yet-run full repository build and lists all untested Windows and race/error cases.
+- CURRENT_STATE.md update commit: b104c44a6fd6aed382850e6188d84a6baa1c7efd. No release tag or binary was created.
