@@ -74,3 +74,14 @@ Keep separate measurements for workflow wall time, job duration, CMake configure
 ### Remaining next action
 
 The next product step is CopyJob issue #2. The independent scanner QA issue #1 remains open for deterministic iterator/error-path tests. CI compilation is not a substitute for runtime testing on Windows 10/11 hardware.
+
+
+## CI efficiency — path-filter validation (2026-12-08)
+
+Before the path filter, two documentation-only root-build workflow runs were observed:
+- PR run #10 completed in 39 seconds.
+- Main push run #9 completed in 42 seconds.
+
+The C++ workflow now triggers only when CMake/build inputs, C++ source/header/test paths, presets or the workflow definition change. The repository-integrity workflow remains responsible for all documentation changes.
+
+A docs-only PR is being used to verify that the path filter suppresses the three-job C++ matrix while retaining documentation validation. Record the observed workflow list before treating the optimization as verified.
