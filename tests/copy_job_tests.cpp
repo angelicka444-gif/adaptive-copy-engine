@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <string>
 
 namespace fs = std::filesystem;
@@ -47,6 +48,13 @@ int main() {
     const auto cancelled = CopyOneFile(root / "source.bin", root / "out" / "cancel.bin", options);
     Check(cancelled.status == CopyFileStatus::cancelled, "pre-cancelled copy reports cancellation");
     Check(!fs::exists(root / "out" / "cancel.bin"), "cancelled copy publishes no final file");
+    bool temporary_left = false;
+    for (const auto& entry : fs::directory_iterator(root / "out")) {
+        if (entry.path().filename().string().find(".ace-tmp-") != std::string::npos) {
+            temporary_left = true;
+        }
+    }
+    Check(!temporary_left, "cancelled copy removes its active temporary file");
 
     options.cancel = nullptr;
     options.buffer_bytes = 0;

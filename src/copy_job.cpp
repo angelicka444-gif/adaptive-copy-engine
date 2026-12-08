@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <fstream>
 #include <limits>
+#include <new>
 #include <system_error>
 #include <thread>
 #include <vector>
@@ -100,6 +101,13 @@ CopyFileResult CopyOneFile(const std::filesystem::path& source,
     const auto initial_time = std::filesystem::last_write_time(source, ec);
     if (ec) return Failure(source, destination, "Cannot read source timestamp: " + ec.message());
 
+    std::vector<char> buffer;
+    try {
+        buffer.resize(static_cast<std::size_t>(options.buffer_bytes));
+    } catch (const std::bad_alloc&) {
+        return Failure(source, destination, "Insufficient memory for the bounded I/O buffer.");
+    }
+
     std::ifstream input(source, std::ios::binary);
     if (!input) return Failure(source, destination, "Cannot open source for reading.");
 
@@ -126,7 +134,6 @@ CopyFileResult CopyOneFile(const std::filesystem::path& source,
         return Failure(source, destination, "Cannot open temporary stream.");
     }
 
-    std::vector<char> buffer(static_cast<std::size_t>(options.buffer_bytes));
     std::uint64_t total = 0;
     bool ok = true;
     std::string error;
