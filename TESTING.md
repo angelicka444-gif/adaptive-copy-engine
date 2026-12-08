@@ -112,3 +112,17 @@
 - CopyJob test cases: 3 MiB+17 byte payload round-trip, exact byte comparison, existing destination conflict/preservation, pre-cancelled operation publishes no final file, zero buffer rejected.
 - Local checkout attempt was unavailable because this execution container could not resolve github.com; no local build is claimed.
 - Not yet covered: cancellation during a long write, injected read/write/disk-full errors, source mutation race beyond size/mtime recheck, hard-link unsupported filesystems, metadata preservation, directory tree, Unicode/long paths, Windows 10/11 runtime.
+
+
+## 2026-12-08 — CopyJob and CLI verification
+
+- Final code commit: `52b571a236e0bbaeaf98d8d18ca6c12ab861642a`.
+- GitHub Actions C++ matrix: https://github.com/angelicka444-gif/adaptive-copy-engine/actions/runs/47986769257
+- Exact commands: `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release` (Linux) / `cmake -S . -B build -A x64` (Windows); `cmake --build build --config Release --parallel 2`; `ctest --test-dir build -C Release --output-on-failure`.
+- GCC 15.2.0: configure/build/CTest PASS; Clang: configure/build/CTest PASS; MSVC: configure/build/CTest PASS.
+- Four CTest targets on each toolchain: `strategy_planner`, `workload_scanner`, `copy_job`, `cli_copy_smoke`.
+- CopyJob tests verify 3 MiB+17 byte copy and exact bytes, conflict preservation, pre-cancelled copy leaves no final file and no active temp, and zero buffer rejection.
+- CLI smoke test verifies copy with spaces in paths, byte equality, and no-overwrite exit code 2.
+- Repository integrity workflow passed for the same final code commit.
+- This is hosted CI evidence only. It does not establish runtime compatibility on Windows 11/Windows 10 22H2 installations or support on all filesystems.
+- Not yet covered: cancellation during a long write, injected read/write/disk-full errors, robust source-handle locking against concurrent mutation/reparse swaps, hard-link unsupported filesystems, metadata preservation, tree copy, Unicode paths, and long-path policy.

@@ -80,3 +80,16 @@
 - Commit: `477e37e462f0d4cb1cbd66a8c91d5749bec7cec2`.
 - CI exact commit: GCC PASS и Clang PASS (root configure/build/CTest); MSVC build был ещё in_progress на момент записи. Repository integrity PASS.
 - Ограничения: hard-link publication может быть недоступна на отдельных файловых системах/политиках; в таком случае операция завершается ошибкой и не использует небезопасный rename fallback. Это пока однофайловый primitive, не дерево/CLI; метаданные не сохраняются; Windows runtime на пользовательских ОС не подтверждён.
+
+
+## 2026-12-08 — Minimal CLI and final cross-toolchain verification
+
+- Added `src/cli.cpp`: `ace_cli copy <source-file> <destination-file>`; Windows entry point uses `wmain`/wide paths. Exit codes: 0 copied, 1 failure, 2 destination conflict, 3 cancelled, 64 usage.
+- CLI asks StrategyPlanner for a conservative plan with unknown endpoint identity and uses its bounded buffer selection; no storage topology/performance benefit is claimed.
+- Added CMake integration smoke test: copies a file whose paths contain spaces, compares bytes with `cmake -E compare_files`, then verifies the second attempt returns conflict.
+- Added a regression assertion that cancellation removes the active `.ace-tmp-` file. Moved bounded-buffer allocation before temp-file creation and return a failure on `bad_alloc`, preventing a temp-file/descriptor leak if allocation fails.
+- Final code commit: `52b571a236e0bbaeaf98d8d18ca6c12ab861642a`.
+- CI run #? (run ID `47986769257`): GCC, Clang and MSVC all completed successfully; root configure/build and CTest passed on all three. Repository integrity passed for this exact commit.
+- The previous commit `0b3e386dd68f982a7002d8be80df0fe5bcc938a9` also passed GCC/Clang CTest; its MSVC job was cancelled by the subsequent commit after its Build and CTest steps had already succeeded.
+- Local checkout/build was not possible because this container could not resolve github.com; all claimed build/test evidence is from GitHub Actions.
+- Remaining limitations: only single-file copy is implemented; no tree batch/report, mid-stream cancellation stress, deterministic disk-full/read/write injection, metadata preservation, source-handle race-proofing, hashes, Windows 10/11 runtime validation, or Explorer integration. Hard-link publication deliberately fails closed on filesystems without hard-link support.
