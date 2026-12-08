@@ -69,6 +69,128 @@ CopyFileResult Failure(const std::filesystem::path& source,
                        CopyFileStatus status = CopyFileStatus::failed) {
     return {status, source, destination, 0, message};
 }
+
+bool IsReparsePoint(const std::filesystem::path& path,
+                    const std::filesystem::file_status& status,
+                    std::error_code& error,
+                    bool* is_directory = nullptr) {
+#ifdef _WIN32
+    const DWORD attributes = ::GetFileAttributesW(path.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES) {
+        error = std::error_code(static_cast<int>(::GetLastError()),
+                                std::system_category());
+        return false;
+    }
+    if (is_directory != nullptr) {
+        *is_directory = (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    }
+    error.clear();
+    return (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+#else
+    (void)path;
+    (void)is_directory;
+    error.clear();
+    return std::filesystem::is_symlink(status);
+#endif
+}
+
+void AddJobIssue(CopyDirectoryResult& result,
+                 const CopyDirectoryOptions& options,
+                 const std::filesystem::path& path,
+                 const char* operation,
+                 const std::string& message) {
+    ++result.issue_count;
+    result.traversal_complete = false;
+    if (options.on_issue != nullptr) {
+        const CopyJobIssue issue{path, operation, message};
+        options.on_issue(issue, options.callback_context);
+    }
+}
+
+void ReportFile(CopyDirectoryResult& summary,
+                const CopyDirectoryOptions& options,
+                const CopyFileResult& file) {
+    ++summary.files_seen;
+    switch (file.status) {
+    case CopyFileStatus::copied:
+        ++summary.files_copied;
+        if (summary.bytes_copied >
+            std::numeric_limits<std::uint64_t>::max() - file.bytes_copied) {
+            summary.bytes_copied = std::numeric_limits<std::uint64_t>::max();
+            AddJobIssue(summary, options, file.destination, "sum_bytes",
+                        "The aggregate copied-byte counter overflowed.");
+        } else {
+            summary.bytes_copied += file.bytes_copied;
+        }
+        break;
+    case CopyFileStatus::conflict:
+        ++summary.files_conflicted;
+        break;
+    case CopyFileStatus::skipped:
+        ++summary.files_skipped;
+        break;
+    case CopyFileStatus::cancelled:
+        ++summary.files_cancelled;
+        break;
+    case CopyFileStatus::failed:
+        ++summary.files_failed;
+        break;
+    }
+    if (options.on_file_result != nullptr) {
+        options.on_file_result(file, options.callback_context);
+    }
+}
+
+bool EnsureDestinationDirectory(const std::filesystem::path& path,
+                                std::error_code& error) {
+    error.clear();
+    auto status = std::filesystem::symlink_status(path, error);
+    if (error == std::errc::no_such_file_or_directory) {
+        error.clear();
+    } else if (error) {
+        return false;
+    } else if (std::filesystem::exists(status)) {
+        bool is_directory = false;
+        std::error_code reparse_error;
+        if (IsReparsePoint(path, status, reparse_error, &is_directory)) {
+            error = std::make_error_code(std::errc::operation_not_permitted);
+            return false;
+        }
+        if (reparse_error) {
+            error = reparse_error;
+            return false;
+        }
+        if (!std::filesystem::is_directory(status)) {
+            error = std::make_error_code(std::errc::not_a_directory);
+            return false;
+        }
+        return true;
+    }
+
+    const bool created = std::filesystem::create_directory(path, error);
+    if (error) return false;
+    if (created) return true;
+
+    // Another process may have created the directory between the status check
+    // and create_directory. Reinspect it without accepting a link/reparse point.
+    status = std::filesystem::symlink_status(path, error);
+    if (error) return false;
+    bool is_directory = false;
+    std::error_code reparse_error;
+    if (IsReparsePoint(path, status, reparse_error, &is_directory)) {
+        error = std::make_error_code(std::errc::operation_not_permitted);
+        return false;
+    }
+    if (reparse_error) {
+        error = reparse_error;
+        return false;
+    }
+    if (!std::filesystem::is_directory(status)) {
+        error = std::make_error_code(std::errc::not_a_directory);
+        return false;
+    }
+    return true;
+}
 }
 
 CopyFileResult CopyOneFile(const std::filesystem::path& source,
@@ -217,6 +339,198 @@ CopyFileResult CopyOneFile(const std::filesystem::path& source,
     }
     RemoveTemp(temporary);
     return {CopyFileStatus::copied, source, destination, total, "Copied."};
+}
+
+CopyDirectoryResult CopyDirectoryTree(
+    const std::filesystem::path& source_directory,
+    const std::filesystem::path& destination_directory,
+    const CopyDirectoryOptions& options) {
+    CopyDirectoryResult result;
+    if (options.buffer_bytes == 0 || options.buffer_bytes > kMaximumBufferBytes) {
+        AddJobIssue(result, options, source_directory, "validate_buffer",
+                    "Buffer size must be between 1 byte and 8 MiB.");
+        return result;
+    }
+    if (options.maximum_depth == 0) {
+        AddJobIssue(result, options, source_directory, "validate_depth",
+                    "Maximum directory depth must be greater than zero.");
+        return result;
+    }
+    if (source_directory.empty() || destination_directory.empty()) {
+        AddJobIssue(result, options, source_directory, "validate_paths",
+                    "Source and destination paths must not be empty.");
+        return result;
+    }
+
+    std::error_code ec;
+    const auto source_status = std::filesystem::symlink_status(source_directory, ec);
+    if (ec) {
+        AddJobIssue(result, options, source_directory, "inspect_source_root", ec.message());
+        return result;
+    }
+    bool source_is_directory = false;
+    std::error_code source_reparse_error;
+    const bool source_is_reparse = IsReparsePoint(
+        source_directory, source_status, source_reparse_error, &source_is_directory);
+    if (source_reparse_error) {
+        AddJobIssue(result, options, source_directory, "inspect_source_reparse_point",
+                    source_reparse_error.message());
+        return result;
+    }
+    if (source_is_reparse || !std::filesystem::is_directory(source_status)) {
+        AddJobIssue(result, options, source_directory, "validate_source_root",
+                    source_is_reparse ? "Source root is a symlink or reparse point."
+                                      : "Source root must be a directory.");
+        return result;
+    }
+
+    const auto canonical_source = std::filesystem::canonical(source_directory, ec);
+    if (ec) {
+        AddJobIssue(result, options, source_directory, "resolve_source_root", ec.message());
+        return result;
+    }
+    const auto canonical_destination =
+        std::filesystem::weakly_canonical(destination_directory, ec);
+    if (ec) {
+        AddJobIssue(result, options, destination_directory,
+                    "resolve_destination_root", ec.message());
+        return result;
+    }
+    const auto relative_destination =
+        canonical_destination.lexically_relative(canonical_source);
+    if (!relative_destination.empty() &&
+        *relative_destination.begin() != std::filesystem::path("..")) {
+        AddJobIssue(result, options, destination_directory,
+                    "validate_destination_root",
+                    "Destination must not be the source directory or a child of it.");
+        return result;
+    }
+
+    auto destination_status = std::filesystem::symlink_status(destination_directory, ec);
+    if (ec == std::errc::no_such_file_or_directory) {
+        ec.clear();
+    } else if (ec) {
+        AddJobIssue(result, options, destination_directory,
+                    "inspect_destination_root", ec.message());
+        return result;
+    } else if (std::filesystem::exists(destination_status)) {
+        bool destination_is_directory = false;
+        std::error_code destination_reparse_error;
+        const bool destination_is_reparse = IsReparsePoint(
+            destination_directory, destination_status,
+            destination_reparse_error, &destination_is_directory);
+        if (destination_reparse_error || destination_is_reparse ||
+            !std::filesystem::is_directory(destination_status)) {
+            AddJobIssue(result, options, destination_directory,
+                        "validate_destination_root",
+                        destination_reparse_error
+                            ? destination_reparse_error.message()
+                            : "Destination root must be a real directory, not a file or reparse point.");
+            return result;
+        }
+    }
+
+    const bool root_created = std::filesystem::create_directories(
+        canonical_destination, ec);
+    if (ec) {
+        AddJobIssue(result, options, destination_directory,
+                    "create_destination_root", ec.message());
+        return result;
+    }
+    (void)root_created;
+
+    std::filesystem::recursive_directory_iterator it(
+        canonical_source, std::filesystem::directory_options::none, ec), end;
+    if (ec) {
+        AddJobIssue(result, options, canonical_source, "open_source_directory", ec.message());
+        return result;
+    }
+
+    while (it != end) {
+        if (options.cancel != nullptr &&
+            options.cancel->load(std::memory_order_relaxed)) {
+            result.cancelled = true;
+            result.traversal_complete = false;
+            break;
+        }
+
+        const auto source_path = it->path();
+        const auto relative_path = source_path.lexically_relative(canonical_source);
+        const auto destination_path = canonical_destination / relative_path;
+
+        std::error_code status_error;
+        const auto status = it->symlink_status(status_error);
+        if (status_error) {
+            it.disable_recursion_pending();
+            AddJobIssue(result, options, source_path, "inspect_source_entry",
+                        status_error.message());
+        } else {
+            bool entry_is_directory = false;
+            std::error_code reparse_error;
+            const bool is_reparse = IsReparsePoint(
+                source_path, status, reparse_error, &entry_is_directory);
+            if (reparse_error) {
+                it.disable_recursion_pending();
+                AddJobIssue(result, options, source_path,
+                            "inspect_source_reparse_point", reparse_error.message());
+            } else if (is_reparse) {
+                it.disable_recursion_pending();
+#ifdef _WIN32
+                if (!entry_is_directory) {
+                    ReportFile(result, options,
+                        {CopyFileStatus::skipped, source_path, destination_path, 0,
+                         "Skipped a Windows reparse-point file."});
+                } else {
+                    AddJobIssue(result, options, source_path,
+                                "skip_reparse_directory",
+                                "Skipped a Windows reparse-point directory.");
+                }
+#else
+                AddJobIssue(result, options, source_path, "skip_symlink",
+                            "Skipped a symbolic link; link targets are never traversed.");
+#endif
+            } else if (std::filesystem::is_directory(status)) {
+                const auto depth = static_cast<std::uint32_t>(it.depth());
+                if (depth >= options.maximum_depth) {
+                    it.disable_recursion_pending();
+                    AddJobIssue(result, options, source_path, "maximum_depth",
+                                "Maximum directory depth reached; this subtree was not copied.");
+                } else {
+                    std::error_code directory_error;
+                    if (!EnsureDestinationDirectory(destination_path, directory_error)) {
+                        it.disable_recursion_pending();
+                        AddJobIssue(result, options, source_path,
+                                    "create_destination_directory",
+                                    directory_error.message());
+                    }
+                }
+            } else if (std::filesystem::is_regular_file(status)) {
+                CopyFileOptions file_options;
+                file_options.buffer_bytes = options.buffer_bytes;
+                file_options.cancel = options.cancel;
+                const auto file_result = CopyOneFile(
+                    source_path, destination_path, file_options);
+                ReportFile(result, options, file_result);
+                if (file_result.status == CopyFileStatus::cancelled) {
+                    result.cancelled = true;
+                    result.traversal_complete = false;
+                    break;
+                }
+            } else {
+                ReportFile(result, options,
+                    {CopyFileStatus::skipped, source_path, destination_path, 0,
+                     "Skipped a non-regular filesystem entry."});
+            }
+        }
+
+        it.increment(ec);
+        if (ec) {
+            AddJobIssue(result, options, source_path,
+                        "advance_source_iterator", ec.message());
+            break;
+        }
+    }
+    return result;
 }
 
 } // namespace adaptive_copy

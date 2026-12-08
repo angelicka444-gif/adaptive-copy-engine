@@ -7,6 +7,7 @@
 #include <iostream>
 #include <iterator>
 #include <string>
+#include <vector>
 
 namespace fs = std::filesystem;
 using namespace adaptive_copy;
@@ -23,7 +24,24 @@ std::string Read(const fs::path& path) {
     std::ifstream in(path, std::ios::binary);
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
+struct CaptureContext {
+    std::vector<CopyFileResult> files;
+    std::vector<CopyJobIssue> issues;
+    std::atomic_bool* cancel_after_first{nullptr};
+};
+void CaptureFile(const CopyFileResult& result, void* opaque) noexcept {
+    auto* context = static_cast<CaptureContext*>(opaque);
+    context->files.push_back(result);
+    if (context->cancel_after_first != nullptr && context->files.size() == 1) {
+        context->cancel_after_first->store(true, std::memory_order_relaxed);
+    }
 }
+void CaptureIssue(const CopyJobIssue& issue, void* opaque) noexcept {
+    auto* context = static_cast<CaptureContext*>(opaque);
+    context->issues.push_back(issue);
+}
+}
+
 int main() {
     const auto root = fs::temp_directory_path() / "ace-copy-job-tests";
     std::error_code ec;
@@ -60,6 +78,93 @@ int main() {
     options.buffer_bytes = 0;
     const auto invalid = CopyOneFile(root / "source.bin", root / "out" / "invalid.bin", options);
     Check(invalid.status == CopyFileStatus::failed, "zero buffer rejected");
+
+    const auto tree_source = root / "tree-source";
+    const auto tree_destination = root / "tree-destination";
+    fs::create_directories(tree_source / "nested");
+    fs::create_directories(tree_source / "empty");
+    fs::create_directories(tree_destination);
+    Write(tree_source / "conflict.bin", "source version");
+    Write(tree_source / "nested" / "nested.bin", "nested payload");
+    Write(tree_destination / "conflict.bin", "keep destination");
+    CaptureContext tree_capture;
+    CopyDirectoryOptions tree_options;
+    tree_options.buffer_bytes = 64 * 1024;
+    tree_options.on_file_result = &CaptureFile;
+    tree_options.on_issue = &CaptureIssue;
+    tree_options.callback_context = &tree_capture;
+    const auto tree_result = CopyDirectoryTree(
+        tree_source, tree_destination, tree_options);
+    Check(tree_result.traversal_complete, "ordinary directory traversal completes");
+    Check(tree_result.files_seen == 2, "tree reports every regular file");
+    Check(tree_result.files_copied == 1 && tree_result.files_conflicted == 1,
+          "tree reports copied and conflicting files separately");
+    Check(tree_result.files_failed == 0 && tree_result.files_cancelled == 0,
+          "tree has no unexpected file failures or cancellations");
+    Check(Read(tree_destination / "conflict.bin") == "keep destination",
+          "tree conflict does not overwrite existing bytes");
+    Check(Read(tree_destination / "nested" / "nested.bin") == "nested payload",
+          "tree copies nested file bytes");
+    Check(fs::is_directory(tree_destination / "empty"),
+          "tree preserves empty directories");
+    Check(tree_capture.files.size() == 2,
+          "per-file outcomes are streamed through the callback");
+
+    const auto nested_destination = tree_source / "inside-source";
+    const auto rejected_nested = CopyDirectoryTree(tree_source, nested_destination);
+    Check(!rejected_nested.traversal_complete && rejected_nested.issue_count != 0,
+          "destination inside source is rejected to prevent self-copy recursion");
+    Check(!fs::exists(nested_destination), "rejected nested destination is not created");
+
+    const auto depth_source = root / "depth-source";
+    fs::create_directories(depth_source / "one" / "two");
+    Write(depth_source / "one" / "two" / "deep.bin", "deep");
+    CopyDirectoryOptions shallow_options;
+    shallow_options.maximum_depth = 1;
+    const auto shallow_result = CopyDirectoryTree(
+        depth_source, root / "depth-destination", shallow_options);
+    Check(!shallow_result.traversal_complete && shallow_result.issue_count != 0,
+          "maximum directory depth fails closed with an issue");
+    Check(!fs::exists(root / "depth-destination" / "one" / "two" / "deep.bin"),
+          "depth-limited subtree is not copied");
+
+    const auto cancel_source = root / "cancel-source";
+    fs::create_directories(cancel_source);
+    Write(cancel_source / "first.bin", "first");
+    Write(cancel_source / "second.bin", "second");
+    std::atomic_bool cancel_tree{false};
+    CaptureContext cancel_capture;
+    cancel_capture.cancel_after_first = &cancel_tree;
+    CopyDirectoryOptions cancel_options;
+    cancel_options.cancel = &cancel_tree;
+    cancel_options.on_file_result = &CaptureFile;
+    cancel_options.callback_context = &cancel_capture;
+    const auto cancel_result = CopyDirectoryTree(
+        cancel_source, root / "cancel-destination", cancel_options);
+    Check(cancel_result.cancelled && !cancel_result.traversal_complete,
+          "tree cancellation stops traversal and marks an incomplete job");
+    Check(cancel_result.files_copied == 1 && cancel_capture.files.size() == 1,
+          "completed file is reported before tree cancellation");
+    Check(fs::exists(cancel_capture.files.front().destination),
+          "completed file remains published after tree cancellation");
+
+    const auto symlink_source = root / "symlink-source";
+    fs::create_directories(symlink_source / "real-directory");
+    Write(symlink_source / "real.bin", "real");
+    Write(symlink_source / "real-directory" / "inside.bin", "inside");
+    std::error_code link_error;
+    fs::create_symlink(symlink_source / "real.bin",
+                       symlink_source / "linked.bin", link_error);
+    if (!link_error) {
+        const auto symlink_destination = root / "symlink-destination";
+        const auto symlink_result = CopyDirectoryTree(symlink_source, symlink_destination);
+        Check(symlink_result.issue_count != 0,
+              "symbolic link is reported as skipped");
+        Check(!fs::exists(symlink_destination / "linked.bin"),
+              "symbolic link target is not copied through the link");
+    } else {
+        std::cout << "SKIP: file symlink test unavailable: " << link_error.message() << '\n';
+    }
 
     fs::remove_all(root, ec);
     if (failures != 0) return EXIT_FAILURE;

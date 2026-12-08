@@ -59,7 +59,7 @@ if(ACE_BUILD_TESTS)
 endif()
 
 add_executable(ace_cli src/cli.cpp)
-target_link_libraries(ace_cli PRIVATE ace_copy ace_strategy)
+target_link_libraries(ace_cli PRIVATE ace_copy ace_scanner ace_strategy)
 target_compile_features(ace_cli PRIVATE cxx_std_17)
 if(MSVC)
  target_compile_options(ace_cli PRIVATE /W4 /permissive- /EHsc)
