@@ -146,3 +146,10 @@ Commands executed by workflow:
 The tree-copy tests currently cover nested and empty directories, exact copied contents, existing-file preservation/conflict, destination-inside-source rejection, depth limit, cancellation after one completed file, and a file symlink where the runner permits symlink creation. Additional directory-link and source/destination-root-link tests are being added in the current change; their CI result is pending.
 
 CI is hosted-runner evidence only. It is not a Windows 11/Windows 10 22H2 runtime certification. Hard-link support varies by filesystem; the implementation intentionally fails closed if publication is unavailable.
+
+
+## 2026-12-08 — Regression in added symlink tests (run 48000999734)
+
+- Run: https://github.com/angelicka444-gif/adaptive-copy-engine/actions/runs/48000999734
+- GCC and Clang failed during compilation of the new test file because the added symlink test block was inserted before its source/destination fixtures were declared. No test executable ran on those jobs. This was an authoring error in the test patch, not a product-code failure.
+- Corrected by moving the test block after fixture setup and fixing newline character literals. Re-run required; no pass is claimed yet.

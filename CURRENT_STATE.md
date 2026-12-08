@@ -18,7 +18,7 @@
 - Последний подтверждённый кодовый HEAD до следующего тестового коммита: 6c921c03e89d66f5c407b505deba6155e7469891.
 - GitHub Actions run 47991760669: GCC 15.2, Clang 21.1 и MSVC 19.52; root configure/build и 4/4 CTest прошли на всех трёх job. Repository integrity run 47991760612 прошёл.
 - Предыдущий run 47991550144 был красным на Windows из-за несовпадения ожидания symlink test; исправлены Windows detection и корректная per-file skipped outcome. Не скрывать этот отрицательный запуск.
-- Новые тесты file/directory/source-root/destination-root symlink добавлены в текущем рабочем изменении; результат CI для них будет указан после запуска.
+- Дополнительный CI run 48000999734 выявил compile error в новом тестовом коде: блок directory/root symlink был вставлен до объявления тестовых fixtures. Исправление перенесло блок в конец сценария; повторная проверка ожидается.
 - MSVC CI подтверждает компиляцию/тесты на hosted Windows runner, но не реальный runtime QA на Windows 11 и Windows 10 22H2 у пользователей.
 
 ## Известные ограничения / не доказано

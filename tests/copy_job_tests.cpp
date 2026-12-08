@@ -46,58 +46,6 @@ int main() {
     const auto root = fs::temp_directory_path() / "ace-copy-job-tests";
     std::error_code ec;
 
-    std::error_code directory_link_error;
-    fs::create_directory_symlink(symlink_source / "real-directory",
-                                 symlink_source / "linked-directory",
-                                 directory_link_error);
-    if (!directory_link_error) {
-        const auto directory_link_destination = root / "directory-link-destination";
-        const auto directory_link_result = CopyDirectoryTree(
-            symlink_source, directory_link_destination);
-#ifndef _WIN32
-        Check(directory_link_result.files_skipped == 2,
-              "file and directory symlinks are both reported as skipped entries");
-#else
-        Check(directory_link_result.issue_count != 0,
-              "Windows directory reparse point is reported as an issue");
-#endif
-        Check(!fs::exists(directory_link_destination / "linked-directory" / "inside.bin"),
-              "directory symlink target is never traversed");
-    } else {
-        std::cout << "SKIP: directory symlink test unavailable: "
-                  << directory_link_error.message() << '\\n';
-    }
-
-    std::error_code root_link_error;
-    fs::create_directory_symlink(tree_source, root / "linked-source-root", root_link_error);
-    if (!root_link_error) {
-        const auto linked_root_result = CopyDirectoryTree(
-            root / "linked-source-root", root / "linked-root-output");
-        Check(!linked_root_result.traversal_complete &&
-              linked_root_result.issue_count != 0,
-              "a symlink used as the source root is rejected");
-        Check(!fs::exists(root / "linked-root-output"),
-              "rejected symlink source root creates no destination");
-    } else {
-        std::cout << "SKIP: source-root symlink test unavailable: "
-                  << root_link_error.message() << '\\n';
-    }
-
-    std::error_code destination_link_error;
-    fs::create_directory_symlink(tree_destination,
-                                 root / "linked-destination-root",
-                                 destination_link_error);
-    if (!destination_link_error) {
-        const auto linked_destination_result = CopyDirectoryTree(
-            tree_source, root / "linked-destination-root");
-        Check(!linked_destination_result.traversal_complete &&
-              linked_destination_result.issue_count != 0,
-              "a symlink used as the destination root is rejected");
-    } else {
-        std::cout << "SKIP: destination-root symlink test unavailable: "
-                  << destination_link_error.message() << '\\n';
-    }
-
     fs::remove_all(root, ec);
     fs::create_directories(root / "out");
     const std::string payload(3 * 1024 * 1024 + 17, 'A');
@@ -217,6 +165,58 @@ int main() {
               "symbolic link target is not copied through the link");
     } else {
         std::cout << "SKIP: file symlink test unavailable: " << link_error.message() << '\n';
+    }
+
+    std::error_code directory_link_error;
+    fs::create_directory_symlink(symlink_source / "real-directory",
+                                 symlink_source / "linked-directory",
+                                 directory_link_error);
+    if (!directory_link_error) {
+        const auto directory_link_destination = root / "directory-link-destination";
+        const auto directory_link_result = CopyDirectoryTree(
+            symlink_source, directory_link_destination);
+#ifndef _WIN32
+        Check(directory_link_result.files_skipped == 2,
+              "file and directory symlinks are both reported as skipped entries");
+#else
+        Check(directory_link_result.issue_count != 0,
+              "Windows directory reparse point is reported as an issue");
+#endif
+        Check(!fs::exists(directory_link_destination / "linked-directory" / "inside.bin"),
+              "directory symlink target is never traversed");
+    } else {
+        std::cout << "SKIP: directory symlink test unavailable: "
+                  << directory_link_error.message() << '\n';
+    }
+
+    std::error_code root_link_error;
+    fs::create_directory_symlink(tree_source, root / "linked-source-root", root_link_error);
+    if (!root_link_error) {
+        const auto linked_root_result = CopyDirectoryTree(
+            root / "linked-source-root", root / "linked-root-output");
+        Check(!linked_root_result.traversal_complete &&
+              linked_root_result.issue_count != 0,
+              "a symlink used as the source root is rejected");
+        Check(!fs::exists(root / "linked-root-output"),
+              "rejected symlink source root creates no destination");
+    } else {
+        std::cout << "SKIP: source-root symlink test unavailable: "
+                  << root_link_error.message() << '\n';
+    }
+
+    std::error_code destination_link_error;
+    fs::create_directory_symlink(tree_destination,
+                                 root / "linked-destination-root",
+                                 destination_link_error);
+    if (!destination_link_error) {
+        const auto linked_destination_result = CopyDirectoryTree(
+            tree_source, root / "linked-destination-root");
+        Check(!linked_destination_result.traversal_complete &&
+              linked_destination_result.issue_count != 0,
+              "a symlink used as the destination root is rejected");
+    } else {
+        std::cout << "SKIP: destination-root symlink test unavailable: "
+                  << destination_link_error.message() << '\n';
     }
 
     fs::remove_all(root, ec);

@@ -105,3 +105,10 @@
 - Follow-up 6c921c03e89d66f5c407b505deba6155e7469891 corrected Windows reparse detection and the expected outcome. CI run 47991760669 passed GCC, Clang and MSVC; all 4 CTest targets passed on each. Repository integrity run 47991760612 passed.
 - This change extends tests for directory symlink, linked source root and linked destination root. The new tests are pending CI at the time of this log entry.
 - Remaining risks: source size/mtime recheck is not a snapshot; Windows runtime tests on actual Windows 11/10 22H2, long paths, ACL/share violations, disk-full and concurrent mutation are still absent. Hard-link publication remains fail-closed where unsupported.
+
+
+## 2026-12-08 — Correct test-fixture placement after CI caught regression
+
+- The symlink regression-test extension in commit adf53fe85de28f5c43dcef192b1b0f3aaa316311 failed to compile: its fixture references preceded declarations; GCC also warned about accidentally multi-character newline literals.
+- The failed run is recorded explicitly: GitHub Actions run 48000999734. The production implementation was not implicated by this build failure.
+- Moved the added tests after source/destination fixture creation and corrected newline literals. A fresh matrix run is required before marking these cases verified.
