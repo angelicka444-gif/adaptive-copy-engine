@@ -34,3 +34,10 @@ CopyOneFile and CopyDirectoryTree reject existing symlink/reparse components in 
 
 ## CopyOneFile failure-path coverage
 Tests now cover missing source, missing destination parent (must not be created), directory source rejection and source==destination conflict with source-byte preservation. Run 48002606642 passed all four CTest targets on GCC, Clang and MSVC; repository integrity run 48002606671 passed.
+
+
+## Acceleration audit — 2026-12-08
+
+The current C++ CI is active: path-filtered GCC, Clang and MSVC matrix; CMake configure/build plus CTest (four targets). The separate repository-integrity workflow validates project docs. Recent successful C++ matrix wall times: 42, 47, 47 and 55 seconds; documentation-integrity examples: 7 seconds. These include runner overhead, not isolated compiler timings. No compiler cache was added because there are no dependency restores and no evidence that cache overhead would pay off. See `ACCELERATION_LOG.md` for run IDs, ownership boundaries, checkpoint protocol and limitations.
+
+Current verified main HEAD at audit start: `69ab72df75c95e75177aa4a2c91fbcba25e752a0`. Open work remains issue #2 (CopyJob) and issue #1 (scanner QA); acceleration does not own either. No product readiness claim is changed.
