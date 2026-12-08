@@ -57,3 +57,19 @@ if(ACE_BUILD_TESTS)
  target_compile_features(ace_copy_tests PRIVATE cxx_std_17)
  add_test(NAME copy_job COMMAND ace_copy_tests)
 endif()
+
+add_executable(ace_cli src/cli.cpp)
+target_link_libraries(ace_cli PRIVATE ace_copy ace_strategy)
+target_compile_features(ace_cli PRIVATE cxx_std_17)
+if(MSVC)
+ target_compile_options(ace_cli PRIVATE /W4 /permissive- /EHsc)
+else()
+ target_compile_options(ace_cli PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion)
+endif()
+if(ACE_BUILD_TESTS)
+ add_test(NAME cli_copy_smoke
+  COMMAND ${CMAKE_COMMAND}
+   -DACE_CLI=$<TARGET_FILE:ace_cli>
+   -DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/ace-cli-smoke
+   -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_integration.cmake)
+endif()
