@@ -157,6 +157,12 @@ int main() {
     fs::create_symlink(symlink_source / "real.bin",
                        symlink_source / "linked.bin", link_error);
     if (!link_error) {
+        const auto linked_file_copy = CopyOneFile(
+            symlink_source / "linked.bin", root / "linked-file-copy.bin");
+        Check(linked_file_copy.status == CopyFileStatus::failed,
+              "CopyOneFile rejects a symbolic-link source");
+        Check(!fs::exists(root / "linked-file-copy.bin"),
+              "CopyOneFile does not publish bytes from a symbolic-link source");
         const auto symlink_destination = root / "symlink-destination";
         const auto symlink_result = CopyDirectoryTree(symlink_source, symlink_destination);
         Check(symlink_result.files_skipped == 1,
