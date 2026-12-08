@@ -53,6 +53,31 @@ int main() {
 
     CopyFileOptions options;
     options.buffer_bytes = 64 * 1024;
+
+    const auto missing_source = CopyOneFile(
+        root / "missing-source.bin", root / "out" / "missing-copy.bin", options);
+    Check(missing_source.status == CopyFileStatus::failed,
+          "missing source is reported as a failure");
+    Check(!fs::exists(root / "out" / "missing-copy.bin"),
+          "missing source publishes no destination");
+
+    const auto missing_parent = CopyOneFile(
+        root / "source.bin", root / "absent-parent" / "copy.bin", options);
+    Check(missing_parent.status == CopyFileStatus::failed,
+          "missing destination parent is reported as a failure");
+    Check(!fs::exists(root / "absent-parent"),
+          "single-file copy does not create missing destination parents");
+
+    const auto directory_source = CopyOneFile(
+        root, root / "out" / "directory-copy.bin", options);
+    Check(directory_source.status == CopyFileStatus::failed,
+          "directory source is rejected by CopyOneFile");
+
+    const auto same_path = CopyOneFile(root / "source.bin", root / "source.bin", options);
+    Check(same_path.status == CopyFileStatus::conflict,
+          "copying a file onto itself is a no-overwrite conflict");
+    Check(Read(root / "source.bin") == payload,
+          "same-path conflict preserves source bytes");
     const auto copied = CopyOneFile(root / "source.bin", root / "out" / "copy.bin", options);
     Check(copied.status == CopyFileStatus::copied, "single file copied");
     Check(copied.bytes_copied == payload.size(), "reported byte count");

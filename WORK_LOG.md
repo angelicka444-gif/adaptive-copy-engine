@@ -137,3 +137,10 @@
 - Added regression tests for source ancestor links and destination parent links, covering both file and tree copy and asserting no alias-based output.
 - This narrows the symlink-following surface but is not a race-free guarantee against concurrent component replacement; handle-based open/reparse validation remains future hardening.
 - CI is pending; no build/test result is claimed yet.
+
+
+## 2026-12-08 — Expand CopyOneFile failure-path tests
+
+- Added regression coverage for missing source, missing destination parent, directory passed as a file source, and source/destination identity.
+- Assertions verify no output or destination parent is created on failures and same-path conflict preserves source bytes.
+- CI pending.

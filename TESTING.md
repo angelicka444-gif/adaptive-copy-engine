@@ -177,3 +177,9 @@ CI is hosted-runner evidence only. It is not a Windows 11/Windows 10 22H2 runtim
 - Added tests for source and destination ancestor links in both file and tree operations, asserting that no output is published through the alias.
 - This is a path-component preflight, not a race-free handle-based guarantee: concurrent replacement between check and use remains a known limitation.
 - GCC/Clang/MSVC root build and CTest are pending.
+
+
+## 2026-12-08 — CopyOneFile failure-path coverage (pending CI)
+
+- Added tests for missing source, missing destination parent (must not be created), directory source rejection, and source==destination no-overwrite conflict with source-byte preservation.
+- GCC/Clang/MSVC root build and all CTest targets pending.
