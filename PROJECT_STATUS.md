@@ -13,7 +13,7 @@
 ## Verification
 - Commit 6c921c03e89d66f5c407b505deba6155e7469891: GitHub Actions C++ matrix run 47991760669 passed root configure/build and all 4 CTest targets on GCC 15.2, Clang 21.1 and MSVC 19.52. Repository integrity run 47991760612 passed.
 - A preceding Windows test failure in run 47991550144 exposed an incorrect symlink expectation; code/test were corrected and the subsequent matrix passed.
-- Current change adds directory symlink and linked source/destination root regressions; pending CI must be checked before calling those tests verified.
+- Directory symlink, linked source-root, linked destination-root and CopyOneFile symlink-source regressions are included. Runs 48001157241 and 48001315219 passed all four CTest targets on GCC, Clang and MSVC; repository-integrity checks passed. The test conditionally skips symlink creation when OS permissions do not allow it.
 
 ## Not release-ready / not verified
 No Windows 11 or Windows 10 22H2 physical runtime test, long-path/Unicode matrix, ACL/share-lock/disk-full injection, hash verification, complete metadata/ACL/ADS preservation, pause/resume, GUI, Explorer Shell integration, installer or reproducible physical benchmarks. CI on a Windows runner is not an OS support claim. Hard-link publication may fail closed on unsupported filesystems. Size/mtime recheck is not a snapshot guarantee against all concurrent source mutations.
@@ -22,3 +22,7 @@ No Windows 11 or Windows 10 22H2 physical runtime test, long-path/Unicode matrix
 1. Complete issue #2 with fault-path tests and robust source/destination race policy.
 2. Continue issue #1 scanner deterministic error/race QA independently.
 3. Windows 11/10 runtime matrix, then GUI, Explorer integration, benchmarks, installer and release.
+
+
+## Scanner diagnostic memory
+ScanOptions caps retained issue records at 1024 by default and counts dropped records. The CLI advisory pre-scan retains zero diagnostic paths because it uses only the workload and completeness flag. Commit 9606fecc829c44f9855799880cd30e8822767d69 passed GCC/Clang/MSVC and all four CTest targets (run 48001889217); repository integrity passed (run 48001889244).

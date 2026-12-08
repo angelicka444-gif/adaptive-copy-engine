@@ -15,8 +15,9 @@
 - ace_cli copy <source-file-or-directory> <destination>: StrategyPlanner задаёт ограниченный размер буфера; CLI печатает результаты/сводку и возвращает коды 0 success, 1 failure/incomplete, 2 conflict, 3 cancellation, 64 usage.
 
 ## Проверки и доказательства
-- Последний подтверждённый функциональный CI HEAD: 1274b3529f6b351388db8a4512deac98a40b61d6; следующий коммит добавляет bounded scanner diagnostics и соответствующий тест.
-- GitHub Actions run 47991760669: GCC 15.2, Clang 21.1 и MSVC 19.52; root configure/build и 4/4 CTest прошли на всех трёх job. Repository integrity run 47991760612 прошёл.
+- Текущий HEAD: 9606fecc829c44f9855799880cd30e8822767d69; bounded scanner diagnostics и zero-retention CLI pre-scan прошли полный CI.
+- GitHub Actions run 48001889217: GCC 15.2, Clang 21.1 и MSVC 19.52; root configure/build и 4/4 CTest прошли на всех трёх job после bounded diagnostics. Repository integrity run 48001889244 прошёл.
+- Symlink tests: runs 48001157241 и 48001315219 прошли на GCC/Clang/MSVC, все 4 CTest; repository integrity также PASS.
 - Предыдущий run 47991550144 был красным на Windows из-за несовпадения ожидания symlink test; исправлены Windows detection и корректная per-file skipped outcome. Не скрывать этот отрицательный запуск.
 - Дополнительный CI run 48000999734 выявил compile error в новом тестовом коде: блок directory/root symlink был вставлен до объявления тестовых fixtures. Исправление перенесло блок в конец сценария; повторная проверка ожидается.
 - MSVC CI подтверждает компиляцию/тесты на hosted Windows runner, но не реальный runtime QA на Windows 11 и Windows 10 22H2 у пользователей.

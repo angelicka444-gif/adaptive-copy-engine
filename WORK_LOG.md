@@ -120,3 +120,10 @@
 - The CLI's advisory scan sets the retained issue limit to zero because it needs only the workload summary and completeness flag. This bounds diagnostic RAM during pre-scan of trees with many access/errors.
 - Added a regression test for zero-retention behavior.
 - CI verification is pending at this log entry; do not treat the scanner memory cap as verified until the matrix finishes.
+
+
+## 2026-12-08 — Bounded scanner diagnostics verified
+
+- Commit 9606fecc829c44f9855799880cd30e8822767d69: Workload Scanner retains at most 1024 diagnostics by default, reports excess count separately, and always marks a scan incomplete on errors. CLI sets retained diagnostic limit to zero for advisory pre-scan.
+- Added a test proving zero-retention mode preserves incomplete status and increments dropped_issue_count.
+- GitHub Actions run 48001889217 passed root configure/build and all 4 CTest targets on Ubuntu/GCC, Ubuntu/Clang and Windows/MSVC. Repository integrity run 48001889244 passed.

@@ -143,7 +143,7 @@ Commands executed by workflow:
 - Both: cmake --build build --config Release --parallel 2
 - Both: ctest --test-dir build -C Release --output-on-failure
 
-The tree-copy tests currently cover nested and empty directories, exact copied contents, existing-file preservation/conflict, destination-inside-source rejection, depth limit, cancellation after one completed file, and a file symlink where the runner permits symlink creation. Additional directory-link and source/destination-root-link tests are being added in the current change; their CI result is pending.
+The tree-copy tests cover nested and empty directories, exact copied contents, existing-file preservation/conflict, destination-inside-source rejection, depth limit, cancellation after one completed file, file and directory symlinks, and linked source/destination roots where runner permissions allow symlink creation. Run 48001157241 passed all 4 CTest targets on GCC, Clang and MSVC; run 48001315219 repeated the pass after adding CopyOneFile symlink-source rejection.
 
 CI is hosted-runner evidence only. It is not a Windows 11/Windows 10 22H2 runtime certification. Hard-link support varies by filesystem; the implementation intentionally fails closed if publication is unavailable.
 
@@ -155,9 +155,16 @@ CI is hosted-runner evidence only. It is not a Windows 11/Windows 10 22H2 runtim
 - Corrected by moving the test block after fixture setup and fixing newline character literals. Re-run required; no pass is claimed yet.
 
 
-## 2026-12-08 — Bound scanner diagnostic memory (pending CI)
+## 2026-12-08 — Bound scanner diagnostic memory (verified)
 
 - Added ScanOptions::maximum_retained_issues (default 1024) and ScanResult::dropped_issue_count. A scan remains incomplete on every error even when its diagnostic cannot be retained.
 - CLI's advisory pre-scan sets maximum_retained_issues=0 because it consumes only the workload and complete flag; this avoids retaining potentially many path/error diagnostics before the actual copy traversal.
 - Added a scanner test for zero-retention mode: missing root remains incomplete, issues vector stays empty, dropped count is one.
-- Exact root configure/build/CTest will be checked on GCC, Clang and MSVC after commit. No pass is claimed yet.
+- Commit 9606fecc829c44f9855799880cd30e8822767d69; run 48001889217 passed root configure/build and all 4 CTest targets on GCC 15.2, Clang 21.1 and MSVC 19.52. Repository integrity run 48001889244 passed.
+
+
+## 2026-12-08 — Scanner diagnostic cap verification
+
+- Commit 9606fecc829c44f9855799880cd30e8822767d69 added bounded issue retention and CLI zero-retention advisory scanning.
+- C++ workflow run 48001889217: GCC, Clang and MSVC all passed configure/build and 4/4 CTest.
+- Repository integrity run 48001889244: PASS.
