@@ -29,4 +29,4 @@ ScanOptions caps retained issue records at 1024 by default and counts dropped re
 
 
 ## Path component safety
-CopyOneFile and CopyDirectoryTree reject existing symlink/reparse components in source paths and destination parents before performing filesystem operations. This is a fail-closed preflight; it does not eliminate races where an ancestor is replaced after validation. The new ancestor-link regression tests are pending CI.
+CopyOneFile and CopyDirectoryTree reject existing symlink/reparse components in source paths and destination parents before performing filesystem operations. This is a fail-closed preflight; it does not eliminate races where an ancestor is replaced after validation. Run 48002293430 passed all 4 CTest targets on GCC, Clang and MSVC; repository integrity run 48002293473 passed.
