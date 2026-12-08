@@ -136,3 +136,53 @@ Measured from the successful main push run #15 at commit `26206bfd0b3c142ee72f90
 Decision: do **not** add compiler/CMake build caching yet. The Linux compile is under four seconds and the Windows compile about ten seconds; cache restore/save and cache-key invalidation could cost as much as the work being cached, while a stale build-directory cache risks hiding CMake configuration changes. Re-measure after CopyJob introduces substantially more translation units or external dependencies. Keep clean builds as the source of truth.
 
 The most effective measured CI reduction so far is the path filter: docs-only changes skip all three C++ runner jobs while the repository-integrity workflow still runs. This avoids unnecessary matrix work without weakening source-change coverage.
+
+
+## Live audit — 2026-12-08 15:54 Asia/Yekaterinburg
+
+### Repository state and ownership boundary
+
+- Rechecked default branch immediately before this documentation-only change: `main` HEAD `69ab72df75c95e75177aa4a2c91fbcba25e752a0`.
+- Open pull requests: none. Open issues: #1 (scanner iterator/error QA) and #2 (end-to-end CopyJob); neither is taken over by this acceleration track.
+- Latest commits are active product/test/documentation increments by the primary executor. Acceleration changes are isolated on `accel/ci-audit-checkpoint-2026-12-08`; no product source, CMake, or workflow file is changed in this audit.
+- Repository root and project status confirm the earlier C++ CI is no longer missing. The prior baseline paragraph saying only repository-integrity CI existed is historical and must not be used as current state.
+
+### Current CI inventory and measured durations
+
+- `.github/workflows/cpp-ci.yml`: path-filtered push/PR workflow; 3 independent matrix jobs (Ubuntu/GCC, Ubuntu/Clang, Windows/MSVC); each performs checkout, CMake configure, build (`--parallel 2`), and CTest. Four registered CTest targets are present in root CMake. No third-party dependency restore exists.
+- `.github/workflows/repo-integrity.yml`: runs the Python 3.12 project-document validator on every push/PR; it is deliberately separate from the C++ matrix.
+- Recent successful C++ matrix wall times, computed from GitHub Actions `run_started_at` to `updated_at`:
+  - run 48001889217: 42 s (15:23:52–15:24:34 UTC), success;
+  - run 48002293430: 47 s (15:26:49–15:27:36 UTC), success;
+  - run 48002606642: 47 s (15:29:09–15:29:56 UTC), success;
+  - run 48002864290: 55 s (15:30:57–15:31:52 UTC), success.
+- Recent repository-integrity runs: 7–15 s wall time (examples 48002864390 = 7 s; 48003075070 = 7 s). These timings include GitHub scheduling/setup overhead and are not pure compile/test time.
+- The latest inspected C++ matrix has three successful jobs (GCC, Clang, MSVC); all include Configure, Build and Run CTest steps. Four test targets are configured in CMake. Exact per-step durations are not exposed by the available job-summary response, so configure/build/CTest split is not claimed.
+- One failed C++ run 48000999734 remains visible in history; subsequent runs passed after test placement correction. Do not erase or hide it.
+
+### Optimization decision
+
+No compiler/dependency cache was introduced. Current project has no external package restore and small source/test footprint; measured end-to-end matrix is only 42–55 s. A cache action adds key management, restore/save work and stale-cache risk without evidence that compilation dominates. Caching the entire CMake build directory would weaken reproducibility. Revisit compiler-cache (ccache/sccache) only after recording clean-vs-warm compile timings from a stable workload.
+
+Already-measured effective optimization remains path filtering: documentation-only changes skip the three-job C++ matrix while the repository-integrity check still runs (see earlier CI efficiency section). No further time reduction is claimed in this run.
+
+### Checkpoint protocol (operational form)
+
+1. Read `AGENTS.md`, `CURRENT_STATE.md`, this checkpoint, and only the workflow or source files needed for the next task.
+2. Before edits record UTC time, branch, exact HEAD SHA, open PRs/issues, and working-tree state (GitHub branch snapshot is the available proxy when no local checkout exists).
+3. Claim one bounded task with an observable acceptance condition. Respect ownership: acceleration may touch workflow/process tooling/docs only; product executor owns planner/scanner/CopyJob/CLI/GUI and product QA.
+4. Work on a branch based on the observed HEAD. Never write to `main`, force-push, or overwrite a path whose SHA changed since it was read.
+5. Run the smallest relevant validation; distinguish configure, build, CTest, docs validation, and physical Windows runtime evidence.
+6. Re-check main HEAD and the complete diff before PR creation. If main advanced, do not silently rebase or overwrite; rebase/restart from the new HEAD in a later run.
+7. Update `ACCELERATION_LOG.md` and `PROJECT_STATUS.md` with exact facts, test results, commit/PR links, and one next executable action. Do not alter product completion claims.
+8. Stop after a verified deliverable or a concrete blocker; no speculative cache or duplicate QA.
+
+### Automation runtime evidence
+
+- Historical automation durations already recorded above remain the only validated samples in the repository: acceleration 130.39 s (2026-12-07) and 310.27 s (2026-12-06); primary development 287.91 s (2026-12-07).
+- This run's automation start/completion pair is not exposed to this task's tools at the time of this audit. No duration is inferred from the GitHub API calls. The primary automation's latest history is likewise not available in a sufficiently complete form in this run.
+- GitHub Actions durations above are independent CI measurements, not agent-runtime measurements.
+
+### Next executable action
+
+Observe the next stable C++ matrix run and collect job/step-level timing if GitHub exposes it; only then decide whether compiler caching or test partitioning has a measurable payoff.
