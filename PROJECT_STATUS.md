@@ -26,3 +26,7 @@ No Windows 11 or Windows 10 22H2 physical runtime test, long-path/Unicode matrix
 
 ## Scanner diagnostic memory
 ScanOptions caps retained issue records at 1024 by default and counts dropped records. The CLI advisory pre-scan retains zero diagnostic paths because it uses only the workload and completeness flag. Commit 9606fecc829c44f9855799880cd30e8822767d69 passed GCC/Clang/MSVC and all four CTest targets (run 48001889217); repository integrity passed (run 48001889244).
+
+
+## Path component safety
+CopyOneFile and CopyDirectoryTree reject existing symlink/reparse components in source paths and destination parents before performing filesystem operations. This is a fail-closed preflight; it does not eliminate races where an ancestor is replaced after validation. The new ancestor-link regression tests are pending CI.

@@ -107,6 +107,37 @@ bool IsReparsePoint(const std::filesystem::path& path,
 #endif
 }
 
+bool HasNoReparsePathComponents(const std::filesystem::path& path,
+                                 std::error_code& error) {
+    error.clear();
+    const auto absolute = std::filesystem::absolute(path, error).lexically_normal();
+    if (error) return false;
+
+    auto current = absolute.root_path();
+    for (const auto& component : absolute.relative_path()) {
+        current /= component;
+        const auto status = std::filesystem::symlink_status(current, error);
+        if (error == std::errc::no_such_file_or_directory ||
+            error == std::errc::not_a_directory) {
+            error.clear();
+            return true;
+        }
+        if (error) return false;
+        if (!std::filesystem::exists(status)) return true;
+
+        std::error_code reparse_error;
+        if (IsReparsePoint(current, status, reparse_error)) {
+            error = std::make_error_code(std::errc::operation_not_permitted);
+            return false;
+        }
+        if (reparse_error) {
+            error = reparse_error;
+            return false;
+        }
+    }
+    return true;
+}
+
 void AddJobIssue(CopyDirectoryResult& result,
                  const CopyDirectoryOptions& options,
                  const std::filesystem::path& path,
@@ -214,6 +245,18 @@ CopyFileResult CopyOneFile(const std::filesystem::path& source,
                        "Buffer size must be between 1 byte and 8 MiB.");
     }
     std::error_code ec;
+    if (!HasNoReparsePathComponents(source, ec)) {
+        return Failure(source, destination,
+                       "Source path contains a symbolic link/reparse point or cannot be inspected: " +
+                       ec.message());
+    }
+    const auto destination_parent = destination.parent_path().empty()
+        ? std::filesystem::path(".") : destination.parent_path();
+    if (!HasNoReparsePathComponents(destination_parent, ec)) {
+        return Failure(source, destination,
+                       "Destination parent contains a symbolic link/reparse point or cannot be inspected: " +
+                       ec.message());
+    }
     const auto source_status = std::filesystem::symlink_status(source, ec);
     if (ec) return Failure(source, destination, "Cannot inspect source: " + ec.message());
     if (std::filesystem::is_symlink(source_status) ||
@@ -376,6 +419,18 @@ CopyDirectoryResult CopyDirectoryTree(
     }
 
     std::error_code ec;
+    if (!HasNoReparsePathComponents(source_directory, ec)) {
+        AddJobIssue(result, options, source_directory, "validate_source_path_components",
+                    ec.message());
+        return result;
+    }
+    const auto destination_parent = destination_directory.parent_path().empty()
+        ? std::filesystem::path(".") : destination_directory.parent_path();
+    if (!HasNoReparsePathComponents(destination_parent, ec)) {
+        AddJobIssue(result, options, destination_parent,
+                    "validate_destination_path_components", ec.message());
+        return result;
+    }
     const auto source_status = std::filesystem::symlink_status(source_directory, ec);
     if (ec) {
         AddJobIssue(result, options, source_directory, "inspect_source_root", ec.message());

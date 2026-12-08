@@ -168,3 +168,12 @@ CI is hosted-runner evidence only. It is not a Windows 11/Windows 10 22H2 runtim
 - Commit 9606fecc829c44f9855799880cd30e8822767d69 added bounded issue retention and CLI zero-retention advisory scanning.
 - C++ workflow run 48001889217: GCC, Clang and MSVC all passed configure/build and 4/4 CTest.
 - Repository integrity run 48001889244: PASS.
+
+
+## 2026-12-08 — Reject symlink/reparse ancestors (pending CI)
+
+- CopyOneFile now checks every existing component of the source path and destination parent before opening/creating files.
+- CopyDirectoryTree checks existing source path components and destination parent before canonicalization/creation. A symlink or Windows reparse component fails closed.
+- Added tests for source and destination ancestor links in both file and tree operations, asserting that no output is published through the alias.
+- This is a path-component preflight, not a race-free handle-based guarantee: concurrent replacement between check and use remains a known limitation.
+- GCC/Clang/MSVC root build and CTest are pending.

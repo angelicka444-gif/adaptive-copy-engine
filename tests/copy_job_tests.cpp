@@ -195,6 +195,55 @@ int main() {
                   << directory_link_error.message() << '\n';
     }
 
+    std::error_code source_parent_link_error;
+    fs::create_directory_symlink(root, root / "source-parent-link",
+                                 source_parent_link_error);
+    if (!source_parent_link_error) {
+        const auto aliased_source_result = CopyDirectoryTree(
+            root / "source-parent-link" / "tree-source",
+            root / "source-parent-output");
+        Check(!aliased_source_result.traversal_complete &&
+              aliased_source_result.issue_count != 0,
+              "source root reached through a symlink component is rejected");
+        Check(!fs::exists(root / "source-parent-output"),
+              "source ancestor symlink rejection creates no destination");
+        const auto aliased_source_file = CopyOneFile(
+            root / "source-parent-link" / "tree-source" / "nested" / "nested.bin",
+            root / "source-parent-file-copy.bin");
+        Check(aliased_source_file.status == CopyFileStatus::failed,
+              "CopyOneFile rejects a source reached through a symlink component");
+        Check(!fs::exists(root / "source-parent-file-copy.bin"),
+              "source ancestor symlink is never used for file reads");
+    } else {
+        std::cout << "SKIP: source ancestor symlink test unavailable: "
+                  << source_parent_link_error.message() << '\n';
+    }
+
+    std::error_code destination_parent_link_error;
+    fs::create_directory_symlink(tree_destination,
+                                 root / "destination-parent-link",
+                                 destination_parent_link_error);
+    if (!destination_parent_link_error) {
+        const auto aliased_file_result = CopyOneFile(
+            tree_source / "nested" / "nested.bin",
+            root / "destination-parent-link" / "aliased.bin");
+        Check(aliased_file_result.status == CopyFileStatus::failed,
+              "CopyOneFile rejects a destination parent symlink");
+        Check(!fs::exists(tree_destination / "aliased.bin"),
+              "destination ancestor symlink is never used for publication");
+
+        const auto aliased_tree_result = CopyDirectoryTree(
+            tree_source, root / "destination-parent-link" / "tree-output");
+        Check(!aliased_tree_result.traversal_complete &&
+              aliased_tree_result.issue_count != 0,
+              "CopyDirectoryTree rejects a destination parent symlink");
+        Check(!fs::exists(tree_destination / "tree-output"),
+              "destination ancestor symlink is never used for tree creation");
+    } else {
+        std::cout << "SKIP: destination ancestor symlink test unavailable: "
+                  << destination_parent_link_error.message() << '\n';
+    }
+
     std::error_code root_link_error;
     fs::create_directory_symlink(tree_source, root / "linked-source-root", root_link_error);
     if (!root_link_error) {

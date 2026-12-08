@@ -127,3 +127,13 @@
 - Commit 9606fecc829c44f9855799880cd30e8822767d69: Workload Scanner retains at most 1024 diagnostics by default, reports excess count separately, and always marks a scan incomplete on errors. CLI sets retained diagnostic limit to zero for advisory pre-scan.
 - Added a test proving zero-retention mode preserves incomplete status and increments dropped_issue_count.
 - GitHub Actions run 48001889217 passed root configure/build and all 4 CTest targets on Ubuntu/GCC, Ubuntu/Clang and Windows/MSVC. Repository integrity run 48001889244 passed.
+
+
+## 2026-12-08 — Reject symlink/reparse points in path ancestors
+
+- Added a shared path-component preflight that inspects every existing component with symlink_status and, on Windows, FILE_ATTRIBUTE_REPARSE_POINT.
+- CopyOneFile validates the complete source path and destination parent before opening/creating files.
+- CopyDirectoryTree validates source path components and destination parent before canonicalization or destination creation.
+- Added regression tests for source ancestor links and destination parent links, covering both file and tree copy and asserting no alias-based output.
+- This narrows the symlink-following surface but is not a race-free guarantee against concurrent component replacement; handle-based open/reparse validation remains future hardening.
+- CI is pending; no build/test result is claimed yet.

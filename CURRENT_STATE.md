@@ -10,8 +10,8 @@
 - StrategyPlanner и Workload Scanner с ограничением retained diagnostics (default cap 1024) и счётчиком отброшенных записей; CLI использует zero-retention для advisory pre-scan.
 - Root CMake: библиотеки planner/scanner/copy, CLI и четыре CTest target.
 - CopyOneFile: bounded buffer до 8 MiB; эксклюзивный sibling temp; flush + _commit/fsync; повторная проверка размера/mtime источника; публикация hard link без замены существующего target; отмена удаляет только активный temp.
-- CopyDirectoryTree: рекурсивное копирование дерева, создание пустых каталогов, merge в существующую папку, no-overwrite, per-file callback outcomes и streaming issue callback; отмена оставляет опубликованные файлы и останавливает обход; ограничение глубины; отказ от source/destination root symlink/reparse point и запрет destination внутри source.
-- Необычные элементы дерева (symlink/reparse point, не-regular entry) не копируются как обычные файлы. Windows directory reparse points отмечаются issue.
+- CopyDirectoryTree: рекурсивное копирование дерева, создание пустых каталогов, merge в существующую папку, no-overwrite, per-file callback outcomes и streaming issue callback; отмена оставляет опубликованные файлы и останавливает обход; ограничение глубины; отказ от symlink/reparse point во всех существующих компонентах source path и destination parent, запрет destination внутри source.
+- Необычные элементы дерева (symlink/reparse point, не-regular entry) не копируются как обычные файлы. Windows directory reparse points отмечаются issue. Проверка компонентов пути до canonicalization закрывает очевидные symlink-ancestor обходы (race между проверкой и использованием всё ещё требует handle-based защиты).
 - ace_cli copy <source-file-or-directory> <destination>: StrategyPlanner задаёт ограниченный размер буфера; CLI печатает результаты/сводку и возвращает коды 0 success, 1 failure/incomplete, 2 conflict, 3 cancellation, 64 usage.
 
 ## Проверки и доказательства
