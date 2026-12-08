@@ -158,8 +158,8 @@ int main() {
     if (!link_error) {
         const auto symlink_destination = root / "symlink-destination";
         const auto symlink_result = CopyDirectoryTree(symlink_source, symlink_destination);
-        Check(symlink_result.issue_count != 0,
-              "symbolic link is reported as skipped");
+        Check(symlink_result.files_skipped == 1,
+              "symbolic link is reported as a skipped entry");
         Check(!fs::exists(symlink_destination / "linked.bin"),
               "symbolic link target is not copied through the link");
     } else {

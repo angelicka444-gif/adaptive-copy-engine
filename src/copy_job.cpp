@@ -18,6 +18,7 @@
 #include <io.h>
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <share.h>
 #else
 #include <cerrno>
 #include <fcntl.h>
@@ -31,8 +32,12 @@ constexpr std::uint64_t kMaximumBufferBytes = 8ULL * 1024ULL * 1024ULL;
 
 int CreateExclusive(const std::filesystem::path& path) {
 #ifdef _WIN32
-    return _wopen(path.c_str(), _O_CREAT | _O_EXCL | _O_WRONLY | _O_BINARY,
-                  _S_IREAD | _S_IWRITE);
+    int descriptor = -1;
+    const errno_t result = _wsopen_s(
+        &descriptor, path.c_str(),
+        _O_CREAT | _O_EXCL | _O_WRONLY | _O_BINARY,
+        _SH_DENYNO, _S_IREAD | _S_IWRITE);
+    return result == 0 ? descriptor : -1;
 #else
     return ::open(path.c_str(), O_CREAT | O_EXCL | O_WRONLY, 0600);
 #endif
@@ -77,6 +82,10 @@ bool IsReparsePoint(const std::filesystem::path& path,
 #ifdef _WIN32
     const DWORD attributes = ::GetFileAttributesW(path.c_str());
     if (attributes == INVALID_FILE_ATTRIBUTES) {
+        if (std::filesystem::is_symlink(status)) {
+            error.clear();
+            return true;
+        }
         error = std::error_code(static_cast<int>(::GetLastError()),
                                 std::system_category());
         return false;
@@ -85,7 +94,11 @@ bool IsReparsePoint(const std::filesystem::path& path,
         *is_directory = (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
     }
     error.clear();
-    return (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+    // std::filesystem::symlink_status is the authoritative symbolic-link
+    // check; GetFileAttributes additionally catches junctions and other
+    // Windows reparse-point types that are not reported as symlinks.
+    return std::filesystem::is_symlink(status) ||
+           (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
 #else
     (void)path;
     (void)is_directory;
@@ -486,8 +499,9 @@ CopyDirectoryResult CopyDirectoryTree(
                                 "Skipped a Windows reparse-point directory.");
                 }
 #else
-                AddJobIssue(result, options, source_path, "skip_symlink",
-                            "Skipped a symbolic link; link targets are never traversed.");
+                ReportFile(result, options,
+                    {CopyFileStatus::skipped, source_path, destination_path, 0,
+                     "Skipped a symbolic link; link targets are never traversed."});
 #endif
             } else if (std::filesystem::is_directory(status)) {
                 const auto depth = static_cast<std::uint32_t>(it.depth());
