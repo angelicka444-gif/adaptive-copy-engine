@@ -179,7 +179,7 @@ CI is hosted-runner evidence only. It is not a Windows 11/Windows 10 22H2 runtim
 - GCC/Clang/MSVC root build and CTest are pending.
 
 
-## 2026-12-08 — CopyOneFile failure-path coverage (pending CI)
+## 2026-12-08 — CopyOneFile failure-path coverage (verified)
 
 - Added tests for missing source, missing destination parent (must not be created), directory source rejection, and source==destination no-overwrite conflict with source-byte preservation.
-- GCC/Clang/MSVC root build and all CTest targets pending.
+- Commit dc3dc8b34ad8127ccf5f89cac493f5110c699da3; run 48002606642 passed root configure/build and all 4 CTest targets on GCC 15.2, Clang 21.1 and MSVC 19.52. Repository integrity run 48002606671 passed.

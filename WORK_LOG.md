@@ -144,3 +144,11 @@
 - Added regression coverage for missing source, missing destination parent, directory passed as a file source, and source/destination identity.
 - Assertions verify no output or destination parent is created on failures and same-path conflict preserves source bytes.
 - CI pending.
+
+
+## 2026-12-08 — CopyOneFile failure-path tests verified
+
+- Commit dc3dc8b34ad8127ccf5f89cac493f5110c699da3 adds tests for missing source, missing destination parent, directory passed as a file source, and source/destination identity.
+- Tests verify no output or destination parent is created on failures and same-path conflict preserves source bytes.
+- GitHub Actions run 48002606642 passed root configure/build and all 4 CTest targets on Ubuntu/GCC, Ubuntu/Clang and Windows/MSVC.
+- Repository integrity run 48002606671 passed.
