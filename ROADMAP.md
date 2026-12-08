@@ -5,6 +5,7 @@
 ## Этап 0 — собираемая база
 - [x] Root CMake configure/build/CTest на GCC, Clang и MSVC в GitHub Actions.
 - [x] Отдельные workflow для C++ CI и repository integrity.
+- [x] Ограничить память диагностик Workload Scanner; CLI не удерживает пути всех ошибок предварительного сканирования.
 - [ ] Issue #1: детерминированные scanner status/disappearance tests, Windows ACL/reparse runtime и concurrent mutation.
 
 ## Этап 1 — CopyJob и CLI

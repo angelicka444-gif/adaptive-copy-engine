@@ -3,7 +3,7 @@
 **Status:** early C++17 prototype; not release-ready. **Branch:** main. **Refreshed:** 2026-12-08.
 
 ## Implemented
-- StrategyPlanner and Workload Scanner.
+- StrategyPlanner and Workload Scanner; scanner diagnostics are capped (default 1024) and CLI disables retention during advisory pre-scan.
 - Root CMake targets for strategy, scanner, CopyJob, CLI and four CTest executables.
 - CopyOneFile: bounded I/O, exclusive sibling temporary file, flush/commit, source size/time recheck, no-overwrite atomic hard-link publication and active-temp cancellation cleanup.
 - CopyDirectoryTree: recursive tree copy, empty directories, merge semantics, no-overwrite per file, streamed per-file results/issues, depth cap and cancellation that preserves already published files.

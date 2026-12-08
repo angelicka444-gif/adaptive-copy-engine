@@ -10,10 +10,16 @@
 
 namespace adaptive_copy {
 namespace {
-void AddIssue(ScanResult& result, const std::filesystem::path& path,
-              const char* operation, const std::error_code& error) {
+void AddIssue(ScanResult& result, const ScanOptions& options,
+              const std::filesystem::path& path, const char* operation,
+              const std::error_code& error) {
     result.complete = false;
-    result.issues.push_back({path, operation, error});
+    if (result.issues.size() < options.maximum_retained_issues) {
+        result.issues.push_back({path, operation, error});
+    } else if (result.dropped_issue_count !=
+               std::numeric_limits<std::uint64_t>::max()) {
+        ++result.dropped_issue_count;
+    }
 }
 
 [[maybe_unused]] bool IsReparsePoint(const std::filesystem::path& path,
@@ -64,7 +70,7 @@ ScanResult ScanWorkload(const std::filesystem::path& root,
                         const ScanOptions& options) {
     ScanResult result;
     if (options.small_file_threshold_bytes >= options.large_file_threshold_bytes) {
-        AddIssue(result, root, "validate_thresholds",
+        AddIssue(result, options, root, "validate_thresholds",
                  std::make_error_code(std::errc::invalid_argument));
         return result;
     }
@@ -72,17 +78,17 @@ ScanResult ScanWorkload(const std::filesystem::path& root,
     std::error_code ec;
     const auto root_status = std::filesystem::symlink_status(root, ec);
     if (ec) {
-        AddIssue(result, root, "symlink_status", ec);
+        AddIssue(result, options, root, "symlink_status", ec);
         return result;
     }
     std::error_code reparse_error;
     if (IsReparsePoint(root, root_status, reparse_error)) {
-        AddIssue(result, root, "root_is_reparse_point",
+        AddIssue(result, options, root, "root_is_reparse_point",
                  std::make_error_code(std::errc::operation_not_permitted));
         return result;
     }
     if (reparse_error) {
-        AddIssue(result, root, "query_reparse_attributes", reparse_error);
+        AddIssue(result, options, root, "query_reparse_attributes", reparse_error);
         return result;
     }
 
@@ -90,12 +96,12 @@ ScanResult ScanWorkload(const std::filesystem::path& root,
         std::error_code size_error;
         const auto size = std::filesystem::file_size(path, size_error);
         if (size_error) {
-            AddIssue(result, path, "file_size", size_error);
+            AddIssue(result, options, path, "file_size", size_error);
             return;
         }
         if (!accumulator.AddFile(size)) {
             result.arithmetic_overflow = accumulator.Overflowed();
-            AddIssue(result, path, "accumulate",
+            AddIssue(result, options, path, "accumulate",
                      std::make_error_code(std::errc::value_too_large));
         }
     };
@@ -107,7 +113,7 @@ ScanResult ScanWorkload(const std::filesystem::path& root,
         return result;
     }
     if (!std::filesystem::is_directory(root_status)) {
-        AddIssue(result, root, "validate_root",
+        AddIssue(result, options, root, "validate_root",
                  std::make_error_code(std::errc::invalid_argument));
         return result;
     }
@@ -115,7 +121,7 @@ ScanResult ScanWorkload(const std::filesystem::path& root,
     std::filesystem::recursive_directory_iterator it(root,
         std::filesystem::directory_options::none, ec), end;
     if (ec) {
-        AddIssue(result, root, "open_directory", ec);
+        AddIssue(result, options, root, "open_directory", ec);
         return result;
     }
 
@@ -124,13 +130,13 @@ ScanResult ScanWorkload(const std::filesystem::path& root,
         std::error_code status_error;
         const auto status = it->symlink_status(status_error);
         if (status_error) {
-            AddIssue(result, path, "symlink_status", status_error);
+            AddIssue(result, options, path, "symlink_status", status_error);
         } else if (IsReparsePoint(path, status, reparse_error)) {
             // Windows: skip every FILE_ATTRIBUTE_REPARSE_POINT, including junctions.
             // Other platforms: skip symbolic links.
             it.disable_recursion_pending();
         } else if (reparse_error) {
-            AddIssue(result, path, "query_reparse_attributes", reparse_error);
+            AddIssue(result, options, path, "query_reparse_attributes", reparse_error);
         } else if (std::filesystem::is_directory(status) && !options.recursive) {
             it.disable_recursion_pending();
         } else if (std::filesystem::is_regular_file(status)) {
@@ -138,7 +144,7 @@ ScanResult ScanWorkload(const std::filesystem::path& root,
         }
         it.increment(ec);
         if (ec) {
-            AddIssue(result, path, "iterate_directory", ec);
+            AddIssue(result, options, path, "iterate_directory", ec);
             // Do not dereference or increment an iterator after an advancement
             // error. The scan is incomplete and must fail closed.
             break;

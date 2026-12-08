@@ -57,6 +57,14 @@ int main() {
     const auto missing = ScanWorkload(base / "does-not-exist", thresholds);
     Check(!missing.complete && !missing.issues.empty(), "missing root reported as issue");
 
+    ScanOptions no_diagnostics = thresholds;
+    no_diagnostics.maximum_retained_issues = 0;
+    const auto bounded_diagnostics = ScanWorkload(
+        base / "does-not-exist", no_diagnostics);
+    Check(!bounded_diagnostics.complete && bounded_diagnostics.issues.empty() &&
+          bounded_diagnostics.dropped_issue_count == 1,
+          "scanner can cap retained diagnostics without hiding incomplete status");
+
     WorkloadAccumulator overflow(thresholds);
     Check(overflow.AddFile(std::numeric_limits<std::uint64_t>::max()), "maximum single file size accepted");
     Check(!overflow.AddFile(1) && overflow.Overflowed(), "total byte overflow rejected");

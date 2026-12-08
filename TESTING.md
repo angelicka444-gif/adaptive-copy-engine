@@ -153,3 +153,11 @@ CI is hosted-runner evidence only. It is not a Windows 11/Windows 10 22H2 runtim
 - Run: https://github.com/angelicka444-gif/adaptive-copy-engine/actions/runs/48000999734
 - GCC and Clang failed during compilation of the new test file because the added symlink test block was inserted before its source/destination fixtures were declared. No test executable ran on those jobs. This was an authoring error in the test patch, not a product-code failure.
 - Corrected by moving the test block after fixture setup and fixing newline character literals. Re-run required; no pass is claimed yet.
+
+
+## 2026-12-08 — Bound scanner diagnostic memory (pending CI)
+
+- Added ScanOptions::maximum_retained_issues (default 1024) and ScanResult::dropped_issue_count. A scan remains incomplete on every error even when its diagnostic cannot be retained.
+- CLI's advisory pre-scan sets maximum_retained_issues=0 because it consumes only the workload and complete flag; this avoids retaining potentially many path/error diagnostics before the actual copy traversal.
+- Added a scanner test for zero-retention mode: missing root remains incomplete, issues vector stays empty, dropped count is one.
+- Exact root configure/build/CTest will be checked on GCC, Clang and MSVC after commit. No pass is claimed yet.

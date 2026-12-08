@@ -112,3 +112,11 @@
 - The symlink regression-test extension in commit adf53fe85de28f5c43dcef192b1b0f3aaa316311 failed to compile: its fixture references preceded declarations; GCC also warned about accidentally multi-character newline literals.
 - The failed run is recorded explicitly: GitHub Actions run 48000999734. The production implementation was not implicated by this build failure.
 - Moved the added tests after source/destination fixture creation and corrected newline literals. A fresh matrix run is required before marking these cases verified.
+
+
+## 2026-12-08 — Bound Workload Scanner diagnostic memory
+
+- Added ScanOptions::maximum_retained_issues with a default cap of 1024 and ScanResult::dropped_issue_count. Errors always set complete=false; excess diagnostic records are counted instead of accumulated.
+- The CLI's advisory scan sets the retained issue limit to zero because it needs only the workload summary and completeness flag. This bounds diagnostic RAM during pre-scan of trees with many access/errors.
+- Added a regression test for zero-retention behavior.
+- CI verification is pending at this log entry; do not treat the scanner memory cap as verified until the matrix finishes.

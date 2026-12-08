@@ -60,7 +60,11 @@ int Run(const std::filesystem::path& source,
         workload.small_file_count = size <= 1024ULL * 1024ULL ? 1 : 0;
         workload.large_file_count = size >= 128ULL * 1024ULL * 1024ULL ? 1 : 0;
     } else {
-        const auto scan = adaptive_copy::ScanWorkload(source);
+        adaptive_copy::ScanOptions scan_options;
+        // The CLI needs only the aggregate workload and completeness flag.
+        // Do not retain potentially thousands of path diagnostics in RAM.
+        scan_options.maximum_retained_issues = 0;
+        const auto scan = adaptive_copy::ScanWorkload(source, scan_options);
         if (scan.complete) {
             workload = scan.workload;
         } else {

@@ -13,6 +13,8 @@ struct ScanOptions {
     std::uint64_t small_file_threshold_bytes{1024ULL * 1024ULL};
     std::uint64_t large_file_threshold_bytes{128ULL * 1024ULL * 1024ULL};
     bool recursive{true};
+    // Bound diagnostic memory on trees containing many inaccessible entries.
+    std::uint64_t maximum_retained_issues{1024};
 };
 
 struct ScanIssue {
@@ -26,6 +28,7 @@ struct ScanResult {
     bool complete{true};
     bool arithmetic_overflow{false};
     std::vector<ScanIssue> issues;
+    std::uint64_t dropped_issue_count{0};
 };
 
 // Exposed to test arithmetic limits without creating an impossible disk tree.
@@ -43,7 +46,7 @@ private:
 };
 
 // Counts regular files only. Symbolic links are never followed. Entry errors
-// are retained in the result and do not silently become successful scans.
+// mark the scan incomplete; retained diagnostics are capped by ScanOptions.
 ScanResult ScanWorkload(const std::filesystem::path& root,
                         const ScanOptions& options = {});
 

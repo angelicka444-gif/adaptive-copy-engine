@@ -7,7 +7,7 @@
 **Статус:** ранний C++17 прототип; есть однофайловое и пакетное копирование дерева через CLI, не готово к Windows-релизу.
 
 ## Реализовано
-- StrategyPlanner и Workload Scanner.
+- StrategyPlanner и Workload Scanner с ограничением retained diagnostics (default cap 1024) и счётчиком отброшенных записей; CLI использует zero-retention для advisory pre-scan.
 - Root CMake: библиотеки planner/scanner/copy, CLI и четыре CTest target.
 - CopyOneFile: bounded buffer до 8 MiB; эксклюзивный sibling temp; flush + _commit/fsync; повторная проверка размера/mtime источника; публикация hard link без замены существующего target; отмена удаляет только активный temp.
 - CopyDirectoryTree: рекурсивное копирование дерева, создание пустых каталогов, merge в существующую папку, no-overwrite, per-file callback outcomes и streaming issue callback; отмена оставляет опубликованные файлы и останавливает обход; ограничение глубины; отказ от source/destination root symlink/reparse point и запрет destination внутри source.
@@ -15,7 +15,7 @@
 - ace_cli copy <source-file-or-directory> <destination>: StrategyPlanner задаёт ограниченный размер буфера; CLI печатает результаты/сводку и возвращает коды 0 success, 1 failure/incomplete, 2 conflict, 3 cancellation, 64 usage.
 
 ## Проверки и доказательства
-- Последний подтверждённый кодовый HEAD до следующего тестового коммита: 6c921c03e89d66f5c407b505deba6155e7469891.
+- Последний подтверждённый функциональный CI HEAD: 1274b3529f6b351388db8a4512deac98a40b61d6; следующий коммит добавляет bounded scanner diagnostics и соответствующий тест.
 - GitHub Actions run 47991760669: GCC 15.2, Clang 21.1 и MSVC 19.52; root configure/build и 4/4 CTest прошли на всех трёх job. Repository integrity run 47991760612 прошёл.
 - Предыдущий run 47991550144 был красным на Windows из-за несовпадения ожидания symlink test; исправлены Windows detection и корректная per-file skipped outcome. Не скрывать этот отрицательный запуск.
 - Дополнительный CI run 48000999734 выявил compile error в новом тестовом коде: блок directory/root symlink был вставлен до объявления тестовых fixtures. Исправление перенесло блок в конец сценария; повторная проверка ожидается.
