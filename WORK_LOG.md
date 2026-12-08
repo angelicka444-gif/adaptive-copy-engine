@@ -152,3 +152,10 @@
 - Tests verify no output or destination parent is created on failures and same-path conflict preserves source bytes.
 - GitHub Actions run 48002606642 passed root configure/build and all 4 CTest targets on Ubuntu/GCC, Ubuntu/Clang and Windows/MSVC.
 - Repository integrity run 48002606671 passed.
+
+
+## 2026-12-08 — Directory merge and empty-tree regression coverage
+
+- Added assertions that tree merge preserves files which exist only in the destination.
+- Added an empty-source-tree test that expects a completed operation and an empty destination directory.
+- CI pending.

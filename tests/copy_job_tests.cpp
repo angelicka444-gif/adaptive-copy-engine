@@ -113,6 +113,7 @@ int main() {
     Write(tree_source / "conflict.bin", "source version");
     Write(tree_source / "nested" / "nested.bin", "nested payload");
     Write(tree_destination / "conflict.bin", "keep destination");
+    Write(tree_destination / "destination-only.bin", "preserve destination-only data");
     CaptureContext tree_capture;
     CopyDirectoryOptions tree_options;
     tree_options.buffer_bytes = 64 * 1024;
@@ -129,12 +130,23 @@ int main() {
           "tree has no unexpected file failures or cancellations");
     Check(Read(tree_destination / "conflict.bin") == "keep destination",
           "tree conflict does not overwrite existing bytes");
+    Check(Read(tree_destination / "destination-only.bin") ==
+              "preserve destination-only data",
+          "tree merge preserves destination-only files");
     Check(Read(tree_destination / "nested" / "nested.bin") == "nested payload",
           "tree copies nested file bytes");
     Check(fs::is_directory(tree_destination / "empty"),
           "tree preserves empty directories");
     Check(tree_capture.files.size() == 2,
           "per-file outcomes are streamed through the callback");
+
+    const auto empty_source = root / "empty-source";
+    fs::create_directories(empty_source);
+    const auto empty_result = CopyDirectoryTree(
+        empty_source, root / "empty-destination");
+    Check(empty_result.traversal_complete && empty_result.files_seen == 0 &&
+          fs::is_directory(root / "empty-destination"),
+          "empty source tree creates a valid empty destination");
 
     const auto nested_destination = tree_source / "inside-source";
     const auto rejected_nested = CopyDirectoryTree(tree_source, nested_destination);
