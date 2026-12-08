@@ -126,3 +126,23 @@
 - Repository integrity workflow passed for the same final code commit.
 - This is hosted CI evidence only. It does not establish runtime compatibility on Windows 11/Windows 10 22H2 installations or support on all filesystems.
 - Not yet covered: cancellation during a long write, injected read/write/disk-full errors, robust source-handle locking against concurrent mutation/reparse swaps, hard-link unsupported filesystems, metadata preservation, tree copy, Unicode paths, and long-path policy.
+
+
+## 2026-12-08 — CopyJob tree, CLI and Windows link regression follow-up
+
+Current main code commit before the pending tree-symlink test extension: 6c921c03e89d66f5c407b505deba6155e7469891.
+
+GitHub Actions:
+- C++ matrix run 47991760669: Ubuntu/GCC, Ubuntu/Clang and Windows/MSVC all passed configure, build and all 4 CTest targets.
+- Repository integrity run 47991760612: PASS.
+- Earlier C++ run 47991550144: FAIL on Windows symlink assertion; the test was corrected to assert a per-file skipped result, and Windows reparse detection was updated to combine symlink_status with GetFileAttributesW(FILE_ATTRIBUTE_REPARSE_POINT). The corrected run above is green.
+
+Commands executed by workflow:
+- Linux: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+- Windows: cmake -S . -B build -A x64
+- Both: cmake --build build --config Release --parallel 2
+- Both: ctest --test-dir build -C Release --output-on-failure
+
+The tree-copy tests currently cover nested and empty directories, exact copied contents, existing-file preservation/conflict, destination-inside-source rejection, depth limit, cancellation after one completed file, and a file symlink where the runner permits symlink creation. Additional directory-link and source/destination-root-link tests are being added in the current change; their CI result is pending.
+
+CI is hosted-runner evidence only. It is not a Windows 11/Windows 10 22H2 runtime certification. Hard-link support varies by filesystem; the implementation intentionally fails closed if publication is unavailable.

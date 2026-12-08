@@ -93,3 +93,15 @@
 - The previous commit `0b3e386dd68f982a7002d8be80df0fe5bcc938a9` also passed GCC/Clang CTest; its MSVC job was cancelled by the subsequent commit after its Build and CTest steps had already succeeded.
 - Local checkout/build was not possible because this container could not resolve github.com; all claimed build/test evidence is from GitHub Actions.
 - Remaining limitations: only single-file copy is implemented; no tree batch/report, mid-stream cancellation stress, deterministic disk-full/read/write injection, metadata preservation, source-handle race-proofing, hashes, Windows 10/11 runtime validation, or Explorer integration. Hard-link publication deliberately fails closed on filesystems without hard-link support.
+
+
+## 2026-12-08 — Directory CopyJob and CLI integration
+
+- Added CopyDirectoryTree to src/copy_job.cpp: recursive traversal, creation of destination directories (including empty ones), merge into an existing destination root, no-overwrite file publication, maximum depth, cancellation, per-file callback outcomes and streamed directory issues.
+- The traversal rejects a destination nested under the source, rejects linked/reparse source and destination roots, skips symlinks/reparse entries, and stops on iterator advancement errors. A completed file remains published and is reported if a later file is cancelled.
+- Expanded ace_cli copy <source-file-or-directory> <destination> to handle both source types. It runs the scanner as advisory input for StrategyPlanner, clamps the chosen per-slot buffer to 64 KiB–8 MiB, prints per-file outcomes and a summary, and returns conflict/failure/cancel exit codes.
+- Added CTest coverage for nested/empty directories, exact bytes, no-overwrite conflict, nested-destination rejection, depth cap, cancellation after a completed file and symlink handling.
+- First tree commit f77b5342165be0f370e16dbcc199c6daf7347031 had a Windows CI failure: the symlink test expected an issue, while the implementation correctly classified a file symlink as a skipped per-file outcome.
+- Follow-up 6c921c03e89d66f5c407b505deba6155e7469891 corrected Windows reparse detection and the expected outcome. CI run 47991760669 passed GCC, Clang and MSVC; all 4 CTest targets passed on each. Repository integrity run 47991760612 passed.
+- This change extends tests for directory symlink, linked source root and linked destination root. The new tests are pending CI at the time of this log entry.
+- Remaining risks: source size/mtime recheck is not a snapshot; Windows runtime tests on actual Windows 11/10 22H2, long paths, ACL/share violations, disk-full and concurrent mutation are still absent. Hard-link publication remains fail-closed where unsupported.

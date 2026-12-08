@@ -1,48 +1,41 @@
 # Текущее состояние проекта
 
 **Последняя актуализация:** 2026-12-08  
-**Версия продукта:** не установлена; бинарного релиза нет  
+**Версия продукта:** не установлена; релиза нет  
 **Репозиторий:** https://github.com/angelicka444-gif/adaptive-copy-engine  
 **Ветка:** main  
-**Статус:** ранний C++17 прототип; реализованы однофайловый CopyJob и минимальный CLI
+**Статус:** ранний C++17 прототип; есть однофайловое и пакетное копирование дерева через CLI, не готово к Windows-релизу.
 
-## Подтверждённая реализация
-- Переносимая библиотека C++17 StrategyPlanner.
-- Workload Scanner: рекурсивный/нерекурсивный обход обычных файлов, подсчёт нагрузки, сбор ошибок, защита uint64 от переполнения; после ошибки продвижения итератора обход прекращается с incomplete result.
-- Ограничение памяти и глубины очереди согласно конфигурации планировщика.
-- Root CMake targets для planner/scanner/copy и соответствующие тестовые executables.
-- CopyOneFile: bounded buffer (1–8 MiB), exclusive sibling temporary file, flush/fsync, source size/time recheck, atomic hard-link publication, no-overwrite conflict, cancellation cleanup.
+## Реализовано
+- StrategyPlanner и Workload Scanner.
+- Root CMake: библиотеки planner/scanner/copy, CLI и четыре CTest target.
+- CopyOneFile: bounded buffer до 8 MiB; эксклюзивный sibling temp; flush + _commit/fsync; повторная проверка размера/mtime источника; публикация hard link без замены существующего target; отмена удаляет только активный temp.
+- CopyDirectoryTree: рекурсивное копирование дерева, создание пустых каталогов, merge в существующую папку, no-overwrite, per-file callback outcomes и streaming issue callback; отмена оставляет опубликованные файлы и останавливает обход; ограничение глубины; отказ от source/destination root symlink/reparse point и запрет destination внутри source.
+- Необычные элементы дерева (symlink/reparse point, не-regular entry) не копируются как обычные файлы. Windows directory reparse points отмечаются issue.
+- ace_cli copy <source-file-or-directory> <destination>: StrategyPlanner задаёт ограниченный размер буфера; CLI печатает результаты/сводку и возвращает коды 0 success, 1 failure/incomplete, 2 conflict, 3 cancellation, 64 usage.
 
-## Проверки и ограничения доказательств
-- Planner ранее собирался и тестировался в GCC/Clang/ASan+UBSan конфигурациях.
-- Scanner проверялся в standalone harness под GCC/Clang/ASan+UBSan.
-- Полная чистая root CMake сборка и оба CTest target подтверждены GitHub Actions на Ubuntu/GCC 15.2.0, Ubuntu/Clang 21.1.8 и Windows/MSVC 19.52.37029.0; каждый job завершился успешно (2/2 CTest).
-- Fail-closed обработка iterator increment error проверена POSIX permission-denied regression test; детерминированные entry-status/file-disappearance tests и Windows runtime QA остаются незавершёнными.
-- Отдельный workflow Repository integrity проверяет документацию; отдельный C++ workflow собирает root проект и запускает CTest.
-- Windows/MSVC, Windows 10/11 и Win32 reparse-point runtime не проверены.
+## Проверки и доказательства
+- Последний подтверждённый кодовый HEAD до следующего тестового коммита: 6c921c03e89d66f5c407b505deba6155e7469891.
+- GitHub Actions run 47991760669: GCC 15.2, Clang 21.1 и MSVC 19.52; root configure/build и 4/4 CTest прошли на всех трёх job. Repository integrity run 47991760612 прошёл.
+- Предыдущий run 47991550144 был красным на Windows из-за несовпадения ожидания symlink test; исправлены Windows detection и корректная per-file skipped outcome. Не скрывать этот отрицательный запуск.
+- Новые тесты file/directory/source-root/destination-root symlink добавлены в текущем рабочем изменении; результат CI для них будет указан после запуска.
+- MSVC CI подтверждает компиляцию/тесты на hosted Windows runner, но не реальный runtime QA на Windows 11 и Windows 10 22H2 у пользователей.
 
-## Не реализовано
-Дерево каталогов, CLI/GUI, per-file batch report, подключение StrategyPlanner к операции, hash verification, runtime Windows QA, обнаружение устройств, Explorer integration, installer и физические бенчмарки.
+## Известные ограничения / не доказано
+- Hard-link publication может быть недоступна на некоторых файловых системах или политиках; ACE fail-closed, без небезопасного rename fallback.
+- Нет гарантии защиты от всех TOCTOU/source mutation races: size/mtime recheck не является snapshot источника.
+- Не подтверждены long paths, Unicode edge cases на Windows, ACL/share-lock/disk-full runtime, Windows reparse-point matrix на реальных ОС, concurrent tree mutation.
+- Нет hash verification, сохранения всех метаданных/ACL/ADS, pause/resume, GUI, Explorer integration, installer, физического benchmark.
+- Scanner deterministic entry-status/disappearance injection и Windows ACL runtime QA остаются открытыми в issue #1.
 
-## Изменение рабочего приоритета — 2026-12-08
-Предыдущая дорожная карта чрезмерно ставила расширенный scanner QA и подготовительные задачи перед появлением рабочего копировщика. Приоритет изменён на короткий вертикальный путь к end-to-end копированию.
+## Следующие шаги
+1. Довести и доказать тестами CopyJob tree/CLI, ошибки и отмену; проверить Windows reparse tests.
+2. Устранить выявленные race/security gaps, добавить детерминированные fault-injection тесты.
+3. Реализовать целостность (hash/verify), метаданные и реальную Windows runtime QA.
+4. GUI, затем документированная Explorer Shell integration, installer и релизные критерии.
 
-Главная задача теперь — CopyJob с безопасной записью через временный файл, отказом от перезаписи по умолчанию, копированием файлов/деревьев, отменой и проверяемым результатом. Минимальный CLI использует StrategyPlanner для выбора ограниченного буфера и служит ранним тестируемым интерфейсом. GUI и Explorer integration остаются обязательными для законченного продукта, но выполняются после стабилизации базового движка.
-
-Issue #1 (scanner error/race QA и точный root build) сохраняется как параллельный QA-поток и не должен блокировать независимую реализацию CopyJob. Критические ошибки scanner, затрагивающие используемый путь обхода, всё равно должны быть устранены до его применения.
-
-## Следующие действия
-1. [x] Чистая root CMake сборка и CTest на GCC, Clang и MSVC.
-2. [x] Первый CopyOneFile API и тесты; GCC 15.2, Clang 21.1 и MSVC 19.52 CI: root build и все 4 CTest прошли.
-3. Расширить CopyJob на дерево каталогов, per-file outcomes и отмену во время записи.
-5. [x] Подключить StrategyPlanner в CLI для выбора консервативного размера буфера при неизвестных устройствах.
-6. [x] Минимальный CLI для копирования одного файла с осмысленными exit codes и интеграционным smoke test.
-7. Реальные runtime-проверки на Windows 11 и Windows 10 22H2; CI-сборка MSVC не заменяет эти испытания.
-6. GUI, контроль целостности, затем Explorer integration и релизная полировка.
-
-## Неизменные ограничения
-- Не заявлять Windows support до реальных Windows build/runtime tests.
-- Не заявлять преимущество скорости до воспроизводимых физических benchmarks.
+## Ограничения проекта
+- Не заявлять Windows support до реальных runtime tests на Windows 11 latest GA и Windows 10 22H2 x64 с фиксацией edition/build/KB/ESU.
+- Не заявлять преимущество скорости без воспроизводимых физических benchmarks.
 - Лицензия не выбрана; LICENSE не добавлять.
-- Не копировать код FastCopy без проверки лицензии и прав.
-- Публичный репозиторий не должен содержать секреты и личные данные.
+- Не копировать код FastCopy.
