@@ -4,13 +4,14 @@
 **Версия продукта:** не установлена; бинарного релиза нет  
 **Репозиторий:** https://github.com/angelicka444-gif/adaptive-copy-engine  
 **Ветка:** main  
-**Статус:** ранний C++17 прототип; реальное копирование ещё не реализовано
+**Статус:** ранний C++17 прототип; добавлен первый однофайловый CopyJob, полный workflow ещё проверяется
 
 ## Подтверждённая реализация
 - Переносимая библиотека C++17 StrategyPlanner.
 - Workload Scanner: рекурсивный/нерекурсивный обход обычных файлов, подсчёт нагрузки, сбор ошибок, защита uint64 от переполнения; после ошибки продвижения итератора обход прекращается с incomplete result.
 - Ограничение памяти и глубины очереди согласно конфигурации планировщика.
-- Root CMake targets для planner/scanner и соответствующие тестовые executables.
+- Root CMake targets для planner/scanner/copy и соответствующие тестовые executables.
+- CopyOneFile: bounded buffer (1–8 MiB), exclusive sibling temporary file, flush/fsync, source size/time recheck, atomic hard-link publication, no-overwrite conflict, cancellation cleanup.
 
 ## Проверки и ограничения доказательств
 - Planner ранее собирался и тестировался в GCC/Clang/ASan+UBSan конфигурациях.
@@ -21,7 +22,7 @@
 - Windows/MSVC, Windows 10/11 и Win32 reparse-point runtime не проверены.
 
 ## Не реализовано
-Реальное копирование, CopyJob, CLI/GUI, отмена, проверка целостности фактических копий, обнаружение устройств, Explorer integration, installer, физические бенчмарки.
+Дерево каталогов, CLI/GUI, per-file batch report, подключение StrategyPlanner к операции, hash verification, runtime Windows QA, обнаружение устройств, Explorer integration, installer и физические бенчмарки.
 
 ## Изменение рабочего приоритета — 2026-12-08
 Предыдущая дорожная карта чрезмерно ставила расширенный scanner QA и подготовительные задачи перед появлением рабочего копировщика. Приоритет изменён на короткий вертикальный путь к end-to-end копированию.
@@ -32,10 +33,11 @@ Issue #1 (scanner error/race QA и точный root build) сохраняетс
 
 ## Следующие действия
 1. [x] Чистая root CMake сборка и CTest на GCC, Clang и MSVC.
-2. CopyJob: контракт, однофайловое копирование, временная запись и безопасная фиксация.
-3. Копирование каталогов, отчёт по каждому файлу и отмена.
-4. Подключение planner и минимальный CLI.
-5. Реальные runtime-проверки на Windows 11 и Windows 10 22H2; CI-сборка MSVC не заменяет эти испытания.
+2. [x] Первый CopyOneFile API и тесты; GCC/Clang CI завершились успешно, MSVC ещё выполнялся на момент checkpoint.
+3. Проверить завершение MSVC CI; исправить выявленные ошибки.
+4. Расширить CopyJob на дерево каталогов, per-file outcomes и отмену во время записи.
+5. Подключение planner и минимальный CLI.
+6. Реальные runtime-проверки на Windows 11 и Windows 10 22H2; CI-сборка MSVC не заменяет эти испытания.
 6. GUI, контроль целостности, затем Explorer integration и релизная полировка.
 
 ## Неизменные ограничения

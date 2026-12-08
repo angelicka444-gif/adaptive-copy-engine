@@ -100,3 +100,15 @@
 - Main push run #15: https://github.com/angelicka444-gif/adaptive-copy-engine/actions/runs/47908225392 — PASS.
 - The permission-denied case is skipped on Windows and when executed as root; this is not Windows ACL/reparse-point runtime coverage.
 - Still not tested deterministically: entry-status failure, file disappearance between enumeration and stat, concurrent tree mutation, Windows ACL denial, Windows 10/11 runtime and Explorer integration.
+
+
+## 2026-12-08 — CopyOneFile first vertical slice
+
+- Exact commit: `477e37e462f0d4cb1cbd66a8c91d5749bec7cec2`.
+- GitHub Actions run: https://github.com/angelicka444-gif/adaptive-copy-engine/actions/runs/47986451494
+- Commands executed by CI: `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release` (Linux) / `cmake -S . -B build -A x64` (Windows); `cmake --build build --config Release --parallel 2`; `ctest --test-dir build -C Release --output-on-failure`.
+- Ubuntu/GCC and Ubuntu/Clang: configure PASS, build PASS, CTest PASS (3 registered tests: strategy_planner, workload_scanner, copy_job).
+- Windows/MSVC: configure PASS; build still running when this checkpoint was written. Do not count as passed until completed and CTest result is available.
+- CopyJob test cases: 3 MiB+17 byte payload round-trip, exact byte comparison, existing destination conflict/preservation, pre-cancelled operation publishes no final file, zero buffer rejected.
+- Local checkout attempt was unavailable because this execution container could not resolve github.com; no local build is claimed.
+- Not yet covered: cancellation during a long write, injected read/write/disk-full errors, source mutation race beyond size/mtime recheck, hard-link unsupported filesystems, metadata preservation, directory tree, Unicode/long paths, Windows 10/11 runtime.

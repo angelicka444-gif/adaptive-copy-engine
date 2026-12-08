@@ -69,3 +69,14 @@
 - PR #12 merged: https://github.com/angelicka444-gif/adaptive-copy-engine/pull/12.
 - PR CI run #14 and main push run #15 passed GCC 15.2.0, Clang 21.1.8 and MSVC 19.52.37029.0; both CTest targets passed on each.
 - Remaining scanner QA: injected entry-status failure and file-disappearance tests, Windows ACL/reparse-point runtime coverage, and concurrent tree mutation.
+
+
+## 2026-12-08 — Первый CopyJob vertical slice
+
+- Проверены актуальные main HEAD, корневое дерево, AGENTS.md, CURRENT_STATE.md, открытые issues #1/#2 и профильные API/тесты.
+- Добавлены `include/adaptive_copy/copy_job.hpp`, `src/copy_job.cpp`, `tests/copy_job_tests.cpp`; root CMake регистрирует библиотеку `ace_copy` и CTest `copy_job`.
+- Реализован CopyOneFile: регулярный нессылочный источник, ограниченный буфер до 8 MiB, эксклюзивное создание временного файла в каталоге назначения, запись и flush/fsync, проверка размера/mtime источника, публикация через атомарный hard link без замены существующего target, отмена с удалением только активного temp.
+- Добавлены тесты копирования 3 MiB+17 байт с проверкой байтов, no-overwrite conflict, предварительной отмены и некорректного размера буфера.
+- Commit: `477e37e462f0d4cb1cbd66a8c91d5749bec7cec2`.
+- CI exact commit: GCC PASS и Clang PASS (root configure/build/CTest); MSVC build был ещё in_progress на момент записи. Repository integrity PASS.
+- Ограничения: hard-link publication может быть недоступна на отдельных файловых системах/политиках; в таком случае операция завершается ошибкой и не использует небезопасный rename fallback. Это пока однофайловый primitive, не дерево/CLI; метаданные не сохраняются; Windows runtime на пользовательских ОС не подтверждён.
