@@ -159,3 +159,10 @@
 - Added assertions that tree merge preserves files which exist only in the destination.
 - Added an empty-source-tree test that expects a completed operation and an empty destination directory.
 - CI pending.
+
+
+## 2026-12-08 — Directory merge and empty-tree tests verified
+
+- Commit 7c28aaa9712762727c366adfdd3bed9eb36efcdb adds regression coverage proving destination-only files survive a tree merge and an empty source directory produces an empty destination directory.
+- GitHub Actions run 48002864290 passed root configure/build and all 4 CTest targets on Ubuntu/GCC, Ubuntu/Clang and Windows/MSVC.
+- Repository integrity run 48002864390 passed.

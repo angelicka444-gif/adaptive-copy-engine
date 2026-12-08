@@ -185,7 +185,7 @@ CI is hosted-runner evidence only. It is not a Windows 11/Windows 10 22H2 runtim
 - Commit dc3dc8b34ad8127ccf5f89cac493f5110c699da3; run 48002606642 passed root configure/build and all 4 CTest targets on GCC 15.2, Clang 21.1 and MSVC 19.52. Repository integrity run 48002606671 passed.
 
 
-## 2026-12-08 — Directory merge and empty-tree tests (pending CI)
+## 2026-12-08 — Directory merge and empty-tree tests (verified)
 
 - Added a test proving destination-only files survive a merge, and an empty source directory produces a valid empty destination.
-- GCC/Clang/MSVC root build and CTest pending.
+- Commit 7c28aaa9712762727c366adfdd3bed9eb36efcdb; run 48002864290 passed root configure/build and all 4 CTest targets on GCC 15.2, Clang 21.1 and MSVC 19.52. Repository integrity run 48002864390 passed.
