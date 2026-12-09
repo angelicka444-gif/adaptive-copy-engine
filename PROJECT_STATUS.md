@@ -1,6 +1,6 @@
 # Project status
 
-**Status:** early C++17 prototype; not release-ready. **Branch:** main. **Refreshed:** 2026-12-09.
+**Status:** legacy C++17 prototype undergoing owner-mandated migration to pure Rust; Rust port is not yet verified. Not release-ready. **Branch:** main. **Refreshed:** 2026-12-09.
 
 ## Implemented
 - StrategyPlanner and Workload Scanner; scanner diagnostics are capped (default 1024) and CLI disables retention during advisory pre-scan.
@@ -41,3 +41,8 @@ Tests now cover missing source, missing destination parent (must not be created)
 - Current HEAD has Repository integrity push run `48003075070` = success; no C++ matrix run for this exact SHA was found in the push-run lookup.
 - Local checkout/build was unavailable because DNS resolution for github.com failed. No new build/test result is claimed.
 - Main technical risk remains pathname-based TOCTOU around source and destination path operations. The existing preflight is not handle-bound and is not race-free.
+
+
+## Owner-mandated language pivot — 2026-12-09
+
+Target implementation language is Rust only. Current C++ components and CMake/CTest remain temporary legacy reference material; no new product feature work is to be added in C++. Port StrategyPlanner, Scanner, CopyJob and CLI to stable Rust/Cargo with behavioral parity and stronger handle-based path safety. Then remove C++ sources, CMake/CTest, C++ CI and non-Rust executable scripts. Rust migration is not complete merely because the decision and plan are documented.
