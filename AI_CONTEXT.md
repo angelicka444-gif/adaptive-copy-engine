@@ -110,3 +110,12 @@
 ## Scanner increment — 2026-12-07
 
 В репозитории появились include/adaptive_copy/scanner.hpp, src/scanner.cpp, tests/scanner_tests.cpp; CMake добавляет библиотеку и отдельный CTest target. Scanner формирует WorkloadSummary для StrategyPlanner, считает regular files, байты и inclusive small/large buckets, сообщает ошибки, защищает uint64 накопление от переполнения и не следует symlinks. На Windows код дополнительно проверяет FILE_ATTRIBUTE_REPARSE_POINT (junctions и прочие reparse points), но эта ветка не тестировалась. Локально проверен отдельный scanner harness: GCC 14.2 Release, Clang 17 Release, GCC ASan+UBSan — все PASS, CTest 1/1, 12 assertions. Это не подтверждает полный root build или Windows compatibility. Не реализованы per-file manifest, cancellation, progress, ACL-denied/disappearing-file deterministic tests.
+
+
+## Обязательное изменение курса — 2026-12-09
+
+Владелец установил: отныне разработка ACE ведётся только на чистом Rust, без C++ и других языков реализации. Это решение D-012 имеет приоритет над любыми более ранними C++/CMake указаниями в этом файле и других документах.
+
+Текущая C++17 реализация — временный legacy reference, который нужно перенести на Rust и затем удалить. Не добавлять новые возможности на C++, не создавать C++ FFI и не оставлять постоянный mixed-language стек. Целевая система сборки — Cargo. Все продуктовые модули, тесты и исполняемые developer tools — Rust. TOML/YAML/Markdown остаются форматами конфигурации, workflow и документации.
+
+План, этапы и exit criteria находятся в docs/RUST_MIGRATION.md. До завершения паритетного порта проект считается переходным; Rust-порт нельзя выдавать за существующий, пока реально не созданы и не проверены Rust исходники.
