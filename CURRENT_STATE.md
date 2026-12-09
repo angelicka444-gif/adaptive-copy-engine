@@ -1,6 +1,6 @@
 # Текущее состояние проекта
 
-**Последняя актуализация:** 2026-12-08  
+**Последняя актуализация:** 2026-12-09  
 **Версия продукта:** не установлена; релиза нет  
 **Репозиторий:** https://github.com/angelicka444-gif/adaptive-copy-engine  
 **Ветка:** main  
@@ -30,7 +30,7 @@
 - Scanner deterministic entry-status/disappearance injection и Windows ACL runtime QA остаются открытыми в issue #1.
 
 ## Следующие шаги
-1. Довести и доказать тестами CopyJob tree/CLI, ошибки и отмену; проверить Windows reparse tests.
+1. Устранить pathname TOCTOU в CopyJob посредством handle-based открытия/публикации и добавить fault-injection seam для read/write/disk-full/cancel.
 2. Устранить выявленные race/security gaps, добавить детерминированные fault-injection тесты.
 3. Реализовать целостность (hash/verify), метаданные и реальную Windows runtime QA.
 4. GUI, затем документированная Explorer Shell integration, installer и релизные критерии.
@@ -40,3 +40,12 @@
 - Не заявлять преимущество скорости без воспроизводимых физических benchmarks.
 - Лицензия не выбрана; LICENSE не добавлять.
 - Не копировать код FastCopy.
+
+
+## Checkpoint 2026-12-09
+- Проверен branch `main`: HEAD `69ab72df75c95e75177aa4a2c91fbcba25e752a0`; родитель `7c28aaa9712762727c366adfdd3bed9eb36efcdb`. Рабочее дерево недоступно как локальный checkout в этой среде.
+- Issues #1 и #2 открыты. #2 остаётся главным треком; #1 не блокирует независимые изменения.
+- Последний push workflow, доступный для этого HEAD: только Repository integrity run `48003075070` (success). C++ matrix run для этого HEAD в push-событиях не найден; ранее подтверждённые matrix результаты относятся к другим SHA и не переносятся автоматически на текущий HEAD.
+- `git clone --depth 1 https://github.com/angelicka444-gif/adaptive-copy-engine.git /tmp/ace-work` в этой среде завершился ошибкой DNS `Could not resolve host: github.com`; поэтому clean build/CTest текущего точного HEAD здесь не запускались.
+- Source review подтвердил незакрытый TOCTOU: проверка компонентов пути и последующие `ifstream`/filesystem path операции не привязаны к одному открытому handle. Size/mtime recheck не является snapshot-гарантией. Не выдавать это за исправленное.
+- Следующий безопасный шаг: локальный доступный checkout/CI на новом code commit, затем handle-based file open (Windows и POSIX отдельно), deterministic fault injection и полный C++ matrix.

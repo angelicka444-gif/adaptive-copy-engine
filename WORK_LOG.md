@@ -166,3 +166,13 @@
 - Commit 7c28aaa9712762727c366adfdd3bed9eb36efcdb adds regression coverage proving destination-only files survive a tree merge and an empty source directory produces an empty destination directory.
 - GitHub Actions run 48002864290 passed root configure/build and all 4 CTest targets on Ubuntu/GCC, Ubuntu/Clang and Windows/MSVC.
 - Repository integrity run 48002864390 passed.
+
+
+## 2026-12-09 — Проверка актуального HEAD и checkpoint
+
+- Проверен `main`: `69ab72df75c95e75177aa4a2c91fbcba25e752a0`, parent `7c28aaa9712762727c366adfdd3bed9eb36efcdb`; HEAD commit message: `docs: record directory merge regression results`.
+- Повторно проверены открытые issues #1 и #2. Issue #2 остаётся главным продуктовыми треком; issue #1 — независимый scanner QA.
+- Для HEAD `69ab72d` найден Repository integrity push run `48003075070` со статусом success. C++ matrix run для этого SHA в push runs не найден. Не приписываю текущему HEAD результаты matrix от иных SHA.
+- Попытка получить локальный checkout (`git clone --depth 1 ...`) остановилась до checkout: `Could not resolve host: github.com`. Root build и CTest на точном HEAD в этой среде не выполнялись.
+- Повторный review `src/copy_job.cpp`: остаётся pathname-based TOCTOU между проверкой reparse-компонентов и открытием source/temp/publish path; сравнение размера и mtime не гарантирует неизменность содержимого. Код в этой сессии не менялся, поскольку невозможно проверить корректность платформенного исправления сборкой/тестами.
+- Следующий checkpoint: handle-bound source open + безопасное создание/publish для Windows/POSIX, fault-injection seam, cancellation-during-write, затем GCC/Clang/MSVC root matrix.

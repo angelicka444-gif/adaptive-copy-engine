@@ -189,3 +189,13 @@ CI is hosted-runner evidence only. It is not a Windows 11/Windows 10 22H2 runtim
 
 - Added a test proving destination-only files survive a merge, and an empty source directory produces a valid empty destination.
 - Commit 7c28aaa9712762727c366adfdd3bed9eb36efcdb; run 48002864290 passed root configure/build and all 4 CTest targets on GCC 15.2, Clang 21.1 and MSVC 19.52. Repository integrity run 48002864390 passed.
+
+
+## 2026-12-09 — Проверка актуального main HEAD
+
+- Branch HEAD: `69ab72df75c95e75177aa4a2c91fbcba25e752a0`.
+- `fetch_commit_workflow_runs(event=push)` вернул для этого SHA Repository integrity run `48003075070` — `completed/success`; C++ CI matrix run для этого SHA не обнаружен.
+- Попытка локального checkout: `git clone --depth 1 https://github.com/angelicka444-gif/adaptive-copy-engine.git /tmp/ace-work` — FAIL до получения исходников: `Could not resolve host: github.com`.
+- Следовательно, для точного HEAD `69ab72d` в этой сессии НЕ запускались `cmake -S . -B build ...`, `cmake --build ...` или `ctest`. Никакой новый PASS сборки/тестов не заявляется.
+- Hosted GCC/Clang/MSVC результаты, описанные выше, относятся только к SHA и workflow run, явно указанным в соответствующих записях.
+- Source-review risk (не runtime failure): CopyJob сначала проверяет pathname-компоненты на symlink/reparse, затем повторно разрешает пути через `ifstream` и filesystem API. Между этими действиями возможна подмена компонента; size/mtime recheck не устраняет TOCTOU и не доказывает неизменность содержимого. Требуется handle-based реализация и отдельные race tests.

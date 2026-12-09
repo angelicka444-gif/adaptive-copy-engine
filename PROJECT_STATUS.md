@@ -1,6 +1,6 @@
 # Project status
 
-**Status:** early C++17 prototype; not release-ready. **Branch:** main. **Refreshed:** 2026-12-08.
+**Status:** early C++17 prototype; not release-ready. **Branch:** main. **Refreshed:** 2026-12-09.
 
 ## Implemented
 - StrategyPlanner and Workload Scanner; scanner diagnostics are capped (default 1024) and CLI disables retention during advisory pre-scan.
@@ -34,3 +34,10 @@ CopyOneFile and CopyDirectoryTree reject existing symlink/reparse components in 
 
 ## CopyOneFile failure-path coverage
 Tests now cover missing source, missing destination parent (must not be created), directory source rejection and source==destination conflict with source-byte preservation. Run 48002606642 passed all four CTest targets on GCC, Clang and MSVC; repository integrity run 48002606671 passed.
+
+
+## Checkpoint 2026-12-09
+- Verified main HEAD: `69ab72df75c95e75177aa4a2c91fbcba25e752a0`.
+- Current HEAD has Repository integrity push run `48003075070` = success; no C++ matrix run for this exact SHA was found in the push-run lookup.
+- Local checkout/build was unavailable because DNS resolution for github.com failed. No new build/test result is claimed.
+- Main technical risk remains pathname-based TOCTOU around source and destination path operations. The existing preflight is not handle-bound and is not race-free.

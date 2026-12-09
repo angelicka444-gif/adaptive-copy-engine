@@ -44,3 +44,9 @@
 
 ## Правила
 Не объявлять платформу поддерживаемой без реальных runtime tests. Не публиковать частично записанный файл. Не перезаписывать существующее назначение по умолчанию. Не следовать symlink/reparse points без отдельно доказанной безопасной политики. Не копировать код FastCopy.
+
+
+## Checkpoint 2026-12-09
+- Current main HEAD: `69ab72df75c95e75177aa4a2c91fbcba25e752a0`.
+- No roadmap milestone is newly marked complete in this checkpoint: the exact HEAD was not locally buildable in this execution because DNS resolution for github.com failed, and no C++ matrix run was found for this SHA.
+- Immediate engineering gate before broader feature work: handle-based path safety and deterministic I/O fault injection for CopyJob. Keep Windows 10/11 runtime support unchecked until actual OS runtime tests.
