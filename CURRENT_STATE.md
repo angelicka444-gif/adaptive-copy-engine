@@ -4,7 +4,7 @@
 **Версия продукта:** не установлена; релиза нет  
 **Репозиторий:** https://github.com/angelicka444-gif/adaptive-copy-engine  
 **Ветка:** main  
-**Статус:** ранний C++17 прототип; есть однофайловое и пакетное копирование дерева через CLI, не готово к Windows-релизу.
+**Статус:** C++17 реализация существует как временный legacy reference; обязательный переход на чистый Rust утверждён 2026-12-09. Rust-порт ещё не начат/не подтверждён; продукт не готов к Windows-релизу.
 
 ## Реализовано
 - StrategyPlanner и Workload Scanner с ограничением retained diagnostics (default cap 1024) и счётчиком отброшенных записей; CLI использует zero-retention для advisory pre-scan.
@@ -49,3 +49,12 @@
 - `git clone --depth 1 https://github.com/angelicka444-gif/adaptive-copy-engine.git /tmp/ace-work` в этой среде завершился ошибкой DNS `Could not resolve host: github.com`; поэтому clean build/CTest текущего точного HEAD здесь не запускались.
 - Source review подтвердил незакрытый TOCTOU: проверка компонентов пути и последующие `ifstream`/filesystem path операции не привязаны к одному открытому handle. Size/mtime recheck не является snapshot-гарантией. Не выдавать это за исправленное.
 - Следующий безопасный шаг: локальный доступный checkout/CI на новом code commit, затем handle-based file open (Windows и POSIX отдельно), deterministic fault injection и полный C++ matrix.
+
+
+## Архитектурное решение 2026-12-09: Rust-only
+
+Владелец утвердил переход на чистый Rust без C++ и других языков реализации. Текущие C++ файлы, CMake и CTest — временный reference для восстановления поведения и тестовых требований, а не целевая архитектура. До завершения миграции не добавлять новые возможности в C++.
+
+Следующий этап — инвентаризация контрактов и тестов, затем Cargo foundation и перенос StrategyPlanner/Scanner/CopyJob/CLI. Главный известный security gap — pathname TOCTOU; Rust реализация должна закрыть его через handle-/descriptor-based операции, а не механически воспроизводить текущие path-based вызовы.
+
+Переходная стадия не считается Rust implementation. C++ CI оставить только как временный legacy baseline до подтверждения Rust parity; затем удалить весь C++/CMake/CTest стек и non-Rust executable project tooling. Конфигурационные TOML/YAML и Markdown документация остаются форматами проекта, а не языками реализации.

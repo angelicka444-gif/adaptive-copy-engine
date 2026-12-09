@@ -50,3 +50,19 @@
 - Current main HEAD: `69ab72df75c95e75177aa4a2c91fbcba25e752a0`.
 - No roadmap milestone is newly marked complete in this checkpoint: the exact HEAD was not locally buildable in this execution because DNS resolution for github.com failed, and no C++ matrix run was found for this SHA.
 - Immediate engineering gate before broader feature work: handle-based path safety and deterministic I/O fault injection for CopyJob. Keep Windows 10/11 runtime support unchecked until actual OS runtime tests.
+
+
+## Новый обязательный этап — Rust-only migration (решение владельца от 2026-12-09)
+
+Все прежние C++/CMake milestones считаются историческими планами/доказательствами legacy реализации и не разрешают дальнейшую разработку на C++. Новый целевой путь:
+
+1. **Инвентаризация и спецификация паритета:** зафиксировать публичное поведение StrategyPlanner, Scanner, CopyOneFile, CopyDirectoryTree, cancellation, outcomes и CLI по текущим исходникам/тестам.
+2. **Cargo foundation:** создать Rust workspace или минимально достаточную структуру crate-ов; перенести сборку и проверки на Cargo. Не дробить проект на множество crate без технической необходимости.
+3. **Rust StrategyPlanner и Scanner:** перенести типы, ограничения памяти, overflow/error semantics, symlink/reparse policy и тесты.
+4. **Rust CopyJob:** перенести однофайловое и рекурсивное копирование, sibling temp, no-overwrite publication, merge, cancellation, callbacks и exit semantics. Закрыть pathname TOCTOU через открытые handles/descriptors; проверить Windows и POSIX реализацию.
+5. **Rust CLI и fault injection:** end-to-end сценарии, deterministic read/write/disk-full/cancel/source-mutation tests, точные per-file outcomes.
+6. **Rust CI:** stable toolchain; fmt check, clippy с запретом предупреждений, cargo test и release build на Windows MSVC и Linux. Ни один check не заменяет runtime QA.
+7. **Удаление legacy:** только после паритета и зелёной Rust CI удалить C++ исходники/заголовки, CMake/CTest, старые C++ test harness и C++ workflow; перенести документационную валидацию на Rust.
+8. **Подтверждение:** git tree audit на отсутствие продуктового C++ и исполняемых скриптов на других языках; Windows 11 и Windows 10 22H2 runtime QA; только затем продолжать новые функции/релиз.
+
+До завершения этапа 7 проект явно обозначается как переходный: legacy C++ reference + незавершённый Rust port. Не добавлять новые продуктовые возможности, пока не перенесён и не протестирован соответствующий базовый модуль.
