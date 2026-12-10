@@ -136,3 +136,32 @@ Measured from the successful main push run #15 at commit `26206bfd0b3c142ee72f90
 Decision: do **not** add compiler/CMake build caching yet. The Linux compile is under four seconds and the Windows compile about ten seconds; cache restore/save and cache-key invalidation could cost as much as the work being cached, while a stale build-directory cache risks hiding CMake configuration changes. Re-measure after CopyJob introduces substantially more translation units or external dependencies. Keep clean builds as the source of truth.
 
 The most effective measured CI reduction so far is the path filter: docs-only changes skip all three C++ runner jobs while the repository-integrity workflow still runs. This avoids unnecessary matrix work without weakening source-change coverage.
+
+
+## Rust migration execution unblock — 2026-12-10
+
+### Verified state
+
+- Observed main HEAD before this documentation-only acceleration change: `72cd6e3660f49b25f9bab68b7d39787e06be8dec`.
+- Main executor opened draft PR [#19](https://github.com/angelicka444-gif/adaptive-copy-engine/pull/19), branch `rust/strategy-planner-foundation`, code commit `dba19c4ee9a7391a19f170b85d1da7a404db578f`.
+- This is end-to-end evidence that the GitHub API-based branch/contents/commit/PR route can deliver a real Rust code change despite the previously observed shell DNS failure. It is not evidence that shell DNS recovered.
+- PR #19 adds a dependency-free stable-Rust Cargo library crate, `#![forbid(unsafe_code)]`, StrategyPlanner and 13 deterministic regression tests. Product work remains owned by the main executor; acceleration did not edit product files.
+- Rust CI run [48470957524](https://github.com/angelicka444-gif/adaptive-copy-engine/actions/runs/48470957524) completed successfully on both `ubuntu-latest` and `windows-latest`. Both jobs passed: `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test --all-targets` (13/13 per platform), and `cargo build --release`.
+- Repository integrity run [48470957518](https://github.com/angelicka444-gif/adaptive-copy-engine/actions/runs/48470957518) passed. The concurrent legacy C++ workflow run [48470957575](https://github.com/angelicka444-gif/adaptive-copy-engine/actions/runs/48470957575) was cancelled; do not count it as a pass or as completed C++ validation.
+
+### Updated blocker assessment
+
+The practical engineering blocker is no longer absolute: a working path exists using GitHub API writes plus GitHub-hosted CI. The shell-level `git clone` DNS failure remains unresolved and should not be retried repeatedly. The verified path supports editing/committing repository files through API operations and validating with Actions; it does not provide an interactive terminal or local Cargo execution. CI is the build/test executor. GitHub history and branches preserve state between runs.
+
+### Hypothesis and measurement
+
+- Hypothesis: API-based commits + PR + required Actions checks can replace shell clone/build for incremental Rust work.
+- Evidence: one real draft PR with Rust source, tests and a green Linux/Windows CI matrix.
+- Result: **confirmed for one end-to-end incremental change**, not yet proven for large multi-file changes, complex conflict resolution, or repeated updates to the same PR.
+- Wall-clock CI duration: not reliably exposed by the available job-summary response in this run; no duration estimate is claimed. Active agent time and platform runtime are also not measured here.
+- Risk: contents API is file-oriented and sequential updates can conflict if the base/head changes. Before each write, re-read target branch HEAD and target blob SHA; use a dedicated branch; never force-update refs; inspect PR diff and rely on required CI.
+- Rollback: close the isolated draft PR and delete its branch if the process change proves unsuitable. No main/product file is changed by this entry.
+
+### Next executable step
+
+Continue the main executor's existing PR #19; do not create a parallel Rust implementation or a second CI workflow. On the next acceleration check, verify whether the same API route can support the next incremental Rust module and whether the PR's CI remains green. Only after Cargo code grows should CI job timing/cache effectiveness be measured.
