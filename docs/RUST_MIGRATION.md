@@ -1,7 +1,7 @@
 # ACE Rust-only migration
 
 **Decision:** owner-approved on 2026-12-09 (DECISIONS.md D-012).  
-**Current baseline:** main HEAD 02785d973a07a2413772eeb96836d7c47d6d0ce5.  
+**Current baseline:** main HEAD 72cd6e3660f49b25f9bab68b7d39787e06be8dec.  
 **Status:** migration planned; no Rust port is claimed as implemented.
 
 ## Goal
@@ -50,3 +50,13 @@ The C++ implementation is a temporary behavioral reference. Port its observable 
 - Windows MSVC CI and Linux CI pass; Windows 11 and Windows 10 22H2 runtime validation is recorded.
 - C++ sources/headers, CMake/CTest and C++ workflow have been removed.
 - Documentation accurately describes the final Rust architecture and dependencies.
+
+
+## Rust CI result — 2026-12-10
+
+- Исправление форматирования src/strategy.rs прошло обязательный Rust CI: run 48470957524 на code HEAD dba19c4ee9a7391a19f170b85d1da7a404db578f.
+- Stable toolchain: rustc 1.100.1 (20ddd0171).
+- Ubuntu hosted runner: cargo fmt --all -- --check PASS; cargo clippy --all-targets --all-features -- -D warnings PASS; cargo test --all-targets PASS (13/13); cargo build --release PASS.
+- Windows hosted runner (MSVC target): те же четыре команды PASS, cargo test --all-targets = 13/13.
+- Repository integrity run 48470957518 = success. Первый Rust CI run 48470891327 остался зафиксирован как failed из-за formatting; после применения точного rustfmt diff повторный run зелёный.
+- Это подтверждает planner crate на hosted Linux/Windows runners, но не реальный runtime QA на Windows 11/10. PR #19 остаётся draft и не слит. Остальные Rust модули ещё отсутствуют.
