@@ -1,10 +1,10 @@
 # Текущее состояние проекта
 
-**Последняя актуализация:** 2026-12-09  
+**Последняя актуализация:** 2026-12-10  
 **Версия продукта:** не установлена; релиза нет  
 **Репозиторий:** https://github.com/angelicka444-gif/adaptive-copy-engine  
 **Ветка:** main  
-**Статус:** C++17 реализация существует как временный legacy reference; обязательный переход на чистый Rust утверждён 2026-12-09. Rust-порт ещё не начат/не подтверждён; продукт не готов к Windows-релизу.
+**Статус:** Rust migration начат в draft PR #19; StrategyPlanner и Cargo foundation добавлены, CI после исправления rustfmt ещё не подтверждён. Legacy C++ остаётся временным reference; продукт не готов к Windows-релизу.
 
 ## Реализовано
 - StrategyPlanner и Workload Scanner с ограничением retained diagnostics (default cap 1024) и счётчиком отброшенных записей; CLI использует zero-retention для advisory pre-scan.
@@ -58,3 +58,4 @@
 Следующий этап — инвентаризация контрактов и тестов, затем Cargo foundation и перенос StrategyPlanner/Scanner/CopyJob/CLI. Главный известный security gap — pathname TOCTOU; Rust реализация должна закрыть его через handle-/descriptor-based операции, а не механически воспроизводить текущие path-based вызовы.
 
 Переходная стадия не считается Rust implementation. C++ CI оставить только как временный legacy baseline до подтверждения Rust parity; затем удалить весь C++/CMake/CTest стек и non-Rust executable project tooling. Конфигурационные TOML/YAML и Markdown документация остаются форматами проекта, а не языками реализации.
+\n\n## Rust migration increment — 2026-12-10\n\n- Фактический main HEAD перед работой: `72cd6e3660f49b25f9bab68b7d39787e06be8dec` (последний commit search; docs/RUST_MIGRATION.md и старый CURRENT_STATE содержали устаревшие SHA). Issues #1, #2 и #17 открыты; PR #18 уже merged.\n- Создана ветка `rust/strategy-planner-foundation` строго от указанного main HEAD. PR #19: https://github.com/angelicka444-gif/adaptive-copy-engine/pull/19 (draft, не вливать до review/CI).\n- Добавлены Cargo crate `Cargo.toml`, `src/lib.rs`, Rust StrategyPlanner `src/strategy.rs` и `.github/workflows/rust-ci.yml` (stable Rust, Linux + Windows, fmt/Clippy/tests/release). В коде `#![forbid(unsafe_code)]`, внешних crate-зависимостей нет. Legacy C++ не изменён.\n- Commits: Cargo `88434fa569a74ea7c7e8f135b861a33bf5104cc4`; lib `91da268ae61437feac78e7cab976cedaae167a0d`; planner `247f823cbdedddd458e0dd87e7cd9e2b6931fb0f`; CI `3fe2e2cb3516ba70480c661b5005c93ea976520c`; rustfmt correction `dba19c4ee9a7391a19f170b85d1da7a404db578f`.\n- Rust CI run `48470891327` выявил FAIL на Ubuntu в `cargo fmt --all -- --check`; первопричина — неотформатированный вручную записанный Rust-файл. Получен точный rustfmt diff из job log и применён к `src/strategy.rs` на ветке. Повторный Rust CI для исправленного HEAD на момент checkpoint ещё не получен; compile/Clippy/tests/release пока НЕ подтверждены. Windows job первого запуска оставался in_progress на последней проверке.\n- Repository integrity run `48470891318` был in_progress после успешного шага валидации required docs. Legacy C++ workflow `48470891269` также in_progress; он не является Rust validation.\n- Следующий шаг: получить новый PR workflow run после commit `dba19c4...`; если CI красный — исправить по реальным логам. Не сливать PR и не считать StrategyPlanner port verified до fmt, Clippy, tests и release PASS на Linux и Windows. Затем перенести Scanner на Rust с deterministic failure seams; CopyJob/TOCTOU остаётся главным продуктовым блокером.\n
