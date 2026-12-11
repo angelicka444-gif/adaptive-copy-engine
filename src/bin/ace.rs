@@ -63,11 +63,7 @@ fn main() {
             );
         }
         Err(error) => {
-            eprintln!(
-                "Copy failed ({}): {}",
-                source.display(),
-                error
-            );
+            eprintln!("Copy failed ({}): {}", source.display(), error);
             process::exit(if error.kind() == std::io::ErrorKind::AlreadyExists {
                 2
             } else {
