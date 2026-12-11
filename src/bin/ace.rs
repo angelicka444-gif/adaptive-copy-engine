@@ -7,7 +7,7 @@ use adaptive_copy_engine::copy_job::{copy_directory, copy_file};
 fn usage() {
     println!("ACE — Adaptive Copy Engine");
     println!("Usage:");
-    println!("  ace copy <source-file> <destination-file>");
+    println!("  ace copy <source-file-or-directory> <destination>");
     println!("  ace --version");
     println!("  ace --help");
 }
