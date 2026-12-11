@@ -34,8 +34,8 @@ ShowUnInstDetails show
 Section "ACE" SEC_MAIN
   SetShellVarContext current
   SetOutPath "$INSTDIR"
-  File "target\x86_64-pc-windows-msvc\release\ace-gui.exe"
-  File "target\x86_64-pc-windows-msvc\release\ace.exe"
+  File "..\target\x86_64-pc-windows-msvc\release\ace-gui.exe"
+  File "..\target\x86_64-pc-windows-msvc\release\ace.exe"
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
   CreateDirectory "$SMPROGRAMS\ACE"
