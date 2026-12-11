@@ -2,7 +2,6 @@ use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::SystemTime;
 
 const COPY_BUFFER_BYTES: usize = 1024 * 1024;
 const MAX_TEMP_ATTEMPTS: u32 = 128;
