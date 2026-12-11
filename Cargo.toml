@@ -1,8 +1,8 @@
 [package]
 name = "adaptive-copy-engine"
 version = "0.1.0"
-edition = "2021"
-rust-version = "1.85"
+edition = "2024"
+rust-version = "1.95"
 publish = false
 
 [lib]
@@ -11,3 +11,11 @@ path = "src/lib.rs"
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+[[bin]]
+name = "ace-gui"
+path = "src/bin/ace-gui.rs"
+
+[dependencies]
+eframe = { version = "0.38.0", default-features = false, features = ["default_fonts", "glow", "clipboard", "x11", "wayland"] }
+rfd = "0.18.0"

@@ -1,7 +1,7 @@
 use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 const COPY_BUFFER_BYTES: usize = 1024 * 1024;
 const MAX_TEMP_ATTEMPTS: u32 = 128;
@@ -111,6 +111,21 @@ fn create_sibling_temp(
 /// ancestor-replacement (TOCTOU) races. Do not claim race-free path safety until
 /// the handle-relative implementation and its regression tests are added.
 pub fn copy_file(source: &Path, destination: &Path) -> io::Result<CopyFileReport> {
+    let cancelled = AtomicBool::new(false);
+    copy_file_with_progress(source, destination, &cancelled, |_, _| {})
+}
+
+/// Copy a file while reporting byte progress and observing a cooperative cancel flag.
+/// The destination is never published before the complete write and flush succeed.
+pub fn copy_file_with_progress<F>(
+    source: &Path,
+    destination: &Path,
+    cancelled: &AtomicBool,
+    mut progress: F,
+) -> io::Result<CopyFileReport>
+where
+    F: FnMut(u64, u64),
+{
     let source_metadata = fs::symlink_metadata(source)?;
     if is_reparse_or_symlink(&source_metadata) {
         return Err(io::Error::new(
@@ -163,6 +178,12 @@ pub fn copy_file(source: &Path, destination: &Path) -> io::Result<CopyFileReport
     let mut bytes_copied = 0_u64;
 
     loop {
+        if cancelled.load(Ordering::Acquire) {
+            return Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "copy cancelled",
+            ));
+        }
         let count = source_file.read(&mut buffer)?;
         if count == 0 {
             break;
@@ -171,8 +192,12 @@ pub fn copy_file(source: &Path, destination: &Path) -> io::Result<CopyFileReport
         bytes_copied = bytes_copied.checked_add(count as u64).ok_or_else(|| {
             io::Error::new(io::ErrorKind::InvalidData, "copied byte count overflowed")
         })?;
+        progress(bytes_copied, initial_length);
     }
 
+    if bytes_copied == 0 {
+        progress(0, initial_length);
+    }
     temp_file.flush()?;
     temp_file.sync_all()?;
     drop(temp_file);
@@ -189,6 +214,13 @@ pub fn copy_file(source: &Path, destination: &Path) -> io::Result<CopyFileReport
         return Err(io::Error::new(
             io::ErrorKind::UnexpectedEof,
             "source length changed or the read was incomplete",
+        ));
+    }
+
+    if cancelled.load(Ordering::Acquire) {
+        return Err(io::Error::new(
+            io::ErrorKind::Interrupted,
+            "copy cancelled",
         ));
     }
 
@@ -328,6 +360,26 @@ mod tests {
 
         assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
         assert!(!destination.exists());
+    }
+
+    #[test]
+    fn cancellation_cleans_temp_and_does_not_publish_destination() {
+        let dir = TestDir::new();
+        let source = dir.path().join("source.bin");
+        let destination = dir.path().join("destination.bin");
+        fs::write(&source, b"data to cancel").expect("write source");
+        let cancelled = AtomicBool::new(true);
+
+        let error = copy_file_with_progress(&source, &destination, &cancelled, |_, _| {})
+            .expect_err("pre-cancelled copy must stop");
+
+        assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+        assert!(!destination.exists());
+        assert_eq!(
+            fs::read_dir(dir.path()).expect("read test directory").count(),
+            1,
+            "only the original source may remain"
+        );
     }
 
     #[test]
