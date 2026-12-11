@@ -338,7 +338,6 @@ mod tests {
         assert_eq!(entries, 0);
     }
 
-
     #[test]
     fn destination_created_during_copy_is_never_overwritten() {
         let dir = TestDir::new();
@@ -400,7 +399,6 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(names, vec![std::ffi::OsString::from("source.bin")]);
     }
-
 
     #[cfg(unix)]
     #[test]
