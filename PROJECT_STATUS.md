@@ -1,6 +1,6 @@
 # Project status
 
-**Status:** legacy C++17 prototype undergoing owner-mandated migration to pure Rust; Rust port is not yet verified. Not release-ready. **Branch:** main. **Refreshed:** 2026-12-09.
+**Status:** legacy C++17 prototype undergoing owner-mandated migration to pure Rust; Rust port is not yet verified. Not release-ready. **Branch:** main. **Refreshed:** 2026-12-10.
 
 ## Implemented
 - StrategyPlanner and Workload Scanner; scanner diagnostics are capped (default 1024) and CLI disables retention during advisory pre-scan.
@@ -46,3 +46,24 @@ Tests now cover missing source, missing destination parent (must not be created)
 ## Owner-mandated language pivot — 2026-12-09
 
 Target implementation language is Rust only. Current C++ components and CMake/CTest remain temporary legacy reference material; no new product feature work is to be added in C++. Port StrategyPlanner, Scanner, CopyJob and CLI to stable Rust/Cargo with behavioral parity and stronger handle-based path safety. Then remove C++ sources, CMake/CTest, C++ CI and non-Rust executable scripts. Rust migration is not complete merely because the decision and plan are documented.
+
+
+## Rust migration increment — 2026-12-10
+
+- Фактический main HEAD перед работой: `72cd6e3660f49b25f9bab68b7d39787e06be8dec` (последний commit search; docs/RUST_MIGRATION.md и старый CURRENT_STATE содержали устаревшие SHA). Issues #1, #2 и #17 открыты; PR #18 уже merged.
+- Создана ветка `rust/strategy-planner-foundation` строго от указанного main HEAD. PR #19: https://github.com/angelicka444-gif/adaptive-copy-engine/pull/19 (draft, не вливать до review/CI).
+- Добавлены Cargo crate `Cargo.toml`, `src/lib.rs`, Rust StrategyPlanner `src/strategy.rs` и `.github/workflows/rust-ci.yml` (stable Rust, Linux + Windows, fmt/Clippy/tests/release). В коде `#![forbid(unsafe_code)]`, внешних crate-зависимостей нет. Legacy C++ не изменён.
+- Commits: Cargo `88434fa569a74ea7c7e8f135b861a33bf5104cc4`; lib `91da268ae61437feac78e7cab976cedaae167a0d`; planner `247f823cbdedddd458e0dd87e7cd9e2b6931fb0f`; CI `3fe2e2cb3516ba70480c661b5005c93ea976520c`; rustfmt correction `dba19c4ee9a7391a19f170b85d1da7a404db578f`.
+- Rust CI run `48470891327` выявил FAIL на Ubuntu в `cargo fmt --all -- --check`; первопричина — неотформатированный вручную записанный Rust-файл. Получен точный rustfmt diff из job log и применён к `src/strategy.rs` на ветке. Повторный Rust CI для исправленного HEAD на момент checkpoint ещё не получен; compile/Clippy/tests/release пока НЕ подтверждены. Windows job первого запуска оставался in_progress на последней проверке.
+- Repository integrity run `48470891318` был in_progress после успешного шага валидации required docs. Legacy C++ workflow `48470891269` также in_progress; он не является Rust validation.
+- Следующий шаг: получить новый PR workflow run после commit `dba19c4...`; если CI красный — исправить по реальным логам. Не сливать PR и не считать StrategyPlanner port verified до fmt, Clippy, tests и release PASS на Linux и Windows. Затем перенести Scanner на Rust с deterministic failure seams; CopyJob/TOCTOU остаётся главным продуктовым блокером.
+
+
+## Rust CI result — 2026-12-10
+
+- Исправление форматирования src/strategy.rs прошло обязательный Rust CI: run 48470957524 на code HEAD dba19c4ee9a7391a19f170b85d1da7a404db578f.
+- Stable toolchain: rustc 1.100.1 (20ddd0171).
+- Ubuntu hosted runner: cargo fmt --all -- --check PASS; cargo clippy --all-targets --all-features -- -D warnings PASS; cargo test --all-targets PASS (13/13); cargo build --release PASS.
+- Windows hosted runner (MSVC target): те же четыре команды PASS, cargo test --all-targets = 13/13.
+- Repository integrity run 48470957518 = success. Первый Rust CI run 48470891327 остался зафиксирован как failed из-за formatting; после применения точного rustfmt diff повторный run зелёный.
+- Это подтверждает planner crate на hosted Linux/Windows runners, но не реальный runtime QA на Windows 11/10. PR #19 остаётся draft и не слит. Остальные Rust модули ещё отсутствуют.
