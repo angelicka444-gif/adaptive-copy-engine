@@ -1,5 +1,5 @@
-use std::fs::{self, File, Metadata, OpenOptions};
 use std::ffi::{OsStr, OsString};
+use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -234,7 +234,6 @@ where
     })
 }
 
-
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct CopyDirectoryReport {
     pub files_copied: u64,
@@ -265,7 +264,10 @@ fn open_directory_child_no_follow(parent: &Dir, name: &OsStr) -> io::Result<Dir>
     if is_reparse_or_symlink(&metadata) {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
-            format!("refusing to traverse a symlink or reparse point: {}", name.to_string_lossy()),
+            format!(
+                "refusing to traverse a symlink or reparse point: {}",
+                name.to_string_lossy()
+            ),
         ));
     }
     if !metadata.is_dir() {
@@ -286,7 +288,10 @@ fn open_file_child_no_follow(parent: &Dir, name: &OsStr) -> io::Result<File> {
     if is_reparse_or_symlink(&metadata) {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
-            format!("refusing to read a symlink or reparse point: {}", name.to_string_lossy()),
+            format!(
+                "refusing to read a symlink or reparse point: {}",
+                name.to_string_lossy()
+            ),
         ));
     }
     if !metadata.is_file() {
@@ -424,18 +429,16 @@ where
 
     // Linking the temp name to the final name is atomic and never replaces
     // an existing entry. All names are relative to the opened destination Dir.
-    destination_dir.hard_link(
-        &temp_name,
-        destination_dir,
-        Path::new(source_name),
-    )?;
+    destination_dir.hard_link(&temp_name, destination_dir, Path::new(source_name))?;
 
-    report.files_copied = report.files_copied.checked_add(1).ok_or_else(|| {
-        io::Error::new(io::ErrorKind::InvalidData, "file count overflowed")
-    })?;
-    report.bytes_copied = report.bytes_copied.checked_add(bytes_copied).ok_or_else(|| {
-        io::Error::new(io::ErrorKind::InvalidData, "byte count overflowed")
-    })?;
+    report.files_copied = report
+        .files_copied
+        .checked_add(1)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "file count overflowed"))?;
+    report.bytes_copied = report
+        .bytes_copied
+        .checked_add(bytes_copied)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "byte count overflowed"))?;
     progress(relative_source, bytes_copied, initial_length);
     Ok(())
 }
@@ -482,7 +485,10 @@ where
                     if metadata.is_symlink() {
                         return Err(io::Error::new(
                             io::ErrorKind::PermissionDenied,
-                            format!("destination is a symbolic link: {}", relative_path.display()),
+                            format!(
+                                "destination is a symbolic link: {}",
+                                relative_path.display()
+                            ),
                         ));
                     }
                     open_directory_child_no_follow(destination_dir, &name)?
@@ -521,7 +527,10 @@ where
         } else {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
-                format!("unsupported filesystem entry type: {}", relative_path.display()),
+                format!(
+                    "unsupported filesystem entry type: {}",
+                    relative_path.display()
+                ),
             ));
         }
     }

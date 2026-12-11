@@ -182,17 +182,20 @@ fn run_copy_queue(
         let progress_sender = sender.clone();
 
         let result = match fs::symlink_metadata(&source) {
-            Ok(metadata) if metadata.is_dir() => {
-                copy_directory_with_progress(&source, &destination, &cancelled, |relative, copied, total| {
+            Ok(metadata) if metadata.is_dir() => copy_directory_with_progress(
+                &source,
+                &destination,
+                &cancelled,
+                |relative, copied, total| {
                     let display_path = source.join(relative);
                     let _ = progress_sender.send(WorkerEvent::Progress {
                         source: display_path,
                         copied,
                         total,
                     });
-                })
-                .map(|report| report.bytes_copied)
-            }
+                },
+            )
+            .map(|report| report.bytes_copied),
             Ok(metadata) if metadata.is_file() => {
                 copy_file_with_progress(&source, &destination, &cancelled, |copied, total| {
                     let _ = progress_sender.send(WorkerEvent::Progress {
@@ -212,10 +215,7 @@ fn run_copy_queue(
 
         match result {
             Ok(bytes) => {
-                let _ = sender.send(WorkerEvent::FileCompleted {
-                    source,
-                    bytes,
-                });
+                let _ = sender.send(WorkerEvent::FileCompleted { source, bytes });
             }
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {
                 let _ = sender.send(WorkerEvent::Cancelled);
