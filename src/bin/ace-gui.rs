@@ -1,7 +1,7 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -144,14 +144,17 @@ impl AceApp {
                     self.current_file = None;
                 }
                 WorkerEvent::Cancelled => {
-                    self.status = "Отмена запрошена; завершается безопасная очистка временного файла.".to_owned();
+                    self.status =
+                        "Отмена запрошена; завершается безопасная очистка временного файла."
+                            .to_owned();
                 }
                 WorkerEvent::Finished => {
                     self.running = false;
                     self.receiver = None;
                     self.cancel_flag = None;
                     if self.status.starts_with("Отмена") {
-                        self.status = "Операция отменена. Уже завершённые файлы сохранены.".to_owned();
+                        self.status =
+                            "Операция отменена. Уже завершённые файлы сохранены.".to_owned();
                     } else {
                         self.status = "Очередь обработки завершена.".to_owned();
                     }
@@ -234,17 +237,26 @@ impl eframe::App for AceApp {
             ui.add_space(12.0);
 
             ui.horizontal(|ui| {
-                if ui.add_enabled(!self.running, egui::Button::new("Добавить файлы")).clicked() {
+                if ui
+                    .add_enabled(!self.running, egui::Button::new("Добавить файлы"))
+                    .clicked()
+                {
                     if let Some(paths) = FileDialog::new().pick_files() {
                         self.add_files(paths);
                     }
                 }
-                if ui.add_enabled(!self.running, egui::Button::new("Папка назначения")).clicked() {
+                if ui
+                    .add_enabled(!self.running, egui::Button::new("Папка назначения"))
+                    .clicked()
+                {
                     if let Some(path) = FileDialog::new().pick_folder() {
                         self.destination_dir = path.display().to_string();
                     }
                 }
-                if ui.add_enabled(!self.running, egui::Button::new("Очистить очередь")).clicked() {
+                if ui
+                    .add_enabled(!self.running, egui::Button::new("Очистить очередь"))
+                    .clicked()
+                {
                     self.files.clear();
                     self.completed.clear();
                     self.status = "Очередь очищена.".to_owned();
@@ -298,11 +310,10 @@ impl eframe::App for AceApp {
 
             if self.running {
                 ui.add_space(6.0);
-                ui.label(
-                    self.current_file
-                        .as_ref()
-                        .map_or_else(|| "Подготовка…".to_owned(), |path| path.display().to_string()),
-                );
+                ui.label(self.current_file.as_ref().map_or_else(
+                    || "Подготовка…".to_owned(),
+                    |path| path.display().to_string(),
+                ));
                 let fraction = if self.current_total == 0 {
                     0.0
                 } else {
@@ -322,11 +333,13 @@ impl eframe::App for AceApp {
             ui.separator();
             ui.label(&self.status);
             ui.heading("Результаты");
-            egui::ScrollArea::vertical().max_height(150.0).show(ui, |ui| {
-                for line in &self.completed {
-                    ui.label(line);
-                }
-            });
+            egui::ScrollArea::vertical()
+                .max_height(150.0)
+                .show(ui, |ui| {
+                    for line in &self.completed {
+                        ui.label(line);
+                    }
+                });
         });
     }
 }

@@ -152,7 +152,7 @@ where
             return Err(io::Error::new(
                 io::ErrorKind::AlreadyExists,
                 "destination already exists",
-            ))
+            ));
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(error),
@@ -179,10 +179,7 @@ where
 
     loop {
         if cancelled.load(Ordering::Acquire) {
-            return Err(io::Error::new(
-                io::ErrorKind::Interrupted,
-                "copy cancelled",
-            ));
+            return Err(io::Error::new(io::ErrorKind::Interrupted, "copy cancelled"));
         }
         let count = source_file.read(&mut buffer)?;
         if count == 0 {
@@ -218,10 +215,7 @@ where
     }
 
     if cancelled.load(Ordering::Acquire) {
-        return Err(io::Error::new(
-            io::ErrorKind::Interrupted,
-            "copy cancelled",
-        ));
+        return Err(io::Error::new(io::ErrorKind::Interrupted, "copy cancelled"));
     }
 
     // Hard-link creation is atomic and never replaces an existing destination.
@@ -376,7 +370,9 @@ mod tests {
         assert_eq!(error.kind(), io::ErrorKind::Interrupted);
         assert!(!destination.exists());
         assert_eq!(
-            fs::read_dir(dir.path()).expect("read test directory").count(),
+            fs::read_dir(dir.path())
+                .expect("read test directory")
+                .count(),
             1,
             "only the original source may remain"
         );
@@ -396,8 +392,10 @@ mod tests {
             .map(|entry| entry.expect("directory entry").file_name())
             .collect::<Vec<_>>();
         assert_eq!(names.len(), 2);
-        assert!(names
-            .iter()
-            .all(|name| !name.to_string_lossy().contains(".ace-tmp-")));
+        assert!(
+            names
+                .iter()
+                .all(|name| !name.to_string_lossy().contains(".ace-tmp-"))
+        );
     }
 }
