@@ -165,3 +165,29 @@ The practical engineering blocker is no longer absolute: a working path exists u
 ### Next executable step
 
 Continue the main executor's existing PR #19; do not create a parallel Rust implementation or a second CI workflow. On the next acceleration check, verify whether the same API route can support the next incremental Rust module and whether the PR's CI remains green. Only after Cargo code grows should CI job timing/cache effectiveness be measured.
+
+
+## Follow-up checkpoint — 2026-12-11
+
+### Repository state rechecked through GitHub API
+
+- Latest commit returned by repository commit search for main: `72cd6e3660f49b25f9bab68b7d39787e06be8dec` (2026-12-09 22:53 +05:00). The current `CURRENT_STATE.md` on main still describes the pre-Rust state and is stale relative to this commit and PR #19; do not treat that document as evidence that the Rust branch has merged.
+- Open PRs: #19 (main executor, draft Rust foundation) and #20 (this acceleration documentation PR). Both remain open and unmerged.
+- Open migration issues: #17 umbrella, #1 scanner behavior migration/QA, #2 CopyJob/CLI migration.
+- Main has no `Cargo.toml` and no `.github/workflows/rust-ci.yml`; direct Contents API reads returned 404 for both on main. The Rust manifest and workflow exist on PR #19 branch `rust/strategy-planner-foundation`.
+- PR #19 remains the sole product Rust implementation track. No second module/commit was visible in the current branch snapshot; the next component has not yet been demonstrated through the API route.
+- Shell DNS recovery was not tested in this run. The previously observed DNS failure remains unresolved, not disproved.
+
+### CI evidence rechecked
+
+- Workflow run `48470957524`: both jobs completed with conclusion `success`; each includes checkout, stable toolchain setup, fmt check, Clippy with warnings denied, Cargo tests and release build. The job summary endpoint exposes step names/conclusions but not timestamps, so duration is **not measurable from this response**.
+- Rust tests: 13/13 on Linux and 13/13 on Windows, as recorded by PR #19 validation.
+- No cache step exists in the PR workflow; no cache hit/miss measurement exists. Do not add Cargo caching before a baseline of actual Cargo compile time and restore/save overhead is available.
+- Current main still retains the legacy C++ workflow. It must remain until Rust parity is established; no migration or deletion was attempted.
+
+### Result and next action
+
+- The API-based workflow is confirmed for one Rust module/PR, not yet confirmed for repeated multi-module development or conflict recovery.
+- No acceleration-side product source, workflow or main-branch file was changed. No competing PR was opened.
+- Next executable experiment: observe the main executor's next incremental commit on PR #19, verify it updates the same PR branch without stale-SHA overwrite, and verify a fresh Linux + Windows Cargo CI pass. If no new module commit appears, report that the repeatability hypothesis remains untested rather than creating duplicate work.
+- No wall-clock duration for this automation invocation, agent active time, or current DNS status is available from the GitHub API evidence; none is inferred.
