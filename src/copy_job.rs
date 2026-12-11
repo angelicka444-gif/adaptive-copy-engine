@@ -222,15 +222,6 @@ fn open_file_child_no_follow(parent: &Dir, name: &OsStr) -> io::Result<File> {
     // the same InvalidInput result on Windows and POSIX. The subsequent open
     // remains handle-relative with FollowSymlinks::No.
     let entry_metadata = parent.symlink_metadata(name)?;
-    if is_reparse_or_symlink(&entry_metadata) {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            format!(
-                "refusing to read a symlink or reparse point: {}",
-                name.to_string_lossy()
-            ),
-        ));
-    }
     if !entry_metadata.is_file() {
         return Err(invalid_input("expected a regular file"));
     }
