@@ -63,8 +63,16 @@ impl Scanner<'_> {
         let next_bytes = w.total_bytes.checked_add(size);
         let small = size <= self.options.small_file_threshold_bytes;
         let large = size >= self.options.large_file_threshold_bytes;
-        let next_small = if small {\n            w.small_file_count.checked_add(1)\n        } else {\n            Some(w.small_file_count)\n        };
-        let next_large = if large {\n            w.large_file_count.checked_add(1)\n        } else {\n            Some(w.large_file_count)\n        };
+        let next_small = if small {
+            w.small_file_count.checked_add(1)
+        } else {
+            Some(w.small_file_count)
+        };
+        let next_large = if large {
+            w.large_file_count.checked_add(1)
+        } else {
+            Some(w.large_file_count)
+        };
         match (next_count, next_bytes, next_small, next_large) {
             (Some(count), Some(bytes), Some(small_count), Some(large_count)) => {
                 w.file_count = count;
@@ -74,7 +82,11 @@ impl Scanner<'_> {
             }
             _ => {
                 self.result.arithmetic_overflow = true;
-                self.issue(\n                    path,\n                    "accumulate",\n                    io::Error::new(io::ErrorKind::InvalidData, "workload counters overflowed"),\n                );
+                self.issue(
+                    path,
+                    "accumulate",
+                    io::Error::new(io::ErrorKind::InvalidData, "workload counters overflowed"),
+                );
             }
         }
     }
@@ -123,10 +135,20 @@ pub fn scan_workload(root: impl AsRef<Path>, options: &ScanOptions) -> ScanResul
     let root = root.as_ref();
     let mut scanner = Scanner {
         options,
-        result: ScanResult {\n            complete: true,\n            ..ScanResult::default()\n        },
+        result: ScanResult {
+            complete: true,
+            ..ScanResult::default()
+        },
     };
     if options.small_file_threshold_bytes >= options.large_file_threshold_bytes {
-        scanner.issue(\n            root,\n            "validate_thresholds",\n            io::Error::new(\n                io::ErrorKind::InvalidInput,\n                "small-file threshold must be less than large-file threshold",\n            ),\n        );
+        scanner.issue(
+            root,
+            "validate_thresholds",
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "small-file threshold must be less than large-file threshold",
+            ),
+        );
         return scanner.result;
     }
     scanner.visit(root, 0);
@@ -154,7 +176,9 @@ mod tests {
         }
     }
     impl Drop for TempDir {
-        fn drop(&mut self) {\n            let _ = fs::remove_dir_all(&self.0);\n        }
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
     }
     fn write(path: &Path, bytes: usize) {
         let mut file = File::create(path).expect("create test file");
@@ -169,10 +193,22 @@ mod tests {
         write(&temp.0.join("small"), 10);
         write(&temp.0.join("large"), 20);
         write(&temp.0.join("nested").join("child"), 5);
-        let options = ScanOptions {\n            small_file_threshold_bytes: 10,\n            large_file_threshold_bytes: 20,\n            ..ScanOptions::default()\n        };
+        let options = ScanOptions {
+            small_file_threshold_bytes: 10,
+            large_file_threshold_bytes: 20,
+            ..ScanOptions::default()
+        };
         let result = scan_workload(&temp.0, &options);
         assert!(result.complete, "{:?}", result.issues);
-        assert_eq!(\n            result.workload,\n            WorkloadSummary {\n                file_count: 4,\n                total_bytes: 35,\n                small_file_count: 3,\n                large_file_count: 1\n            }\n        );
+        assert_eq!(
+            result.workload,
+            WorkloadSummary {
+                file_count: 4,
+                total_bytes: 35,
+                small_file_count: 3,
+                large_file_count: 1
+            }
+        );
     }
 
     #[test]
@@ -181,14 +217,20 @@ mod tests {
         fs::create_dir(temp.0.join("nested")).unwrap();
         write(&temp.0.join("root"), 1);
         write(&temp.0.join("nested").join("child"), 1);
-        let options = ScanOptions {\n            recursive: false,\n            ..ScanOptions::default()\n        };
+        let options = ScanOptions {
+            recursive: false,
+            ..ScanOptions::default()
+        };
         assert_eq!(scan_workload(&temp.0, &options).workload.file_count, 1);
     }
 
     #[test]
     fn missing_root_is_incomplete_and_diagnostics_are_bounded() {
         let temp = TempDir::new();
-        let options = ScanOptions {\n            maximum_retained_issues: 0,\n            ..ScanOptions::default()\n        };
+        let options = ScanOptions {
+            maximum_retained_issues: 0,
+            ..ScanOptions::default()
+        };
         let result = scan_workload(temp.0.join("missing"), &options);
         assert!(!result.complete);
         assert!(result.issues.is_empty());
@@ -198,7 +240,11 @@ mod tests {
     #[test]
     fn invalid_thresholds_fail_closed() {
         let temp = TempDir::new();
-        let options = ScanOptions {\n            small_file_threshold_bytes: 10,\n            large_file_threshold_bytes: 10,\n            ..ScanOptions::default()\n        };
+        let options = ScanOptions {
+            small_file_threshold_bytes: 10,
+            large_file_threshold_bytes: 10,
+            ..ScanOptions::default()
+        };
         let result = scan_workload(&temp.0, &options);
         assert!(!result.complete);
         assert_eq!(result.issues[0].operation, "validate_thresholds");
