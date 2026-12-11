@@ -189,7 +189,6 @@ pub fn copy_file(source: &Path, destination: &Path) -> io::Result<CopyFileReport
 mod tests {
     use super::*;
     use std::fs;
-    use std::io::Write;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static NEXT_TEST_ID: AtomicU64 = AtomicU64::new(0);
