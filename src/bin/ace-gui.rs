@@ -99,7 +99,7 @@ fn app_from_command_line() -> AceApp {
 
 #[cfg(windows)]
 fn read_file_drop_clipboard() -> Result<Vec<PathBuf>, String> {
-    use clipboard_win::{formats::FileList, Clipboard, Getter};
+    use clipboard_win::{Clipboard, Getter, formats::FileList};
 
     let _clipboard = Clipboard::new_attempts(10)
         .map_err(|error| format!("{error:?}"))?;
