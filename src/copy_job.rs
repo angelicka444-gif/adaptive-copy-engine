@@ -321,8 +321,7 @@ where
         let initial_length = initial_metadata.len();
         let initial_modified = initial_metadata.modified().ok();
 
-        let (temp_name, mut temp_file) =
-            create_capability_temp(destination_dir, destination_name)?;
+        let (temp_name, mut temp_file) = create_capability_temp(destination_dir, destination_name)?;
         let _temp_guard = CapabilityTempGuard {
             directory: destination_dir,
             name: temp_name.clone(),
