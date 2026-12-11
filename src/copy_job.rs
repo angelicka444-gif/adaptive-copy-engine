@@ -537,6 +537,45 @@ where
     Ok(())
 }
 
+fn path_is_same_or_inside(candidate: &Path, root: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        let candidate = candidate.to_string_lossy().to_lowercase();
+        let root = root.to_string_lossy().to_lowercase();
+        candidate == root
+            || candidate
+                .strip_prefix(&root)
+                .is_some_and(|suffix| suffix.starts_with('\\') || suffix.starts_with('/'))
+    }
+    #[cfg(not(windows))]
+    {
+        candidate == root || candidate.starts_with(root)
+    }
+}
+
+fn reject_destination_inside_source(source: &Path, destination: &Path) -> io::Result<()> {
+    let source_root = fs::canonicalize(source)?;
+    let destination_path = if fs::symlink_metadata(destination).is_ok() {
+        fs::canonicalize(destination)?
+    } else {
+        let name = destination
+            .file_name()
+            .ok_or_else(|| invalid_input("destination directory path must have a final name"))?;
+        let parent = destination
+            .parent()
+            .filter(|value| !value.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        fs::canonicalize(parent)?.join(name)
+    };
+
+    if path_is_same_or_inside(&destination_path, &source_root) {
+        return Err(invalid_input(
+            "destination directory cannot be the source directory or one of its descendants",
+        ));
+    }
+    Ok(())
+}
+
 /// Copy a directory tree into an exact destination directory.
 ///
 /// Existing destination directories are merged without overwriting files.
@@ -559,6 +598,7 @@ where
             "source and destination directories must differ",
         ));
     }
+    reject_destination_inside_source(source, destination)?;
     let source_dir = open_root_directory_no_follow(source)?;
     let (destination_dir, destination_created) =
         open_or_create_root_directory_no_follow(destination)?;
@@ -612,6 +652,25 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn rejects_destination_inside_source_tree() {
+        let dir = TestDir::new();
+        let source = dir.path().join("source");
+        let destination = source.join("nested-destination");
+        fs::create_dir_all(&source).expect("create source");
+        fs::write(source.join("original.txt"), b"original").expect("write source");
+
+        let error = copy_directory(&source, &destination)
+            .expect_err("copying a directory into itself must be rejected");
+
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert!(!destination.exists());
+        assert_eq!(
+            fs::read(source.join("original.txt")).expect("read source"),
+            b"original"
+        );
     }
 
     #[test]
