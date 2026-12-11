@@ -43,7 +43,10 @@ fn split_absolute_path(path: &Path) -> io::Result<(PathBuf, Vec<OsString>)> {
     let absolute = if path.is_absolute() {
         path.to_path_buf()
     } else {
-        if path.components().any(|component| matches!(component, Component::Prefix(_))) {
+        if path
+            .components()
+            .any(|component| matches!(component, Component::Prefix(_)))
+        {
             return Err(invalid_input("drive-relative paths are not supported"));
         }
         std::env::current_dir()?.join(path)
@@ -55,7 +58,11 @@ fn split_absolute_path(path: &Path) -> io::Result<(PathBuf, Vec<OsString>)> {
     let root = {
         let prefix = match components.next() {
             Some(Component::Prefix(prefix)) => prefix.as_os_str(),
-            _ => return Err(invalid_input("absolute Windows path must include a volume or UNC share")),
+            _ => {
+                return Err(invalid_input(
+                    "absolute Windows path must include a volume or UNC share",
+                ));
+            }
         };
         match components.next() {
             Some(Component::RootDir) => {}
