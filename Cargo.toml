@@ -23,4 +23,4 @@ cap-std = "=4.0.3"
 cap-fs-ext = "=4.0.3"
 
 [target.'cfg(windows)'.dependencies]
-clipboard-win = "=5.4.1"
+clipboard-win = "=5.4.3"
