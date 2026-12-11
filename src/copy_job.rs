@@ -555,7 +555,9 @@ where
     F: FnMut(&Path, u64, u64),
 {
     if source == destination {
-        return Err(invalid_input("source and destination directories must differ"));
+        return Err(invalid_input(
+            "source and destination directories must differ",
+        ));
     }
     let source_dir = open_root_directory_no_follow(source)?;
     let (destination_dir, destination_created) =
@@ -612,7 +614,6 @@ mod tests {
         }
     }
 
-
     #[test]
     fn copies_directory_tree_and_preserves_empty_directories() {
         let dir = TestDir::new();
@@ -626,7 +627,10 @@ mod tests {
 
         assert_eq!(report.files_copied, 2);
         assert!(report.directories_created >= 2);
-        assert_eq!(fs::read(destination.join("root.txt")).expect("read root"), b"root");
+        assert_eq!(
+            fs::read(destination.join("root.txt")).expect("read root"),
+            b"root"
+        );
         assert_eq!(
             fs::read(destination.join("nested/child.txt")).expect("read nested"),
             b"nested"
@@ -685,7 +689,12 @@ mod tests {
 
         assert_eq!(error.kind(), io::ErrorKind::Interrupted);
         assert!(!destination.join("file.bin").exists());
-        assert_eq!(fs::read_dir(&destination).expect("read destination").count(), 0);
+        assert_eq!(
+            fs::read_dir(&destination)
+                .expect("read destination")
+                .count(),
+            0
+        );
     }
 
     #[test]
