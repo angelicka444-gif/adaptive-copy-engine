@@ -1,7 +1,12 @@
 use std::fs::{self, File, Metadata, OpenOptions};
+use std::ffi::{OsStr, OsString};
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt, OpenOptionsMaybeDirExt};
+use cap_std::ambient_authority;
+use cap_std::fs::{Dir, OpenOptions as CapOpenOptions};
 
 const COPY_BUFFER_BYTES: usize = 1024 * 1024;
 const MAX_TEMP_ATTEMPTS: u32 = 128;
@@ -229,6 +234,345 @@ where
     })
 }
 
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct CopyDirectoryReport {
+    pub files_copied: u64,
+    pub directories_created: u64,
+    pub bytes_copied: u64,
+}
+
+struct CapabilityTempGuard<'a> {
+    directory: &'a Dir,
+    name: OsString,
+}
+
+impl Drop for CapabilityTempGuard<'_> {
+    fn drop(&mut self) {
+        let _ = self.directory.remove_file(&self.name);
+    }
+}
+
+fn open_directory_child_no_follow(parent: &Dir, name: &OsStr) -> io::Result<Dir> {
+    let mut options = CapOpenOptions::new();
+    options
+        .read(true)
+        .follow(FollowSymlinks::No)
+        .maybe_dir(true);
+
+    let file = parent.open_with(Path::new(name), &options)?.into_std();
+    let metadata = file.metadata()?;
+    if is_reparse_or_symlink(&metadata) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("refusing to traverse a symlink or reparse point: {}", name.to_string_lossy()),
+        ));
+    }
+    if !metadata.is_dir() {
+        return Err(invalid_input("expected a regular directory"));
+    }
+
+    // The file was opened relative to the parent directory handle with
+    // FollowSymlinks::No; converting that open handle preserves object identity.
+    Ok(Dir::from_std_file(file))
+}
+
+fn open_file_child_no_follow(parent: &Dir, name: &OsStr) -> io::Result<File> {
+    let mut options = CapOpenOptions::new();
+    options.read(true).follow(FollowSymlinks::No);
+
+    let file = parent.open_with(Path::new(name), &options)?.into_std();
+    let metadata = file.metadata()?;
+    if is_reparse_or_symlink(&metadata) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("refusing to read a symlink or reparse point: {}", name.to_string_lossy()),
+        ));
+    }
+    if !metadata.is_file() {
+        return Err(invalid_input("expected a regular file"));
+    }
+    Ok(file)
+}
+
+fn open_root_directory_no_follow(path: &Path) -> io::Result<Dir> {
+    let name = path
+        .file_name()
+        .ok_or_else(|| invalid_input("directory path must have a final name"))?;
+    let parent = path
+        .parent()
+        .filter(|value| !value.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+
+    // Ancestor components before the selected root are checked before opening.
+    // Once opened, all descendants are accessed relative to stable directory handles.
+    reject_link_components(parent)?;
+    let parent_dir = Dir::open_ambient_dir(parent, ambient_authority())?;
+    open_directory_child_no_follow(&parent_dir, name)
+}
+
+fn open_or_create_root_directory_no_follow(path: &Path) -> io::Result<(Dir, bool)> {
+    let name = path
+        .file_name()
+        .ok_or_else(|| invalid_input("destination directory path must have a final name"))?;
+    let parent = path
+        .parent()
+        .filter(|value| !value.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+
+    reject_link_components(parent)?;
+    let parent_dir = Dir::open_ambient_dir(parent, ambient_authority())?;
+    let created = match parent_dir.symlink_metadata(name) {
+        Ok(_) => false,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            parent_dir.create_dir(name)?;
+            true
+        }
+        Err(error) => return Err(error),
+    };
+    let directory = open_directory_child_no_follow(&parent_dir, name)?;
+    Ok((directory, created))
+}
+
+fn create_capability_temp(
+    destination_dir: &Dir,
+    destination_name: &OsStr,
+) -> io::Result<(OsString, File)> {
+    for _ in 0..MAX_TEMP_ATTEMPTS {
+        let id = NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed);
+        let mut name = OsString::from(".");
+        name.push(destination_name);
+        name.push(format!(".ace-tmp-{}-{id}", std::process::id()));
+
+        let mut options = CapOpenOptions::new();
+        options
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .follow(FollowSymlinks::No);
+        match destination_dir.open_with(Path::new(&name), &options) {
+            Ok(file) => return Ok((name, file.into_std())),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    }
+
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "unable to allocate a unique temporary file beside the destination",
+    ))
+}
+
+fn copy_capability_file<F>(
+    source_dir: &Dir,
+    destination_dir: &Dir,
+    source_name: &OsStr,
+    relative_source: &Path,
+    cancelled: &AtomicBool,
+    progress: &mut F,
+    report: &mut CopyDirectoryReport,
+) -> io::Result<()>
+where
+    F: FnMut(&Path, u64, u64),
+{
+    let mut source_file = open_file_child_no_follow(source_dir, source_name)?;
+    let initial_metadata = source_file.metadata()?;
+    let initial_length = initial_metadata.len();
+    let initial_modified = initial_metadata.modified().ok();
+
+    let (temp_name, mut temp_file) = create_capability_temp(destination_dir, source_name)?;
+    let _temp_guard = CapabilityTempGuard {
+        directory: destination_dir,
+        name: temp_name.clone(),
+    };
+
+    let mut buffer = vec![0_u8; COPY_BUFFER_BYTES];
+    let mut bytes_copied = 0_u64;
+    loop {
+        if cancelled.load(Ordering::Acquire) {
+            return Err(io::Error::new(io::ErrorKind::Interrupted, "copy cancelled"));
+        }
+        let count = source_file.read(&mut buffer)?;
+        if count == 0 {
+            break;
+        }
+        temp_file.write_all(&buffer[..count])?;
+        bytes_copied = bytes_copied.checked_add(count as u64).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidData, "copied byte count overflowed")
+        })?;
+        progress(relative_source, bytes_copied, initial_length);
+    }
+
+    temp_file.flush()?;
+    temp_file.sync_all()?;
+    drop(temp_file);
+
+    let final_metadata = source_file.metadata()?;
+    if final_metadata.len() != initial_length
+        || final_metadata.modified().ok() != initial_modified
+        || bytes_copied != initial_length
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "source file changed while it was being copied",
+        ));
+    }
+
+    if cancelled.load(Ordering::Acquire) {
+        return Err(io::Error::new(io::ErrorKind::Interrupted, "copy cancelled"));
+    }
+
+    // Linking the temp name to the final name is atomic and never replaces
+    // an existing entry. All names are relative to the opened destination Dir.
+    destination_dir.hard_link(
+        &temp_name,
+        destination_dir,
+        Path::new(source_name),
+    )?;
+
+    report.files_copied = report.files_copied.checked_add(1).ok_or_else(|| {
+        io::Error::new(io::ErrorKind::InvalidData, "file count overflowed")
+    })?;
+    report.bytes_copied = report.bytes_copied.checked_add(bytes_copied).ok_or_else(|| {
+        io::Error::new(io::ErrorKind::InvalidData, "byte count overflowed")
+    })?;
+    progress(relative_source, bytes_copied, initial_length);
+    Ok(())
+}
+
+fn copy_directory_contents<F>(
+    source_dir: &Dir,
+    destination_dir: &Dir,
+    relative_prefix: &Path,
+    depth: usize,
+    cancelled: &AtomicBool,
+    progress: &mut F,
+    report: &mut CopyDirectoryReport,
+) -> io::Result<()>
+where
+    F: FnMut(&Path, u64, u64),
+{
+    const MAX_DIRECTORY_DEPTH: usize = 256;
+    if depth > MAX_DIRECTORY_DEPTH {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "directory tree exceeded the maximum supported depth",
+        ));
+    }
+
+    for entry_result in source_dir.entries()? {
+        if cancelled.load(Ordering::Acquire) {
+            return Err(io::Error::new(io::ErrorKind::Interrupted, "copy cancelled"));
+        }
+        let entry = entry_result?;
+        let name = entry.file_name();
+        let entry_type = entry.file_type()?;
+        if entry_type.is_symlink() {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!("symbolic links are not copied: {}", name.to_string_lossy()),
+            ));
+        }
+
+        let relative_path = relative_prefix.join(&name);
+        if entry_type.is_dir() {
+            let source_child = open_directory_child_no_follow(source_dir, &name)?;
+            let destination_child = match destination_dir.symlink_metadata(&name) {
+                Ok(metadata) => {
+                    if metadata.is_symlink() {
+                        return Err(io::Error::new(
+                            io::ErrorKind::PermissionDenied,
+                            format!("destination is a symbolic link: {}", relative_path.display()),
+                        ));
+                    }
+                    open_directory_child_no_follow(destination_dir, &name)?
+                }
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                    destination_dir.create_dir(&name)?;
+                    report.directories_created =
+                        report.directories_created.checked_add(1).ok_or_else(|| {
+                            io::Error::new(io::ErrorKind::InvalidData, "directory count overflowed")
+                        })?;
+                    open_directory_child_no_follow(destination_dir, &name)?
+                }
+                Err(error) => return Err(error),
+            };
+            copy_directory_contents(
+                &source_child,
+                &destination_child,
+                &relative_path,
+                depth + 1,
+                cancelled,
+                progress,
+                report,
+            )?;
+        } else if entry_type.is_file() {
+            // A reparse-point file may look like a regular file in enumeration.
+            // open_file_child_no_follow inspects the opened handle's attributes.
+            copy_capability_file(
+                source_dir,
+                destination_dir,
+                &name,
+                &relative_path,
+                cancelled,
+                progress,
+                report,
+            )?;
+        } else {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!("unsupported filesystem entry type: {}", relative_path.display()),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Copy a directory tree into an exact destination directory.
+///
+/// Existing destination directories are merged without overwriting files.
+/// The copy is fail-closed for symlinks and Windows reparse points. Every
+/// descendant is opened relative to an already-open directory capability;
+/// file contents are streamed to exclusive sibling temporaries and published
+/// with an atomic no-overwrite hard link. A failure may leave already-completed
+/// files and empty directories in place, but never a partially published file.
+pub fn copy_directory_with_progress<F>(
+    source: &Path,
+    destination: &Path,
+    cancelled: &AtomicBool,
+    mut progress: F,
+) -> io::Result<CopyDirectoryReport>
+where
+    F: FnMut(&Path, u64, u64),
+{
+    if source == destination {
+        return Err(invalid_input("source and destination directories must differ"));
+    }
+    let source_dir = open_root_directory_no_follow(source)?;
+    let (destination_dir, destination_created) =
+        open_or_create_root_directory_no_follow(destination)?;
+
+    let mut report = CopyDirectoryReport {
+        directories_created: u64::from(destination_created),
+        ..CopyDirectoryReport::default()
+    };
+    copy_directory_contents(
+        &source_dir,
+        &destination_dir,
+        Path::new(""),
+        0,
+        cancelled,
+        &mut progress,
+        &mut report,
+    )?;
+    Ok(report)
+}
+
+pub fn copy_directory(source: &Path, destination: &Path) -> io::Result<CopyDirectoryReport> {
+    let cancelled = AtomicBool::new(false);
+    copy_directory_with_progress(source, destination, &cancelled, |_, _, _| {})
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -257,6 +601,82 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+
+    #[test]
+    fn copies_directory_tree_and_preserves_empty_directories() {
+        let dir = TestDir::new();
+        let source = dir.path().join("source");
+        let destination = dir.path().join("destination");
+        fs::create_dir_all(source.join("nested/empty")).expect("create source tree");
+        fs::write(source.join("root.txt"), b"root").expect("write root file");
+        fs::write(source.join("nested/child.txt"), b"nested").expect("write nested file");
+
+        let report = copy_directory(&source, &destination).expect("copy directory tree");
+
+        assert_eq!(report.files_copied, 2);
+        assert!(report.directories_created >= 2);
+        assert_eq!(fs::read(destination.join("root.txt")).expect("read root"), b"root");
+        assert_eq!(
+            fs::read(destination.join("nested/child.txt")).expect("read nested"),
+            b"nested"
+        );
+        assert!(destination.join("nested/empty").is_dir());
+    }
+
+    #[test]
+    fn merges_existing_directories_without_overwriting_files() {
+        let dir = TestDir::new();
+        let source = dir.path().join("source");
+        let destination = dir.path().join("destination");
+        fs::create_dir_all(&source).expect("create source");
+        fs::create_dir_all(&destination).expect("create destination");
+        fs::write(source.join("same.txt"), b"new").expect("write source");
+        fs::write(destination.join("same.txt"), b"keep").expect("write existing target");
+
+        let error = copy_directory(&source, &destination).expect_err("conflict must fail closed");
+
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(
+            fs::read(destination.join("same.txt")).expect("read destination"),
+            b"keep"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinks_inside_directory_tree() {
+        use std::os::unix::fs::symlink;
+
+        let dir = TestDir::new();
+        let source = dir.path().join("source");
+        let destination = dir.path().join("destination");
+        fs::create_dir_all(&source).expect("create source");
+        fs::write(dir.path().join("outside.txt"), b"outside").expect("write outside");
+        symlink(dir.path().join("outside.txt"), source.join("link.txt")).expect("create symlink");
+
+        let error = copy_directory(&source, &destination).expect_err("symlink must be rejected");
+
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert!(!destination.join("link.txt").exists());
+    }
+
+    #[test]
+    fn cancelled_directory_copy_does_not_publish_a_partial_file() {
+        let dir = TestDir::new();
+        let source = dir.path().join("source");
+        let destination = dir.path().join("destination");
+        fs::create_dir_all(&source).expect("create source");
+        fs::write(source.join("file.bin"), b"payload").expect("write source");
+        let cancelled = AtomicBool::new(true);
+
+        let error = copy_directory_with_progress(&source, &destination, &cancelled, |_, _, _| {})
+            .expect_err("cancelled copy must fail");
+
+        assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+        assert!(!destination.join("file.bin").exists());
+        assert_eq!(fs::read_dir(&destination).expect("read destination").count(), 0);
     }
 
     #[test]

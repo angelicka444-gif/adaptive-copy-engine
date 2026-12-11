@@ -5,7 +5,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
 
-use adaptive_copy_engine::copy_job::copy_file_with_progress;
+use adaptive_copy_engine::copy_job::{copy_directory_with_progress, copy_file_with_progress};
 use eframe::egui;
 use rfd::FileDialog;
 
@@ -53,14 +53,9 @@ impl AceApp {
     fn add_files(&mut self, paths: impl IntoIterator<Item = PathBuf>) {
         let mut added = 0_usize;
         for path in paths {
-            if path.is_file() && !self.files.contains(&path) {
+            if (path.is_file() || path.is_dir()) && !self.files.contains(&path) {
                 self.files.push(path);
                 added += 1;
-            } else if path.is_dir() {
-                self.status = format!(
-                    "Каталог пока не добавлен: поддержка дерева копирования находится в разработке ({})",
-                    path.display()
-                );
             }
         }
         if added > 0 {
@@ -186,17 +181,40 @@ fn run_copy_queue(
         let destination = destination_dir.join(file_name);
         let progress_sender = sender.clone();
 
-        match copy_file_with_progress(&source, &destination, &cancelled, |copied, total| {
-            let _ = progress_sender.send(WorkerEvent::Progress {
-                source: source.clone(),
-                copied,
-                total,
-            });
-        }) {
-            Ok(report) => {
+        let result = match fs::symlink_metadata(&source) {
+            Ok(metadata) if metadata.is_dir() => {
+                copy_directory_with_progress(&source, &destination, &cancelled, |relative, copied, total| {
+                    let display_path = source.join(relative);
+                    let _ = progress_sender.send(WorkerEvent::Progress {
+                        source: display_path,
+                        copied,
+                        total,
+                    });
+                })
+                .map(|report| report.bytes_copied)
+            }
+            Ok(metadata) if metadata.is_file() => {
+                copy_file_with_progress(&source, &destination, &cancelled, |copied, total| {
+                    let _ = progress_sender.send(WorkerEvent::Progress {
+                        source: source.clone(),
+                        copied,
+                        total,
+                    });
+                })
+                .map(|report| report.bytes_copied)
+            }
+            Ok(_) => Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "source is not a regular file or directory",
+            )),
+            Err(error) => Err(error),
+        };
+
+        match result {
+            Ok(bytes) => {
                 let _ = sender.send(WorkerEvent::FileCompleted {
                     source,
-                    bytes: report.bytes_copied,
+                    bytes,
                 });
             }
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {

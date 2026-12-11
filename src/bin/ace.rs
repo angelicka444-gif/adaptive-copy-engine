@@ -2,7 +2,7 @@ use std::env;
 use std::path::PathBuf;
 use std::process;
 
-use adaptive_copy_engine::copy_job::copy_file;
+use adaptive_copy_engine::copy_job::{copy_directory, copy_file};
 
 fn usage() {
     println!("ACE — Adaptive Copy Engine");
@@ -53,15 +53,43 @@ fn main() {
 
     let source = PathBuf::from(source);
     let destination = PathBuf::from(destination);
-    match copy_file(&source, &destination) {
-        Ok(report) => {
+    let source_kind = match std::fs::symlink_metadata(&source) {
+        Ok(metadata) if metadata.is_dir() => Some(true),
+        Ok(metadata) if metadata.is_file() => Some(false),
+        Ok(_) => {
+            eprintln!("Source must be a regular file or directory.");
+            process::exit(1);
+        }
+        Err(error) => {
+            eprintln!("Cannot inspect source: {error}");
+            process::exit(1);
+        }
+    };
+
+    let result = if source_kind == Some(true) {
+        copy_directory(&source, &destination).map(|report| {
+            println!(
+                "Copied {} files ({} bytes), created {} directories: {} -> {}",
+                report.files_copied,
+                report.bytes_copied,
+                report.directories_created,
+                source.display(),
+                destination.display()
+            );
+        })
+    } else {
+        copy_file(&source, &destination).map(|report| {
             println!(
                 "Copied {} bytes: {} -> {}",
                 report.bytes_copied,
                 report.source.display(),
                 report.destination.display()
             );
-        }
+        })
+    };
+
+    match result {
+        Ok(()) => {}
         Err(error) => {
             eprintln!("Copy failed ({}): {}", source.display(), error);
             process::exit(if error.kind() == std::io::ErrorKind::AlreadyExists {
