@@ -19,14 +19,6 @@ pub struct CopyFileReport {
     pub bytes_copied: u64,
 }
 
-struct TempPathGuard(PathBuf);
-
-impl Drop for TempPathGuard {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-    }
-}
-
 fn invalid_input(message: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message)
 }
@@ -44,66 +36,69 @@ fn is_reparse_or_symlink(metadata: &Metadata) -> bool {
     }
 }
 
-fn reject_link_components(path: &Path) -> io::Result<()> {
+/// Turn a user path into a root capability plus normalized relative components.
+/// Each component is subsequently opened relative to the already-open parent
+/// with symlink/reparse following disabled.
+fn split_absolute_path(path: &Path) -> io::Result<(PathBuf, Vec<OsString>)> {
     let absolute = if path.is_absolute() {
         path.to_path_buf()
     } else {
+        if path.components().any(|component| matches!(component, Component::Prefix(_))) {
+            return Err(invalid_input("drive-relative paths are not supported"));
+        }
         std::env::current_dir()?.join(path)
     };
-    let mut current = PathBuf::new();
-    for component in absolute.components() {
-        match component {
-            Component::Prefix(_) | Component::RootDir | Component::CurDir => {
-                current.push(component.as_os_str());
-            }
-            Component::ParentDir => {
-                current.push(component.as_os_str());
-            }
-            Component::Normal(_) => current.push(component.as_os_str()),
+
+    let mut components = absolute.components();
+
+    #[cfg(windows)]
+    let root = {
+        let prefix = match components.next() {
+            Some(Component::Prefix(prefix)) => prefix.as_os_str(),
+            _ => return Err(invalid_input("absolute Windows path must include a volume or UNC share")),
+        };
+        match components.next() {
+            Some(Component::RootDir) => {}
+            _ => return Err(invalid_input("absolute Windows path must be rooted")),
         }
-        match fs::symlink_metadata(&current) {
-            Ok(metadata) if is_reparse_or_symlink(&metadata) => {
-                return Err(io::Error::new(
-                    io::ErrorKind::PermissionDenied,
-                    format!(
-                        "refusing to traverse a symbolic link or reparse point: {}",
-                        current.display()
-                    ),
-                ));
+        let mut root = PathBuf::from(prefix);
+        root.push("\\");
+        root
+    };
+
+    #[cfg(not(windows))]
+    let root = {
+        match components.next() {
+            Some(Component::RootDir) => {}
+            _ => return Err(invalid_input("absolute path must be rooted")),
+        }
+        PathBuf::from("/")
+    };
+
+    let mut names: Vec<OsString> = Vec::new();
+    for component in components {
+        match component {
+            Component::Normal(name) => names.push(name.to_os_string()),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                names.pop();
             }
-            Ok(_) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => break,
-            Err(error) => return Err(error),
+            Component::Prefix(_) | Component::RootDir => {
+                return Err(invalid_input("unexpected root component in absolute path"));
+            }
         }
     }
-    Ok(())
+
+    Ok((root, names))
 }
 
-fn create_sibling_temp(
-    parent: &Path,
-    destination_name: &std::ffi::OsStr,
-) -> io::Result<(PathBuf, File)> {
-    for _ in 0..MAX_TEMP_ATTEMPTS {
-        let id = NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed);
-        let mut name = std::ffi::OsString::from(".");
-        name.push(destination_name);
-        name.push(format!(".ace-tmp-{}-{id}", std::process::id()));
-        let path = parent.join(name);
-        match OpenOptions::new()
-            .write(true)
-            .read(true)
-            .create_new(true)
-            .open(&path)
-        {
-            Ok(file) => return Ok((path, file)),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(error),
-        }
+fn open_absolute_dir_no_follow(path: &Path) -> io::Result<Dir> {
+    let (root, names) = split_absolute_path(path)?;
+    let mut directory = Dir::open_ambient_dir(&root, ambient_authority())?;
+    for name in names {
+        directory = open_directory_child_no_follow(&directory, &name)?;
     }
-    Err(io::Error::new(
-        io::ErrorKind::AlreadyExists,
-        "unable to allocate a unique temporary file beside the destination",
-    ))
+    Ok(directory)
 }
 
 /// Copy one regular file using bounded streaming I/O.
@@ -120,8 +115,8 @@ pub fn copy_file(source: &Path, destination: &Path) -> io::Result<CopyFileReport
     copy_file_with_progress(source, destination, &cancelled, |_, _| {})
 }
 
-/// Copy a file while reporting byte progress and observing a cooperative cancel flag.
-/// The destination is never published before the complete write and flush succeed.
+/// Copy a file through opened source and destination directory capabilities.
+/// The final destination name is published atomically without replacing an entry.
 pub fn copy_file_with_progress<F>(
     source: &Path,
     destination: &Path,
@@ -131,106 +126,40 @@ pub fn copy_file_with_progress<F>(
 where
     F: FnMut(u64, u64),
 {
-    let source_metadata = fs::symlink_metadata(source)?;
-    if is_reparse_or_symlink(&source_metadata) {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            "refusing to copy a symbolic link or reparse point as a regular file",
-        ));
-    }
-    if !source_metadata.is_file() {
-        return Err(invalid_input("source must be a regular file"));
-    }
-    reject_link_components(source)?;
-
-    let destination_name = destination
+    let source_name = source
         .file_name()
-        .ok_or_else(|| invalid_input("destination must name a file"))?;
-    let parent = destination
+        .ok_or_else(|| invalid_input("source must name a file"))?;
+    let source_parent = source
         .parent()
         .filter(|value| !value.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    reject_link_components(parent)?;
+    let destination_name = destination
+        .file_name()
+        .ok_or_else(|| invalid_input("destination must name a file"))?;
+    let destination_parent = destination
+        .parent()
+        .filter(|value| !value.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
 
-    match fs::symlink_metadata(destination) {
-        Ok(_) => {
-            return Err(io::Error::new(
-                io::ErrorKind::AlreadyExists,
-                "destination already exists",
-            ));
-        }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error),
-    }
+    let source_dir = open_absolute_dir_no_follow(source_parent)?;
+    let destination_dir = open_absolute_dir_no_follow(destination_parent)?;
+    let mut report = CopyDirectoryReport::default();
 
-    let mut source_file = File::open(source)?;
-    let opened_metadata = source_file.metadata()?;
-    if !opened_metadata.is_file() {
-        return Err(invalid_input("opened source is not a regular file"));
-    }
-    if is_reparse_or_symlink(&opened_metadata) {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            "opened source is a reparse point",
-        ));
-    }
-    let initial_length = opened_metadata.len();
-    let initial_modified = opened_metadata.modified().ok();
-
-    let (temp_path, mut temp_file) = create_sibling_temp(parent, destination_name)?;
-    let _temp_guard = TempPathGuard(temp_path.clone());
-    let mut buffer = vec![0_u8; COPY_BUFFER_BYTES];
-    let mut bytes_copied = 0_u64;
-
-    loop {
-        if cancelled.load(Ordering::Acquire) {
-            return Err(io::Error::new(io::ErrorKind::Interrupted, "copy cancelled"));
-        }
-        let count = source_file.read(&mut buffer)?;
-        if count == 0 {
-            break;
-        }
-        temp_file.write_all(&buffer[..count])?;
-        bytes_copied = bytes_copied.checked_add(count as u64).ok_or_else(|| {
-            io::Error::new(io::ErrorKind::InvalidData, "copied byte count overflowed")
-        })?;
-        progress(bytes_copied, initial_length);
-    }
-
-    if bytes_copied == 0 {
-        progress(0, initial_length);
-    }
-    temp_file.flush()?;
-    temp_file.sync_all()?;
-    drop(temp_file);
-
-    let final_metadata = source_file.metadata()?;
-    let final_modified = final_metadata.modified().ok();
-    if final_metadata.len() != initial_length || final_modified != initial_modified {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "source file changed while it was being copied",
-        ));
-    }
-    if bytes_copied != initial_length {
-        return Err(io::Error::new(
-            io::ErrorKind::UnexpectedEof,
-            "source length changed or the read was incomplete",
-        ));
-    }
-
-    if cancelled.load(Ordering::Acquire) {
-        return Err(io::Error::new(io::ErrorKind::Interrupted, "copy cancelled"));
-    }
-
-    // Hard-link creation is atomic and never replaces an existing destination.
-    // If the filesystem does not support hard links, fail closed (no rename fallback).
-    fs::hard_link(&temp_path, destination)?;
+    copy_capability_file(
+        &source_dir,
+        &destination_dir,
+        source_name,
+        destination_name,
+        Path::new(source_name),
+        cancelled,
+        &mut |_, copied, total| progress(copied, total),
+        &mut report,
+    )?;
 
     Ok(CopyFileReport {
         source: source.to_path_buf(),
         destination: destination.to_path_buf(),
-        bytes_copied,
+        bytes_copied: report.bytes_copied,
     })
 }
 
@@ -300,22 +229,6 @@ fn open_file_child_no_follow(parent: &Dir, name: &OsStr) -> io::Result<File> {
     Ok(file)
 }
 
-fn open_root_directory_no_follow(path: &Path) -> io::Result<Dir> {
-    let name = path
-        .file_name()
-        .ok_or_else(|| invalid_input("directory path must have a final name"))?;
-    let parent = path
-        .parent()
-        .filter(|value| !value.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-
-    // Ancestor components before the selected root are checked before opening.
-    // Once opened, all descendants are accessed relative to stable directory handles.
-    reject_link_components(parent)?;
-    let parent_dir = Dir::open_ambient_dir(parent, ambient_authority())?;
-    open_directory_child_no_follow(&parent_dir, name)
-}
-
 fn open_or_create_root_directory_no_follow(path: &Path) -> io::Result<(Dir, bool)> {
     let name = path
         .file_name()
@@ -325,8 +238,7 @@ fn open_or_create_root_directory_no_follow(path: &Path) -> io::Result<(Dir, bool
         .filter(|value| !value.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
 
-    reject_link_components(parent)?;
-    let parent_dir = Dir::open_ambient_dir(parent, ambient_authority())?;
+    let parent_dir = open_absolute_dir_no_follow(parent)?;
     let created = match parent_dir.symlink_metadata(name) {
         Ok(_) => false,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -372,6 +284,7 @@ fn copy_capability_file<F>(
     source_dir: &Dir,
     destination_dir: &Dir,
     source_name: &OsStr,
+    destination_name: &OsStr,
     relative_source: &Path,
     cancelled: &AtomicBool,
     progress: &mut F,
@@ -385,7 +298,7 @@ where
     let initial_length = initial_metadata.len();
     let initial_modified = initial_metadata.modified().ok();
 
-    let (temp_name, mut temp_file) = create_capability_temp(destination_dir, source_name)?;
+    let (temp_name, mut temp_file) = create_capability_temp(destination_dir, destination_name)?;
     let _temp_guard = CapabilityTempGuard {
         directory: destination_dir,
         name: temp_name.clone(),
@@ -429,7 +342,7 @@ where
 
     // Linking the temp name to the final name is atomic and never replaces
     // an existing entry. All names are relative to the opened destination Dir.
-    destination_dir.hard_link(&temp_name, destination_dir, Path::new(source_name))?;
+    destination_dir.hard_link(&temp_name, destination_dir, Path::new(destination_name))?;
 
     report.files_copied = report
         .files_copied
@@ -519,6 +432,7 @@ where
                 source_dir,
                 destination_dir,
                 &name,
+                &name,
                 &relative_path,
                 cancelled,
                 progress,
@@ -599,7 +513,7 @@ where
         ));
     }
     reject_destination_inside_source(source, destination)?;
-    let source_dir = open_root_directory_no_follow(source)?;
+    let source_dir = open_absolute_dir_no_follow(source)?;
     let (destination_dir, destination_created) =
         open_or_create_root_directory_no_follow(destination)?;
 
