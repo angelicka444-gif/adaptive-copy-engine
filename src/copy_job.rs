@@ -674,13 +674,13 @@ mod tests {
 
         let source_via_link = source_alias.join("source.bin");
         let destination = dir.path().join("ordinary-destination.bin");
-        let error = copy_file(&source_via_link, &destination)
+        let _error = copy_file(&source_via_link, &destination)
             .expect_err("source parent symlink must be rejected");
         assert!(!destination.exists());
 
         let source = real_source_parent.join("source.bin");
         let destination_via_link = destination_alias.join("copy.bin");
-        let error = copy_file(&source, &destination_via_link)
+        let _error = copy_file(&source, &destination_via_link)
             .expect_err("destination parent symlink must be rejected");
         assert!(!real_destination_parent.join("copy.bin").exists());
     }
@@ -878,7 +878,7 @@ mod tests {
         fs::write(&real, b"data").expect("write source");
         symlink(&real, &link).expect("create symlink");
 
-        let error = copy_file(&link, &destination).expect_err("symlink must be rejected");
+        let _error = copy_file(&link, &destination).expect_err("symlink must be rejected");
 
         assert!(!destination.exists());
     }
