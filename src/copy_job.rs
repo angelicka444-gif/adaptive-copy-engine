@@ -61,7 +61,10 @@ fn reject_link_components(path: &Path) -> io::Result<()> {
             Ok(metadata) if is_reparse_or_symlink(&metadata) => {
                 return Err(io::Error::new(
                     io::ErrorKind::PermissionDenied,
-                    format!("refusing to traverse a symbolic link or reparse point: {}", current.display()),
+                    format!(
+                        "refusing to traverse a symbolic link or reparse point: {}",
+                        current.display()
+                    ),
                 ));
             }
             Ok(_) => {}
@@ -72,14 +75,22 @@ fn reject_link_components(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn create_sibling_temp(parent: &Path, destination_name: &std::ffi::OsStr) -> io::Result<(PathBuf, File)> {
+fn create_sibling_temp(
+    parent: &Path,
+    destination_name: &std::ffi::OsStr,
+) -> io::Result<(PathBuf, File)> {
     for _ in 0..MAX_TEMP_ATTEMPTS {
         let id = NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed);
         let mut name = std::ffi::OsString::from(".");
         name.push(destination_name);
         name.push(format!(".ace-tmp-{}-{id}", std::process::id()));
         let path = parent.join(name);
-        match OpenOptions::new().write(true).read(true).create_new(true).open(&path) {
+        match OpenOptions::new()
+            .write(true)
+            .read(true)
+            .create_new(true)
+            .open(&path)
+        {
             Ok(file) => return Ok((path, file)),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(error),
@@ -123,7 +134,12 @@ pub fn copy_file(source: &Path, destination: &Path) -> io::Result<CopyFileReport
     reject_link_components(parent)?;
 
     match fs::symlink_metadata(destination) {
-        Ok(_) => return Err(io::Error::new(io::ErrorKind::AlreadyExists, "destination already exists")),
+        Ok(_) => {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "destination already exists",
+            ))
+        }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(error),
     }
@@ -134,7 +150,10 @@ pub fn copy_file(source: &Path, destination: &Path) -> io::Result<CopyFileReport
         return Err(invalid_input("opened source is not a regular file"));
     }
     if is_reparse_or_symlink(&opened_metadata) {
-        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "opened source is a reparse point"));
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "opened source is a reparse point",
+        ));
     }
     let initial_length = opened_metadata.len();
     let initial_modified = opened_metadata.modified().ok();
@@ -198,10 +217,8 @@ mod tests {
     impl TestDir {
         fn new() -> Self {
             let id = NEXT_TEST_ID.fetch_add(1, Ordering::Relaxed);
-            let path = std::env::temp_dir().join(format!(
-                "ace-copy-job-test-{}-{id}",
-                std::process::id()
-            ));
+            let path =
+                std::env::temp_dir().join(format!("ace-copy-job-test-{}-{id}", std::process::id()));
             fs::create_dir_all(&path).expect("create test directory");
             Self(path)
         }
@@ -222,7 +239,9 @@ mod tests {
         let dir = TestDir::new();
         let source = dir.path().join("source.bin");
         let destination = dir.path().join("destination.bin");
-        let expected = (0..4 * 1024 * 1024).map(|value| (value % 251) as u8).collect::<Vec<_>>();
+        let expected = (0..4 * 1024 * 1024)
+            .map(|value| (value % 251) as u8)
+            .collect::<Vec<_>>();
         fs::write(&source, &expected).expect("write source");
 
         let report = copy_file(&source, &destination).expect("copy file");
@@ -243,7 +262,10 @@ mod tests {
         let error = copy_file(&source, &destination).expect_err("must report conflict");
 
         assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
-        assert_eq!(fs::read(&destination).expect("read destination"), b"keep existing data");
+        assert_eq!(
+            fs::read(&destination).expect("read destination"),
+            b"keep existing data"
+        );
     }
 
     #[test]
@@ -323,6 +345,8 @@ mod tests {
             .map(|entry| entry.expect("directory entry").file_name())
             .collect::<Vec<_>>();
         assert_eq!(names.len(), 2);
-        assert!(names.iter().all(|name| !name.to_string_lossy().contains(".ace-tmp-")));
+        assert!(names
+            .iter()
+            .all(|name| !name.to_string_lossy().contains(".ace-tmp-")));
     }
 }
