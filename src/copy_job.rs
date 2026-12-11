@@ -152,16 +152,18 @@ where
     let destination_dir = open_absolute_dir_no_follow(destination_parent)?;
     let mut report = CopyDirectoryReport::default();
 
-    copy_capability_file(
-        &source_dir,
-        &destination_dir,
+    let mut report_progress = |_: &Path, copied, total| progress(copied, total);
+    CopyFileOperation {
+        source_dir: &source_dir,
+        destination_dir: &destination_dir,
         source_name,
         destination_name,
-        Path::new(source_name),
+        relative_source: Path::new(source_name),
         cancelled,
-        &mut |_, copied, total| progress(copied, total),
-        &mut report,
-    )?;
+        progress: &mut report_progress,
+        report: &mut report,
+    }
+    .run()?;
 
     Ok(CopyFileReport {
         source: source.to_path_buf(),
@@ -287,80 +289,96 @@ fn create_capability_temp(
     ))
 }
 
-fn copy_capability_file<F>(
-    source_dir: &Dir,
-    destination_dir: &Dir,
-    source_name: &OsStr,
-    destination_name: &OsStr,
-    relative_source: &Path,
-    cancelled: &AtomicBool,
-    progress: &mut F,
-    report: &mut CopyDirectoryReport,
-) -> io::Result<()>
+struct CopyFileOperation<'a, F> {
+    source_dir: &'a Dir,
+    destination_dir: &'a Dir,
+    source_name: &'a OsStr,
+    destination_name: &'a OsStr,
+    relative_source: &'a Path,
+    cancelled: &'a AtomicBool,
+    progress: &'a mut F,
+    report: &'a mut CopyDirectoryReport,
+}
+
+impl<F> CopyFileOperation<'_, F>
 where
     F: FnMut(&Path, u64, u64),
 {
-    let mut source_file = open_file_child_no_follow(source_dir, source_name)?;
-    let initial_metadata = source_file.metadata()?;
-    let initial_length = initial_metadata.len();
-    let initial_modified = initial_metadata.modified().ok();
+    fn run(self) -> io::Result<()> {
+        let Self {
+            source_dir,
+            destination_dir,
+            source_name,
+            destination_name,
+            relative_source,
+            cancelled,
+            progress,
+            report,
+        } = self;
 
-    let (temp_name, mut temp_file) = create_capability_temp(destination_dir, destination_name)?;
-    let _temp_guard = CapabilityTempGuard {
-        directory: destination_dir,
-        name: temp_name.clone(),
-    };
+        let mut source_file = open_file_child_no_follow(source_dir, source_name)?;
+        let initial_metadata = source_file.metadata()?;
+        let initial_length = initial_metadata.len();
+        let initial_modified = initial_metadata.modified().ok();
 
-    let mut buffer = vec![0_u8; COPY_BUFFER_BYTES];
-    let mut bytes_copied = 0_u64;
-    loop {
+        let (temp_name, mut temp_file) =
+            create_capability_temp(destination_dir, destination_name)?;
+        let _temp_guard = CapabilityTempGuard {
+            directory: destination_dir,
+            name: temp_name.clone(),
+        };
+
+        let mut buffer = vec![0_u8; COPY_BUFFER_BYTES];
+        let mut bytes_copied = 0_u64;
+        loop {
+            if cancelled.load(Ordering::Acquire) {
+                return Err(io::Error::new(io::ErrorKind::Interrupted, "copy cancelled"));
+            }
+            let count = source_file.read(&mut buffer)?;
+            if count == 0 {
+                break;
+            }
+            temp_file.write_all(&buffer[..count])?;
+            bytes_copied = bytes_copied.checked_add(count as u64).ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidData, "copied byte count overflowed")
+            })?;
+            progress(relative_source, bytes_copied, initial_length);
+        }
+
+        temp_file.flush()?;
+        temp_file.sync_all()?;
+        drop(temp_file);
+
+        let final_metadata = source_file.metadata()?;
+        if final_metadata.len() != initial_length
+            || final_metadata.modified().ok() != initial_modified
+            || bytes_copied != initial_length
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "source file changed while it was being copied",
+            ));
+        }
+
         if cancelled.load(Ordering::Acquire) {
             return Err(io::Error::new(io::ErrorKind::Interrupted, "copy cancelled"));
         }
-        let count = source_file.read(&mut buffer)?;
-        if count == 0 {
-            break;
-        }
-        temp_file.write_all(&buffer[..count])?;
-        bytes_copied = bytes_copied.checked_add(count as u64).ok_or_else(|| {
-            io::Error::new(io::ErrorKind::InvalidData, "copied byte count overflowed")
-        })?;
+
+        // Linking the temp name to the final name is atomic and never replaces
+        // an existing entry. All names are relative to the opened destination Dir.
+        destination_dir.hard_link(&temp_name, destination_dir, Path::new(destination_name))?;
+
+        report.files_copied = report
+            .files_copied
+            .checked_add(1)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "file count overflowed"))?;
+        report.bytes_copied = report
+            .bytes_copied
+            .checked_add(bytes_copied)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "byte count overflowed"))?;
         progress(relative_source, bytes_copied, initial_length);
+        Ok(())
     }
-
-    temp_file.flush()?;
-    temp_file.sync_all()?;
-    drop(temp_file);
-
-    let final_metadata = source_file.metadata()?;
-    if final_metadata.len() != initial_length
-        || final_metadata.modified().ok() != initial_modified
-        || bytes_copied != initial_length
-    {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "source file changed while it was being copied",
-        ));
-    }
-
-    if cancelled.load(Ordering::Acquire) {
-        return Err(io::Error::new(io::ErrorKind::Interrupted, "copy cancelled"));
-    }
-
-    // Linking the temp name to the final name is atomic and never replaces
-    // an existing entry. All names are relative to the opened destination Dir.
-    destination_dir.hard_link(&temp_name, destination_dir, Path::new(destination_name))?;
-
-    report.files_copied = report
-        .files_copied
-        .checked_add(1)
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "file count overflowed"))?;
-    report.bytes_copied = report
-        .bytes_copied
-        .checked_add(bytes_copied)
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "byte count overflowed"))?;
-    progress(relative_source, bytes_copied, initial_length);
-    Ok(())
 }
 
 fn copy_directory_contents<F>(
@@ -435,16 +453,17 @@ where
         } else if entry_type.is_file() {
             // A reparse-point file may look like a regular file in enumeration.
             // open_file_child_no_follow inspects the opened handle's attributes.
-            copy_capability_file(
+            CopyFileOperation {
                 source_dir,
                 destination_dir,
-                &name,
-                &name,
-                &relative_path,
+                source_name: &name,
+                destination_name: &name,
+                relative_source: &relative_path,
                 cancelled,
                 progress,
                 report,
-            )?;
+            }
+            .run()?;
         } else {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
@@ -637,7 +656,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[cfg(unix)]
     #[test]
     fn rejects_symlink_in_source_or_destination_parent_path() {
