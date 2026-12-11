@@ -1,5 +1,5 @@
 use std::ffi::{OsStr, OsString};
-use std::fs::{self, File, Metadata, OpenOptions};
+use std::fs::{self, File, Metadata};
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -106,10 +106,10 @@ fn open_absolute_dir_no_follow(path: &Path) -> io::Result<Dir> {
 /// Publication uses a same-directory hard link, which atomically fails if the
 /// destination name already exists. The temp file is removed on every exit path.
 ///
-/// IMPORTANT: component checks are currently path-based preflight checks. They
-/// reject observed symlinks/reparse points but do not yet close concurrent
-/// ancestor-replacement (TOCTOU) races. Do not claim race-free path safety until
-/// the handle-relative implementation and its regression tests are added.
+/// Source and destination parents are walked from a filesystem-root capability.
+/// Each directory component and the final file name is opened relative to an
+/// already-open parent with symlink/reparse following disabled. Publication is
+/// performed through the opened destination directory capability.
 pub fn copy_file(source: &Path, destination: &Path) -> io::Result<CopyFileReport> {
     let cancelled = AtomicBool::new(false);
     copy_file_with_progress(source, destination, &cancelled, |_, _| {})
@@ -631,6 +631,38 @@ mod tests {
     }
 
     #[cfg(unix)]
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlink_in_source_or_destination_parent_path() {
+        use std::os::unix::fs::symlink;
+
+        let dir = TestDir::new();
+        let real_source_parent = dir.path().join("real-source");
+        let source_alias = dir.path().join("source-alias");
+        let real_destination_parent = dir.path().join("real-destination");
+        let destination_alias = dir.path().join("destination-alias");
+        fs::create_dir_all(&real_source_parent).expect("create source parent");
+        fs::create_dir_all(&real_destination_parent).expect("create destination parent");
+        fs::write(real_source_parent.join("source.bin"), b"payload").expect("write source");
+        symlink(&real_source_parent, &source_alias).expect("create source-parent symlink");
+        symlink(&real_destination_parent, &destination_alias)
+            .expect("create destination-parent symlink");
+
+        let source_via_link = source_alias.join("source.bin");
+        let destination = dir.path().join("ordinary-destination.bin");
+        let error = copy_file(&source_via_link, &destination)
+            .expect_err("source parent symlink must be rejected");
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert!(!destination.exists());
+
+        let source = real_source_parent.join("source.bin");
+        let destination_via_link = destination_alias.join("copy.bin");
+        let error = copy_file(&source, &destination_via_link)
+            .expect_err("destination parent symlink must be rejected");
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert!(!real_destination_parent.join("copy.bin").exists());
+    }
+
     #[test]
     fn rejects_symlinks_inside_directory_tree() {
         use std::os::unix::fs::symlink;
