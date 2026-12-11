@@ -687,6 +687,7 @@ mod tests {
         assert!(!real_destination_parent.join("copy.bin").exists());
     }
 
+    #[cfg(unix)]
     #[test]
     fn rejects_symlinks_inside_directory_tree() {
         use std::os::unix::fs::symlink;
