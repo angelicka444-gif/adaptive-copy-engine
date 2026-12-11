@@ -101,3 +101,21 @@
 - **Не относится к языкам реализации:** TOML для Cargo, YAML для CI, Markdown для документации; это неизбежные форматы конфигурации/документации. Исполняемые скрипты проекта писать на Rust.
 - **Причина:** единый стек, единая система сборки и тестирования, отсутствие межъязыковых границ в критическом файловом движке.
 - **Статус:** утверждено владельцем; обязательное решение.
+
+
+## D-013 — ACE v1.0.0 must be a Windows desktop release by 2026-12-31
+- **Дата:** 2026-12-11
+- **Решение владельца:** к 2026-12-31 выпустить ACE v1.0.0 как Windows x64 desktop application. GUI, Windows Explorer integration и installer обязательны; CLI-only выпуск не засчитывается.
+- **GUI:** русский интерфейс, источник/назначение, очередь, start/cancel, progress, per-file outcomes, ошибки/конфликты, drag-and-drop.
+- **Explorer:** контекстные команды для файлов/папок и background paste action; документированные shell/registry механизмы, без global hooks/injection.
+- **Installer:** Windows x64 Setup EXE, предпочтительно per-user, shortcuts, shell registration, clean uninstall/upgrade.
+- **Scope control:** убирать необязательный polish, но не GUI, Explorer, installer и data-safety invariants.
+- **Статус:** утверждено владельцем; жёсткий календарный target, но не гарантия внешней среды.
+
+## D-014 — каждый продуктивный инкремент публикуется в GitHub
+- **Дата:** 2026-12-11
+- **Решение владельца:** каждая продуктивная итерация должна завершаться реальным удалённым GitHub commit с проверяемым SHA, а не только отчётом/локальным изменением.
+- **Порядок:** commit/push coherent code/test increment; verify branch HEAD; open/update PR immediately; merge completed vertical slice after exact-head CI and acceptance tests pass. No finished work left in Draft.
+- **Fallback:** if shell git/DNS unavailable, use GitHub Git Data API (blob → tree → commit → update ref) or Contents API with latest SHA checks and no force-push.
+- **Причина:** предотвращать накопление локальной/непубликованной работы и месяцы без обновления default branch.
+- **Статус:** утверждено владельцем.

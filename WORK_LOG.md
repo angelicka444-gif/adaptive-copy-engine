@@ -197,3 +197,12 @@
 - Windows hosted runner (MSVC target): те же четыре команды PASS, cargo test --all-targets = 13/13.
 - Repository integrity run 48470957518 = success. Первый Rust CI run 48470891327 остался зафиксирован как failed из-за formatting; после применения точного rustfmt diff повторный run зелёный.
 - Это подтверждает planner crate на hosted Linux/Windows runners, но не реальный runtime QA на Windows 11/10. PR #19 остаётся draft и не слит. Остальные Rust модули ещё отсутствуют.
+
+
+## 2026-12-11 — Why Rust appeared as 0% and foundation merged to main
+- Verified root cause: Rust implementation existed remotely in branch `rust/strategy-planner-foundation` and Draft PR #19 (27 commits), but main still contained only legacy C++ product tree plus CI filter commit. Thus default-branch language display showed 0% Rust and main page appeared stale. Rust commits were uploaded, but not merged.
+- Verified PR #19 head `591a9d85c3769b0db27f97d6f8facaae752d3cc5`; Rust CI run `48712559985` passed (Linux 18/18, Windows 17/17); Repository integrity `48712560058` passed.
+- Updated PR description with exact evidence and scanner gaps, marked ready, merged. Merge commit: `a752ec7faa7514018a90aa2d0077bd615160c162`. Verified main contains Cargo.toml, src/lib.rs, src/strategy.rs and src/scanner.rs.
+- Post-merge Rust CI run `48848070442` queued; Repository integrity `48848070357` in progress at last check. Do not claim these runs passed until fetched.
+- Owner reset scope: Windows x64 desktop v1.0.0 with GUI, Explorer integration and installer by 2026-12-31; CLI-only is not acceptable.
+- Added mandatory rule: each productive iteration must upload a GitHub commit, verify remote SHA, update PR, and merge green completed vertical slices promptly. Git Data API is fallback where shell git/DNS is unavailable.

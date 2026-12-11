@@ -1,3 +1,15 @@
+# CURRENT OWNER OVERRIDES — 2026-12-11
+
+These latest decisions supersede contradictory older status text below:
+- ACE v1.0.0 by 2026-12-31 must be a Windows x64 desktop application. GUI, Windows Explorer integration and installer are mandatory; CLI-only does not count.
+- GUI: Russian UI; select source/destination; queue; start/cancel; progress; per-file results/conflicts/errors/summary; drag/drop.
+- Explorer: context actions for files/folders and folder-background paste from file-drop clipboard; installer registers verbs and uninstaller removes them. No global hooks/injection; documented static shell verbs are acceptable for v1.0.
+- Installer: per-user Windows x64 Setup EXE, shortcuts, Explorer registration, complete uninstall/upgrade.
+- Product/tests are stable Rust only. Minimal isolated/documented unsafe for Windows API interop is allowed; no C++/C ABI/FFI.
+- Every productive run uploads a GitHub commit, verifies remote SHA, updates/opens PR immediately; no local-only work and no docs-only sessions. Merge completed green slices promptly.
+- PR #19 merged to main on 2026-12-11 at a752ec7faa7514018a90aa2d0077bd615160c162; only Cargo/Planner/Scanner foundation is present. No CopyJob/GUI/Explorer/installer yet.
+- Verify current GitHub main/PR/CI before continuing; do not trust older status text below.
+
 # AI Context — восстановление работы над ACE
 
 **Назначение:** этот файл позволяет новому ИИ или разработчику восстановить рабочий контекст после потери доступа к предыдущему аккаунту или чату.

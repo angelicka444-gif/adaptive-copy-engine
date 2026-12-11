@@ -220,3 +220,17 @@ CI is hosted-runner evidence only. It is not a Windows 11/Windows 10 22H2 runtim
 - Windows hosted runner (MSVC target): те же четыре команды PASS, cargo test --all-targets = 13/13.
 - Repository integrity run 48470957518 = success. Первый Rust CI run 48470891327 остался зафиксирован как failed из-за formatting; после применения точного rustfmt diff повторный run зелёный.
 - Это подтверждает planner crate на hosted Linux/Windows runners, но не реальный runtime QA на Windows 11/10. PR #19 остаётся draft и не слит. Остальные Rust модули ещё отсутствуют.
+
+
+## Owner v1.0 desktop release acceptance — 2026-12-11
+Release target: Windows x64 desktop app by 2026-12-31. Mandatory and currently not yet implemented/verified:
+- GUI: launch, source/destination, queue, start/cancel, progress, per-file outcomes, conflicts/errors, summary, Russian localization.
+- Drag/drop files and directories into GUI.
+- Explorer context menu for files/folders; safe argument quoting; folder-background paste from file-drop clipboard where supported.
+- Installer installs app/shortcuts/Explorer registration; uninstaller removes registrations and app files; upgrade/reinstall leaves no stale verbs.
+- Copy integrity: byte equality/large files, directory trees/empty dirs, no-overwrite race, temp cleanup, symlink/reparse rejection, handle-bound path operations, cancellation and injected failures.
+- Windows x64 release binary and Setup EXE reproducibility; ZIP listing and SHA-256.
+
+PR #19 was verified before merge at head 591a9d85c3769b0db27f97d6f8facaae752d3cc5: Rust CI run 48712559985 success (Linux 18/18, Windows 17/17); Repository integrity 48712560058 success. It was merged as a752ec7faa7514018a90aa2d0077bd615160c162. Post-merge main CI was queued/in progress when recorded; do not mark it passed until its conclusions are fetched.
+
+Hosted Windows CI proves build/test behavior on that runner only. It does NOT prove Windows 10 22H2 or Windows 11 Explorer context menu, clipboard, installer lifecycle or runtime behavior. Record real OS/build/KB separately when runtime testing is available.

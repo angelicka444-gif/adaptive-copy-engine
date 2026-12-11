@@ -60,3 +60,11 @@ The C++ implementation is a temporary behavioral reference. Port its observable 
 - Windows hosted runner (MSVC target): те же четыре команды PASS, cargo test --all-targets = 13/13.
 - Repository integrity run 48470957518 = success. Первый Rust CI run 48470891327 остался зафиксирован как failed из-за formatting; после применения точного rustfmt diff повторный run зелёный.
 - Это подтверждает planner crate на hosted Linux/Windows runners, но не реальный runtime QA на Windows 11/10. PR #19 остаётся draft и не слит. Остальные Rust модули ещё отсутствуют.
+
+
+## Owner override — desktop v1.0 deadline 2026-12-31 (2026-12-11)
+Earlier staged migration text remains useful technically, but deferral of GUI, Explorer integration and installer is superseded. These three are mandatory for v1.0.0 together with safe Rust CopyJob.
+- Cargo/Planner/Scanner foundation merged to main at a752ec7faa7514018a90aa2d0077bd615160c162 after exact-head Linux/Windows CI passed.
+- Next: Rust CopyJob and safety tests; then GUI, Explorer context actions/clipboard paste, per-user setup/uninstall, release packaging.
+- Every productive iteration must be committed to GitHub and shown in an updated PR immediately. Merge completed green vertical slices; do not leave stable increments in Draft.
+- No CLI-only release. GUI + Explorer + installer are within the v1.0 deadline. Optional polish may be deferred, not these required features.
