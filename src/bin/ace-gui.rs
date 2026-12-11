@@ -240,18 +240,16 @@ impl eframe::App for AceApp {
                 if ui
                     .add_enabled(!self.running, egui::Button::new("Добавить файлы"))
                     .clicked()
+                    && let Some(paths) = FileDialog::new().pick_files()
                 {
-                    if let Some(paths) = FileDialog::new().pick_files() {
-                        self.add_files(paths);
-                    }
+                    self.add_files(paths);
                 }
                 if ui
                     .add_enabled(!self.running, egui::Button::new("Папка назначения"))
                     .clicked()
+                    && let Some(path) = FileDialog::new().pick_folder()
                 {
-                    if let Some(path) = FileDialog::new().pick_folder() {
-                        self.destination_dir = path.display().to_string();
-                    }
+                    self.destination_dir = path.display().to_string();
                 }
                 if ui
                     .add_enabled(!self.running, egui::Button::new("Очистить очередь"))
@@ -287,10 +285,10 @@ impl eframe::App for AceApp {
             ui.horizontal(|ui| {
                 ui.heading(format!("Очередь ({})", self.files.len()));
                 if self.running {
-                    if ui.button("Отменить").clicked() {
-                        if let Some(cancel) = &self.cancel_flag {
-                            cancel.store(true, Ordering::Release);
-                        }
+                    if ui.button("Отменить").clicked()
+                        && let Some(cancel) = &self.cancel_flag
+                    {
+                        cancel.store(true, Ordering::Release);
                     }
                 } else if ui.button("Начать копирование").clicked() {
                     self.start_copy();
