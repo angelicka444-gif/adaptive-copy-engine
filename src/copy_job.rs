@@ -338,6 +338,70 @@ mod tests {
         assert_eq!(entries, 0);
     }
 
+
+    #[test]
+    fn destination_created_during_copy_is_never_overwritten() {
+        let dir = TestDir::new();
+        let source = dir.path().join("source.bin");
+        let destination = dir.path().join("destination.bin");
+        fs::write(&source, vec![0x5a; COPY_BUFFER_BYTES + 1]).expect("write source");
+        let cancelled = AtomicBool::new(false);
+        let mut destination_created = false;
+
+        let error = copy_file_with_progress(&source, &destination, &cancelled, |copied, _| {
+            if copied > 0 && !destination_created {
+                fs::write(&destination, b"concurrent destination").expect("create destination");
+                destination_created = true;
+            }
+        })
+        .expect_err("publication must fail when destination appears during copy");
+
+        assert!(destination_created);
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(
+            fs::read(&destination).expect("read concurrent destination"),
+            b"concurrent destination"
+        );
+        let names = fs::read_dir(dir.path())
+            .expect("read test directory")
+            .map(|entry| entry.expect("directory entry").file_name())
+            .collect::<Vec<_>>();
+        assert_eq!(names.len(), 2, "source and concurrent destination only");
+        assert!(
+            names
+                .iter()
+                .all(|name| !name.to_string_lossy().contains(".ace-tmp-"))
+        );
+    }
+
+    #[test]
+    fn cancellation_after_first_write_cleans_temp_and_does_not_publish() {
+        let dir = TestDir::new();
+        let source = dir.path().join("source.bin");
+        let destination = dir.path().join("destination.bin");
+        fs::write(&source, vec![0x31; COPY_BUFFER_BYTES * 2 + 17]).expect("write source");
+        let cancelled = AtomicBool::new(false);
+        let mut cancellation_requested = false;
+
+        let error = copy_file_with_progress(&source, &destination, &cancelled, |copied, _| {
+            if copied > 0 && !cancellation_requested {
+                cancelled.store(true, Ordering::Release);
+                cancellation_requested = true;
+            }
+        })
+        .expect_err("cancellation during streaming must stop before publication");
+
+        assert!(cancellation_requested);
+        assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+        assert!(!destination.exists());
+        let names = fs::read_dir(dir.path())
+            .expect("read test directory")
+            .map(|entry| entry.expect("directory entry").file_name())
+            .collect::<Vec<_>>();
+        assert_eq!(names, vec![std::ffi::OsString::from("source.bin")]);
+    }
+
+
     #[cfg(unix)]
     #[test]
     fn rejects_symlink_source() {
