@@ -1,4 +1,6 @@
 # Текущее состояние ACE
+
+**Последняя актуализация:** 2026-12-11  
 **Дата проверки:** 2026-12-11  
 **Цель:** ACE v1.0.0 — Windows x64 desktop с GUI, Explorer integration и installer до 2026-12-31.  
 **Default branch:** main  
