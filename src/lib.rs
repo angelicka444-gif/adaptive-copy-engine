@@ -1,1 +1,3 @@
-#![forbid(unsafe_code)]\npub mod scanner;\npub mod strategy;\n
+#![forbid(unsafe_code)]
+pub mod scanner;
+pub mod strategy;
