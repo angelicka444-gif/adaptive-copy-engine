@@ -638,7 +638,10 @@ mod tests {
             .expect_err("pre-cancelled empty tree must not succeed");
 
         assert_eq!(error.kind(), io::ErrorKind::Interrupted);
-        assert!(!destination.exists(), "cancellation must precede destination creation");
+        assert!(
+            !destination.exists(),
+            "cancellation must precede destination creation"
+        );
     }
 
     #[test]
@@ -655,7 +658,10 @@ mod tests {
             .expect_err("pre-cancelled empty tree must fail");
 
         assert_eq!(error.kind(), io::ErrorKind::Interrupted);
-        assert_eq!(fs::read(destination.join("keep.txt")).expect("read preserved file"), b"keep");
+        assert_eq!(
+            fs::read(destination.join("keep.txt")).expect("read preserved file"),
+            b"keep"
+        );
     }
 
     #[test]
