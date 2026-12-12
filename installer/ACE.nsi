@@ -7,7 +7,7 @@ Unicode true
 
 Name "ACE — Adaptive Copy Engine"
 Caption "Установка ACE"
-OutFile "dist\ACE-Setup-${PRODUCT_VERSION}.exe"
+OutFile "..\dist\ACE-Setup-${PRODUCT_VERSION}.exe"
 InstallDir "$LOCALAPPDATA\Programs\ACE"
 InstallDirRegKey HKCU "Software\ACE" "InstallDir"
 RequestExecutionLevel user
@@ -47,7 +47,7 @@ Section "ACE" SEC_MAIN
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ACE" "DisplayName" "Adaptive Copy Engine"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ACE" "DisplayVersion" "${PRODUCT_VERSION}"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ACE" "InstallLocation" "$INSTDIR"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ACE" "UninstallString" '$"$INSTDIR\uninstall.exe$"'
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ACE" "UninstallString" "$\"$INSTDIR\uninstall.exe$\""
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ACE" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ACE" "NoRepair" 1
 
@@ -55,18 +55,18 @@ Section "ACE" SEC_MAIN
   WriteRegStr HKCU "Software\Classes\*\shell\ACE.Copy" "MUIVerb" "Копировать с помощью ACE"
   WriteRegStr HKCU "Software\Classes\*\shell\ACE.Copy" "Icon" "$INSTDIR\ace-gui.exe"
   WriteRegStr HKCU "Software\Classes\*\shell\ACE.Copy" "MultiSelectModel" "Player"
-  WriteRegStr HKCU "Software\Classes\*\shell\ACE.Copy\command" "" '$"$INSTDIR\ace-gui.exe$" --from-explorer %*'
+  WriteRegStr HKCU "Software\Classes\*\shell\ACE.Copy\command" "" "$\"$INSTDIR\ace-gui.exe$\" --from-explorer %*"
 
   ; Per-user static verb for folders.
   WriteRegStr HKCU "Software\Classes\Directory\shell\ACE.Copy" "MUIVerb" "Копировать с помощью ACE"
   WriteRegStr HKCU "Software\Classes\Directory\shell\ACE.Copy" "Icon" "$INSTDIR\ace-gui.exe"
   WriteRegStr HKCU "Software\Classes\Directory\shell\ACE.Copy" "MultiSelectModel" "Player"
-  WriteRegStr HKCU "Software\Classes\Directory\shell\ACE.Copy\command" "" '$"$INSTDIR\ace-gui.exe$" --from-explorer %*'
+  WriteRegStr HKCU "Software\Classes\Directory\shell\ACE.Copy\command" "" "$\"$INSTDIR\ace-gui.exe$\" --from-explorer %*"
 
   ; Directory background static verb reads CF_HDROP after launching ACE.
   WriteRegStr HKCU "Software\Classes\Directory\Background\shell\ACE.Paste" "MUIVerb" "Вставить с помощью ACE"
   WriteRegStr HKCU "Software\Classes\Directory\Background\shell\ACE.Paste" "Icon" "$INSTDIR\ace-gui.exe"
-  WriteRegStr HKCU "Software\Classes\Directory\Background\shell\ACE.Paste\command" "" '$"$INSTDIR\ace-gui.exe$" --paste-here "%V"'
+  WriteRegStr HKCU "Software\Classes\Directory\Background\shell\ACE.Paste\command" "" "$\"$INSTDIR\ace-gui.exe$\" --paste-here %V"
 
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 SectionEnd
