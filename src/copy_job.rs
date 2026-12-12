@@ -401,6 +401,9 @@ where
     F: FnMut(&Path, u64, u64),
 {
     const MAX_DIRECTORY_DEPTH: usize = 256;
+    if cancelled.load(Ordering::Acquire) {
+        return Err(io::Error::new(io::ErrorKind::Interrupted, "copy cancelled"));
+    }
     if depth > MAX_DIRECTORY_DEPTH {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
@@ -540,6 +543,9 @@ pub fn copy_directory_with_progress<F>(
 where
     F: FnMut(&Path, u64, u64),
 {
+    if cancelled.load(Ordering::Acquire) {
+        return Err(io::Error::new(io::ErrorKind::Interrupted, "copy cancelled"));
+    }
     if source == destination {
         return Err(invalid_input(
             "source and destination directories must differ",
@@ -618,6 +624,38 @@ mod tests {
             fs::read(source.join("original.txt")).expect("read source"),
             b"original"
         );
+    }
+
+    #[test]
+    fn pre_cancelled_empty_tree_does_not_create_destination() {
+        let dir = TestDir::new();
+        let source = dir.path().join("empty-source");
+        let destination = dir.path().join("destination");
+        fs::create_dir(&source).expect("create empty source");
+        let cancelled = AtomicBool::new(true);
+
+        let error = copy_directory_with_progress(&source, &destination, &cancelled, |_, _, _| {})
+            .expect_err("pre-cancelled empty tree must not succeed");
+
+        assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+        assert!(!destination.exists(), "cancellation must precede destination creation");
+    }
+
+    #[test]
+    fn pre_cancelled_empty_tree_preserves_existing_destination() {
+        let dir = TestDir::new();
+        let source = dir.path().join("empty-source");
+        let destination = dir.path().join("existing-destination");
+        fs::create_dir(&source).expect("create empty source");
+        fs::create_dir(&destination).expect("create destination");
+        fs::write(destination.join("keep.txt"), b"keep").expect("write existing file");
+        let cancelled = AtomicBool::new(true);
+
+        let error = copy_directory_with_progress(&source, &destination, &cancelled, |_, _, _| {})
+            .expect_err("pre-cancelled empty tree must fail");
+
+        assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+        assert_eq!(fs::read(destination.join("keep.txt")).expect("read preserved file"), b"keep");
     }
 
     #[test]
