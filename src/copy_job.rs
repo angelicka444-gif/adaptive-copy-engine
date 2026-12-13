@@ -23,6 +23,44 @@ fn invalid_input(message: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message)
 }
 
+/// Select a bounded per-file buffer through the real StrategyPlanner.
+/// Device and RAM telemetry are deliberately unknown until platform probes are
+/// implemented, so the planner must choose its conservative memory budget.
+fn planned_buffer_size(file_bytes: u64) -> usize {
+    use crate::strategy::{
+        DeviceEndpoint, HostResources, PlannerLimits, StorageKind, StrategyPlanner,
+        WorkloadSummary,
+    };
+
+    let limits = PlannerLimits::default();
+    let workload = WorkloadSummary {
+        file_count: 1,
+        total_bytes: file_bytes,
+        small_file_count: u64::from(file_bytes < limits.small_file_threshold_bytes),
+        large_file_count: u64::from(file_bytes >= limits.large_file_threshold_bytes),
+    };
+    let processors = std::thread::available_parallelism()
+        .map(|count| u32::try_from(count.get()).unwrap_or(u32::MAX))
+        .unwrap_or(1);
+    let unknown_device = DeviceEndpoint {
+        kind: StorageKind::Unknown,
+        physical_id: String::new(),
+    };
+    let plan = StrategyPlanner::build(
+        &unknown_device,
+        &unknown_device,
+        workload,
+        HostResources {
+            logical_processors: processors,
+            available_memory_bytes: 0,
+        },
+        limits,
+    );
+    usize::try_from(plan.buffer_bytes_per_io_slot)
+        .unwrap_or(COPY_BUFFER_BYTES)
+        .clamp(1, COPY_BUFFER_BYTES)
+}
+
 fn is_reparse_or_symlink(metadata: &Metadata) -> bool {
     #[cfg(windows)]
     {
@@ -335,7 +373,7 @@ where
             name: temp_name.clone(),
         };
 
-        let mut buffer = vec![0_u8; COPY_BUFFER_BYTES];
+        let mut buffer = vec![0_u8; planned_buffer_size(initial_length)];
         let mut bytes_copied = 0_u64;
         loop {
             if cancelled.load(Ordering::Acquire) {
@@ -773,6 +811,17 @@ mod tests {
             !destination.exists(),
             "a pre-cancelled copy must not create the destination directory"
         );
+    }
+
+    #[test]
+    fn planner_selects_a_bounded_buffer_when_device_and_ram_are_unknown() {
+        let limits = crate::strategy::PlannerLimits::default();
+        assert_eq!(
+            planned_buffer_size(1024),
+            limits.unknown_memory_budget_bytes as usize
+        );
+        assert!(planned_buffer_size(u64::MAX) <= COPY_BUFFER_BYTES);
+        assert!(planned_buffer_size(u64::MAX) > 0);
     }
 
     #[test]
