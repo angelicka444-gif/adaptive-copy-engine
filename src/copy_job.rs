@@ -769,11 +769,9 @@ mod tests {
 
         assert_eq!(error.kind(), io::ErrorKind::Interrupted);
         assert!(!destination.join("file.bin").exists());
-        assert_eq!(
-            fs::read_dir(&destination)
-                .expect("read destination")
-                .count(),
-            0
+        assert!(
+            !destination.exists(),
+            "a pre-cancelled copy must not create the destination directory"
         );
     }
 
