@@ -28,8 +28,7 @@ fn invalid_input(message: &'static str) -> io::Error {
 /// implemented, so the planner must choose its conservative memory budget.
 fn planned_buffer_size(file_bytes: u64) -> usize {
     use crate::strategy::{
-        DeviceEndpoint, HostResources, PlannerLimits, StorageKind, StrategyPlanner,
-        WorkloadSummary,
+        DeviceEndpoint, HostResources, PlannerLimits, StorageKind, StrategyPlanner, WorkloadSummary,
     };
 
     let limits = PlannerLimits::default();
