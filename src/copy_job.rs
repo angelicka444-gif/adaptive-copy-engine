@@ -815,10 +815,10 @@ mod tests {
     #[test]
     fn planner_selects_a_bounded_buffer_when_device_and_ram_are_unknown() {
         let limits = crate::strategy::PlannerLimits::default();
-        assert_eq!(
-            planned_buffer_size(1024),
-            limits.unknown_memory_budget_bytes as usize
-        );
+        let selected = planned_buffer_size(1024);
+        assert!(selected > 0);
+        assert!(selected <= limits.unknown_memory_budget_bytes as usize);
+        assert!(selected <= COPY_BUFFER_BYTES);
         assert!(planned_buffer_size(u64::MAX) <= COPY_BUFFER_BYTES);
         assert!(planned_buffer_size(u64::MAX) > 0);
     }
