@@ -1,5 +1,9 @@
 name: Rust CI
 
+concurrency:
+  group: ace-rust-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 on:
   pull_request:
     paths: ["Cargo.toml", "Cargo.lock", "src/**", "tests/**", ".github/workflows/rust-ci.yml"]
@@ -17,6 +21,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
