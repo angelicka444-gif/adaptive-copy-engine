@@ -1,5 +1,9 @@
 name: Windows desktop package
 
+concurrency:
+  group: ace-desktop-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [main]
@@ -28,6 +32,7 @@ permissions:
 jobs:
   package:
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -49,6 +54,39 @@ jobs:
       - name: Build Windows x64 binaries
         run: cargo build --release --bins --target x86_64-pc-windows-msvc
 
+      - name: Capture real GUI screenshot
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class AceWindow {
+            [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+          }
+          '@
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          $exe = Join-Path $PWD "target/x86_64-pc-windows-msvc/release/ace-gui.exe"
+          $proc = Start-Process -FilePath $exe -PassThru
+          try {
+            $deadline = (Get-Date).AddSeconds(30)
+            do { Start-Sleep -Milliseconds 500; $proc.Refresh() } while ($proc.MainWindowHandle -eq 0 -and (Get-Date) -lt $deadline -and !$proc.HasExited)
+            if ($proc.HasExited) { throw "ACE GUI exited before showing a window (exit $($proc.ExitCode))" }
+            if ($proc.MainWindowHandle -eq 0) { throw "ACE GUI did not create a window within 30 seconds" }
+            [AceWindow]::SetForegroundWindow($proc.MainWindowHandle) | Out-Null
+            Start-Sleep -Seconds 2
+            $rect = New-Object AceWindow+RECT
+            if (![AceWindow]::GetWindowRect($proc.MainWindowHandle, [ref]$rect)) { throw "Could not read ACE GUI window bounds" }
+            $w = $rect.Right - $rect.Left; $h = $rect.Bottom - $rect.Top
+            if ($w -lt 200 -or $h -lt 150) { throw "ACE GUI window bounds are invalid" }
+            $bitmap = New-Object System.Drawing.Bitmap($w, $h)
+            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+            $graphics.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bitmap.Size)
+            $bitmap.Save((Join-Path $PWD "artifacts/ACE-GUI-Screenshot.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+            $graphics.Dispose(); $bitmap.Dispose()
+          } finally { if (!$proc.HasExited) { Stop-Process -Id $proc.Id -Force } }
       - name: Install NSIS 3.13
         uses: nsis-dev/setup-nsis@v1
         with:
