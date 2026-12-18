@@ -68,6 +68,8 @@ jobs:
           }
           '@
           New-Item -ItemType Directory -Force artifacts | Out-Null
+          # Hosted Windows runners may start with a zero-sized display; establish a real desktop mode before launching the GUI.
+          Set-DisplayResolution -Width 1280 -Height 800 -Force
           $exe = Join-Path $PWD "target/x86_64-pc-windows-msvc/release/ace-gui.exe"
           $stdout = Join-Path $PWD "artifacts/ace-gui.stdout.log"
           $stderr = Join-Path $PWD "artifacts/ace-gui.stderr.log"
@@ -86,7 +88,7 @@ jobs:
             $rect = New-Object AceWindow+RECT
             if (![AceWindow]::GetWindowRect($proc.MainWindowHandle, [ref]$rect)) { throw "Could not read ACE GUI window bounds" }
             $w = $rect.Right - $rect.Left; $h = $rect.Bottom - $rect.Top
-            if ($w -lt 200 -or $h -lt 150) { throw "ACE GUI window bounds are invalid" }
+            if ($w -lt 200 -or $h -lt 150) { throw "ACE GUI window bounds are invalid: RECT=($($rect.Left),$($rect.Top),$($rect.Right),$($rect.Bottom)); size=${w}x${h}; HWND=$($proc.MainWindowHandle)" }
             $bitmap = New-Object System.Drawing.Bitmap($w, $h)
             $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
             $graphics.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bitmap.Size)
