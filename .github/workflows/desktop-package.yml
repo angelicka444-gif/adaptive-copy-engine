@@ -60,15 +60,39 @@ jobs:
           Add-Type -AssemblyName System.Drawing
           Add-Type @'
           using System;
+          using System.Collections.Generic;
           using System.Runtime.InteropServices;
+          using System.Text;
           public static class AceWindow {
             [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+            public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+            [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+            [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
             [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+            [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int command);
             [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+            [DllImport("user32.dll", SetLastError=true)] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+            public static List<IntPtr> FindProcessWindows(int pid) {
+              var found = new List<IntPtr>();
+              EnumWindows((h, unused) => {
+                uint owner;
+                GetWindowThreadProcessId(h, out owner);
+                if (owner == (uint)pid && IsWindowVisible(h)) found.Add(h);
+                return true;
+              }, IntPtr.Zero);
+              return found;
+            }
+            public static string Title(IntPtr h) {
+              var text = new StringBuilder(512);
+              GetWindowText(h, text, text.Capacity);
+              return text.ToString();
+            }
           }
           '@
           New-Item -ItemType Directory -Force artifacts | Out-Null
-          # Hosted Windows runners may start with a zero-sized display; establish a real desktop mode before launching the GUI.
+          # Establish an interactive desktop mode on the hosted Windows runner.
           Set-DisplayResolution -Width 1280 -Height 800 -Force
           $exe = Join-Path $PWD "target/x86_64-pc-windows-msvc/release/ace-gui.exe"
           $stdout = Join-Path $PWD "artifacts/ace-gui.stdout.log"
@@ -76,24 +100,46 @@ jobs:
           $proc = Start-Process -FilePath $exe -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
           try {
             $deadline = (Get-Date).AddSeconds(30)
-            do { Start-Sleep -Milliseconds 500; $proc.Refresh() } while ($proc.MainWindowHandle -eq 0 -and (Get-Date) -lt $deadline -and !$proc.HasExited)
-            if ($proc.HasExited) {
-              $out = if (Test-Path $stdout) { Get-Content $stdout -Raw } else { "" }
-              $err = if (Test-Path $stderr) { Get-Content $stderr -Raw } else { "" }
-              throw "ACE GUI exited before showing a window (exit $($proc.ExitCode)). stdout: $out stderr: $err"
+            $hwnd = [IntPtr]::Zero
+            $windows = @()
+            do {
+              Start-Sleep -Milliseconds 500
+              $proc.Refresh()
+              if ($proc.HasExited) {
+                $out = if (Test-Path $stdout) { Get-Content $stdout -Raw } else { "" }
+                $err = if (Test-Path $stderr) { Get-Content $stderr -Raw } else { "" }
+                throw "ACE GUI exited before showing a window (exit $($proc.ExitCode)). stdout: $out stderr: $err"
+              }
+              $windows = [AceWindow]::FindProcessWindows($proc.Id)
+              $candidate = $windows | Where-Object { [AceWindow]::Title($_) -like "*ACE*" } | Select-Object -First 1
+              if ($candidate) { $hwnd = $candidate }
+            } while ($hwnd -eq [IntPtr]::Zero -and (Get-Date) -lt $deadline)
+            if ($hwnd -eq [IntPtr]::Zero) {
+              $details = ($windows | ForEach-Object { "$($_): $([AceWindow]::Title($_))" }) -join "; "
+              throw "No visible ACE top-level window found for PID $($proc.Id). Windows: $details"
             }
-            if ($proc.MainWindowHandle -eq 0) { throw "ACE GUI did not create a window within 30 seconds. stderr: $(Get-Content $stderr -Raw)" }
-            [AceWindow]::SetForegroundWindow($proc.MainWindowHandle) | Out-Null
+            # MainWindowHandle can refer to a tiny helper window on hosted runners.
+            # Enumerate visible top-level windows owned by this process and size the titled ACE window.
+            [AceWindow]::ShowWindow($hwnd, 9) | Out-Null
+            [AceWindow]::SetWindowPos($hwnd, [IntPtr]::Zero, 40, 40, 920, 640, 0x0040 -bor 0x0004) | Out-Null
+            [AceWindow]::SetForegroundWindow($hwnd) | Out-Null
             Start-Sleep -Seconds 2
             $rect = New-Object AceWindow+RECT
-            if (![AceWindow]::GetWindowRect($proc.MainWindowHandle, [ref]$rect)) { throw "Could not read ACE GUI window bounds" }
+            if (![AceWindow]::GetWindowRect($hwnd, [ref]$rect)) { throw "Could not read ACE GUI window bounds for HWND $hwnd" }
             $w = $rect.Right - $rect.Left; $h = $rect.Bottom - $rect.Top
-            if ($w -lt 200 -or $h -lt 150) { throw "ACE GUI window bounds are invalid: RECT=($($rect.Left),$($rect.Top),$($rect.Right),$($rect.Bottom)); size=${w}x${h}; HWND=$($proc.MainWindowHandle)" }
+            if ($w -lt 700 -or $h -lt 450) {
+              throw "ACE GUI window bounds remain invalid after sizing: RECT=($($rect.Left),$($rect.Top),$($rect.Right),$($rect.Bottom)); size=${w}x${h}; HWND=$hwnd; title=$([AceWindow]::Title($hwnd))"
+            }
             $bitmap = New-Object System.Drawing.Bitmap($w, $h)
             $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-            $graphics.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bitmap.Size)
-            $bitmap.Save((Join-Path $PWD "artifacts/ACE-GUI-Screenshot.png"), [System.Drawing.Imaging.ImageFormat]::Png)
-            $graphics.Dispose(); $bitmap.Dispose()
+            try {
+              $graphics.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bitmap.Size)
+              $bitmap.Save((Join-Path $PWD "artifacts/ACE-GUI-Screenshot.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+            } finally { $graphics.Dispose(); $bitmap.Dispose() }
+            if (!(Test-Path "artifacts/ACE-GUI-Screenshot.png")) { throw "Screenshot file was not created" }
+            $image = [System.Drawing.Image]::FromFile((Join-Path $PWD "artifacts/ACE-GUI-Screenshot.png"))
+            try { if ($image.Width -lt 700 -or $image.Height -lt 450) { throw "Screenshot dimensions invalid: $($image.Width)x$($image.Height)" } }
+            finally { $image.Dispose() }
           } finally { if (!$proc.HasExited) { Stop-Process -Id $proc.Id -Force } }
       - name: Install NSIS 3.13
         uses: nsis-dev/setup-nsis@v1
