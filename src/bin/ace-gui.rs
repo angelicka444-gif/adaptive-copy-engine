@@ -427,6 +427,43 @@ impl eframe::App for AceApp {
     }
 }
 
+fn apply_visual_style(ctx: &egui::Context) {
+    let mut style = (*ctx.style()).clone();
+    style.spacing.item_spacing = egui::vec2(10.0, 9.0);
+    style.spacing.button_padding = egui::vec2(13.0, 8.0);
+    style.spacing.interact_size = egui::vec2(40.0, 34.0);
+    style.spacing.indent = 18.0;
+
+    let mut visuals = egui::Visuals::dark();
+    visuals.panel_fill = egui::Color32::from_rgb(19, 24, 32);
+    visuals.window_fill = egui::Color32::from_rgb(24, 30, 40);
+    visuals.extreme_bg_color = egui::Color32::from_rgb(13, 17, 23);
+    visuals.faint_bg_color = egui::Color32::from_rgb(29, 37, 48);
+    visuals.code_bg_color = egui::Color32::from_rgb(16, 21, 29);
+    visuals.text_color = egui::Color32::from_rgb(226, 232, 240);
+    visuals.weak_text_color = Some(egui::Color32::from_rgb(148, 163, 184));
+    visuals.selection.bg_fill = egui::Color32::from_rgb(24, 105, 112);
+    visuals.selection.stroke.color = egui::Color32::from_rgb(77, 208, 190);
+    visuals.hyperlink_color = egui::Color32::from_rgb(94, 210, 190);
+    visuals.widgets.noninteractive.bg_fill = egui::Color32::from_rgb(25, 32, 43);
+    visuals.widgets.noninteractive.bg_stroke.color = egui::Color32::from_rgb(49, 61, 77);
+    visuals.widgets.noninteractive.fg_stroke.color = egui::Color32::from_rgb(203, 213, 225);
+    visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(38, 48, 62);
+    visuals.widgets.inactive.bg_stroke.color = egui::Color32::from_rgb(59, 74, 94);
+    visuals.widgets.inactive.fg_stroke.color = egui::Color32::from_rgb(226, 232, 240);
+    visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(48, 67, 82);
+    visuals.widgets.hovered.bg_stroke.color = egui::Color32::from_rgb(76, 190, 177);
+    visuals.widgets.hovered.fg_stroke.color = egui::Color32::WHITE;
+    visuals.widgets.active.bg_fill = egui::Color32::from_rgb(20, 112, 111);
+    visuals.widgets.active.bg_stroke.color = egui::Color32::from_rgb(92, 220, 196);
+    visuals.widgets.active.fg_stroke.color = egui::Color32::WHITE;
+    visuals.widgets.open.bg_fill = egui::Color32::from_rgb(31, 48, 58);
+    visuals.window_corner_radius = egui::CornerRadius::same(12);
+    visuals.menu_corner_radius = egui::CornerRadius::same(10);
+    style.visuals = visuals;
+    ctx.set_style(style);
+}
+
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -440,6 +477,6 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "ACE — Adaptive Copy Engine",
         options,
-        Box::new(move |_creation_context| Ok(Box::new(initial_app))),
+        Box::new(move |creation_context| {\n            apply_visual_style(&creation_context.egui_ctx);\n            Ok(Box::new(initial_app))\n        }),
     )
 }
