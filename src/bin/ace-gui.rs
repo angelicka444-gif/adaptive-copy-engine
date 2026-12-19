@@ -477,6 +477,9 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "ACE — Adaptive Copy Engine",
         options,
-        Box::new(move |creation_context| {\n            apply_visual_style(&creation_context.egui_ctx);\n            Ok(Box::new(initial_app))\n        }),
+        Box::new(move |creation_context| {
+            apply_visual_style(&creation_context.egui_ctx);
+            Ok(Box::new(initial_app))
+        }),
     )
 }
