@@ -328,7 +328,7 @@ impl eframe::App for AceApp {
                     .fill(background)
                     .inner_margin(egui::Margin::same(18)),
             )
-            .show_inside(ui, |ui| {
+            .show(ui.ctx(), |ui| {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.label(
