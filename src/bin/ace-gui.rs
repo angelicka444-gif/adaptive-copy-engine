@@ -344,25 +344,21 @@ impl eframe::App for AceApp {
                         );
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let (label, color) = if self.running {
-                                ("В РАБОТЕ", accent)
-                            } else {
-                                (
-                                    "ГОТОВО К РАБОТЕ",
-                                    egui::Color32::from_rgb(115, 177, 205),
-                                )
-                            };
-                            egui::Frame::new()
-                                .fill(egui::Color32::from_rgb(34, 48, 59))
-                                .corner_radius(egui::CornerRadius::same(12))
-                                .inner_margin(egui::Margin::symmetric(11, 6))
-                                .show(ui, |ui| {
-                                    ui.label(
-                                        egui::RichText::new(label).size(10.5).strong().color(color),
-                                    );
-                                });
-                        },
-                    );
+                        let (label, color) = if self.running {
+                            ("В РАБОТЕ", accent)
+                        } else {
+                            ("ГОТОВО К РАБОТЕ", egui::Color32::from_rgb(115, 177, 205))
+                        };
+                        egui::Frame::new()
+                            .fill(egui::Color32::from_rgb(34, 48, 59))
+                            .corner_radius(egui::CornerRadius::same(12))
+                            .inner_margin(egui::Margin::symmetric(11, 6))
+                            .show(ui, |ui| {
+                                ui.label(
+                                    egui::RichText::new(label).size(10.5).strong().color(color),
+                                );
+                            });
+                    });
                 });
                 ui.add_space(16.0);
 
