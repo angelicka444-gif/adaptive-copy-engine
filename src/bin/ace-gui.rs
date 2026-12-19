@@ -303,139 +303,358 @@ fn run_copy_queue(
 impl eframe::App for AceApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.poll_worker();
-        let dropped = ui.ctx().input(|input| input.raw.dropped_files.iter().map(|file| file.path().to_path_buf()).collect::<Vec<_>>());
-        if !dropped.is_empty() && !self.running { self.add_files(dropped); }
 
-        let bg = egui::Color32::from_rgb(16, 21, 29);
-        let panel = egui::Color32::from_rgb(25, 32, 43);
+        let dropped = ui.ctx().input(|input| {
+            input
+                .raw
+                .dropped_files
+                .iter()
+                .map(|file| file.path().to_path_buf())
+                .collect::<Vec<_>>()
+        });
+        if !dropped.is_empty() && !self.running {
+            self.add_files(dropped);
+        }
+
+        let background = egui::Color32::from_rgb(16, 21, 29);
+        let surface = egui::Color32::from_rgb(25, 32, 43);
         let border = egui::Color32::from_rgb(48, 61, 77);
         let muted = egui::Color32::from_rgb(151, 164, 181);
         let accent = egui::Color32::from_rgb(48, 190, 169);
 
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(bg).inner_margin(egui::Margin::same(18))).show_inside(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    ui.label(egui::RichText::new("ACE").size(27.0).strong().color(egui::Color32::WHITE));
-                    ui.label(egui::RichText::new("Adaptive Copy Engine  /  Копирование файлов").size(12.5).color(muted));
-                });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let (label, color) = if self.running { ("В РАБОТЕ", accent) } else { ("ГОТОВО К РАБОТЕ", egui::Color32::from_rgb(115, 177, 205)) };
-                    egui::Frame::new().fill(egui::Color32::from_rgb(34, 48, 59)).corner_radius(egui::CornerRadius::same(12)).inner_margin(egui::Margin::symmetric(11, 6)).show(ui, |ui| {
-                        ui.label(egui::RichText::new(label).size(10.5).strong().color(color));
-                    });
-                });
-            });
-            ui.add_space(16.0);
-
-            egui::Frame::new().fill(panel).stroke(egui::Stroke::new(1.0, border)).corner_radius(egui::CornerRadius::same(14)).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
-                ui.label(egui::RichText::new("ПАПКА НАЗНАЧЕНИЯ").size(10.5).strong().color(muted));
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut self.destination_dir).desired_width(ui.available_width() - 112.0).hint_text("Выберите папку, куда копировать"));
-                    if ui.add_enabled(!self.running, egui::Button::new("Обзор…")).clicked()
-                        && let Some(path) = FileDialog::new().pick_folder() {
-                        self.destination_dir = path.display().to_string();
-                    }
-                });
-            });
-            ui.add_space(12.0);
-
-            egui::Frame::new().fill(egui::Color32::from_rgb(23, 39, 45)).stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(48, 104, 104))).corner_radius(egui::CornerRadius::same(14)).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::new()
+                    .fill(background)
+                    .inner_margin(egui::Margin::same(18)),
+            )
+            .show_inside(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
-                        ui.label(egui::RichText::new("Добавьте файлы и папки").size(16.0).strong().color(egui::Color32::WHITE));
-                        ui.label(egui::RichText::new("Перетащите сюда из Проводника или выберите вручную").size(12.0).color(muted));
+                        ui.label(
+                            egui::RichText::new("ACE")
+                                .size(27.0)
+                                .strong()
+                                .color(egui::Color32::WHITE),
+                        );
+                        ui.label(
+                            egui::RichText::new(
+                                "Adaptive Copy Engine  /  Копирование файлов",
+                            )
+                            .size(12.5)
+                            .color(muted),
+                        );
                     });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add_enabled(!self.running, egui::Button::new("＋  Выбрать файлы")).clicked()
-                            && let Some(paths) = FileDialog::new().pick_files() {
-                            self.add_files(paths);
-                        }
-                        if ui.add_enabled(!self.running, egui::Button::new("＋  Выбрать папку")).clicked()
-                            && let Some(path) = FileDialog::new().pick_folder() {
-                            self.add_files([path]);
-                        }
-                    });
-                });
-            });
-            ui.add_space(14.0);
-
-            ui.columns(2, |columns| {
-                columns[0].vertical(|ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new(format!("Очередь  ·  {}", self.files.len())).size(15.0).strong());
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.add_enabled(!self.running && !self.files.is_empty(), egui::Button::new("Очистить")).clicked() {
-                                self.files.clear();
-                                self.completed.clear();
-                                self.status = "Очередь очищена.".to_owned();
-                            }
-                        });
-                    });
-                    egui::Frame::new().fill(panel).stroke(egui::Stroke::new(1.0, border)).corner_radius(egui::CornerRadius::same(12)).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
-                        egui::ScrollArea::vertical().max_height(225.0).show(ui, |ui| {
-                            if self.files.is_empty() {
-                                ui.add_space(22.0);
-                                ui.vertical_centered(|ui| {
-                                    ui.label(egui::RichText::new("Очередь пока пуста").color(muted));
-                                    ui.label(egui::RichText::new("Файлы появятся здесь").size(11.0).color(muted));
+                    ui.with_layout(
+                        egui::Layout::right_to_left(egui::Align::Center),
+                        |ui| {
+                            let (label, color) = if self.running {
+                                ("В РАБОТЕ", accent)
+                            } else {
+                                (
+                                    "ГОТОВО К РАБОТЕ",
+                                    egui::Color32::from_rgb(115, 177, 205),
+                                )
+                            };
+                            egui::Frame::new()
+                                .fill(egui::Color32::from_rgb(34, 48, 59))
+                                .corner_radius(egui::CornerRadius::same(12))
+                                .inner_margin(egui::Margin::symmetric(11, 6))
+                                .show(ui, |ui| {
+                                    ui.label(
+                                        egui::RichText::new(label)
+                                            .size(10.5)
+                                            .strong()
+                                            .color(color),
+                                    );
                                 });
-                                ui.add_space(22.0);
-                            } else {
-                                for (index, path) in self.files.iter().enumerate() {
-                                    ui.horizontal(|ui| {
-                                        ui.label(egui::RichText::new(format!("{:02}", index + 1)).monospace().color(accent));
-                                        ui.label(path.file_name().unwrap_or_default().to_string_lossy().to_string());
-                                    });
-                                    ui.label(egui::RichText::new(path.parent().unwrap_or(path).display().to_string()).size(10.0).color(muted));
-                                    ui.separator();
-                                }
-                            }
-                        });
-                    });
+                        },
+                    );
                 });
-                columns[1].vertical(|ui| {
-                    ui.label(egui::RichText::new("Выполнение").size(15.0).strong());
-                    egui::Frame::new().fill(panel).stroke(egui::Stroke::new(1.0, border)).corner_radius(egui::CornerRadius::same(12)).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
-                        if self.running {
-                            ui.label(egui::RichText::new("СЕЙЧАС КОПИРУЕТСЯ").size(10.0).strong().color(accent));
-                            ui.add_space(5.0);
-                            ui.label(self.current_file.as_ref().map_or_else(|| "Подготовка…".to_owned(), |path| path.file_name().unwrap_or_default().to_string_lossy().to_string()));
-                            let fraction = if self.current_total == 0 { 0.0 } else { (self.current_bytes as f32 / self.current_total as f32).clamp(0.0, 1.0) };
-                            ui.add(egui::ProgressBar::new(fraction).show_percentage());
-                            ui.label(egui::RichText::new(format!("{} / {} байт", self.current_bytes, self.current_total)).size(10.5).color(muted));
-                            ui.ctx().request_repaint_after(Duration::from_millis(100));
-                        } else {
-                            ui.add_space(10.0);
-                            ui.label(egui::RichText::new("Ожидает запуска").color(muted));
-                            ui.add_space(10.0);
-                        }
-                        ui.separator();
-                        ui.label(egui::RichText::new(&self.status).size(11.5));
-                        ui.add_space(8.0);
-                        if self.running {
-                            if ui.add_sized([ui.available_width(), 38.0], egui::Button::new("Отменить копирование")).clicked()
-                                && let Some(cancel) = &self.cancel_flag {
-                                cancel.store(true, Ordering::Release);
-                            }
-                        } else if ui.add_enabled(!self.files.is_empty(), egui::Button::new(egui::RichText::new("Начать копирование").strong())).clicked() {
-                            self.start_copy();
-                        }
-                    });
-                    ui.add_space(12.0);
-                    ui.label(egui::RichText::new(format!("Результаты  ·  {}", self.completed.len())).size(14.0).strong());
-                    egui::Frame::new().fill(panel).stroke(egui::Stroke::new(1.0, border)).corner_radius(egui::CornerRadius::same(12)).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
-                        egui::ScrollArea::vertical().max_height(112.0).show(ui, |ui| {
-                            if self.completed.is_empty() {
-                                ui.label(egui::RichText::new("Завершённые операции появятся здесь").size(10.5).color(muted));
-                            } else {
-                                for line in &self.completed { ui.label(egui::RichText::new(line).size(10.5)); }
+                ui.add_space(16.0);
+
+                egui::Frame::new()
+                    .fill(surface)
+                    .stroke(egui::Stroke::new(1.0, border))
+                    .corner_radius(egui::CornerRadius::same(14))
+                    .inner_margin(egui::Margin::same(14))
+                    .show(ui, |ui| {
+                        ui.label(
+                            egui::RichText::new("ПАПКА НАЗНАЧЕНИЯ")
+                                .size(10.5)
+                                .strong()
+                                .color(muted),
+                        );
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.destination_dir)
+                                    .desired_width(ui.available_width() - 112.0)
+                                    .hint_text("Выберите папку, куда копировать"),
+                            );
+                            if ui
+                                .add_enabled(!self.running, egui::Button::new("Обзор…"))
+                                .clicked()
+                                && let Some(path) = FileDialog::new().pick_folder()
+                            {
+                                self.destination_dir = path.display().to_string();
                             }
                         });
+                    });
+                ui.add_space(12.0);
+
+                egui::Frame::new()
+                    .fill(egui::Color32::from_rgb(23, 39, 45))
+                    .stroke(egui::Stroke::new(
+                        1.0,
+                        egui::Color32::from_rgb(48, 104, 104),
+                    ))
+                    .corner_radius(egui::CornerRadius::same(14))
+                    .inner_margin(egui::Margin::same(14))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.vertical(|ui| {
+                                ui.label(
+                                    egui::RichText::new("Добавьте файлы и папки")
+                                        .size(16.0)
+                                        .strong()
+                                        .color(egui::Color32::WHITE),
+                                );
+                                ui.label(
+                                    egui::RichText::new(
+                                        "Перетащите сюда из Проводника или выберите вручную",
+                                    )
+                                    .size(12.0)
+                                    .color(muted),
+                                );
+                            });
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui
+                                        .add_enabled(
+                                            !self.running,
+                                            egui::Button::new("＋  Выбрать файлы"),
+                                        )
+                                        .clicked()
+                                        && let Some(paths) = FileDialog::new().pick_files()
+                                    {
+                                        self.add_files(paths);
+                                    }
+                                    if ui
+                                        .add_enabled(
+                                            !self.running,
+                                            egui::Button::new("＋  Выбрать папку"),
+                                        )
+                                        .clicked()
+                                        && let Some(path) = FileDialog::new().pick_folder()
+                                    {
+                                        self.add_files([path]);
+                                    }
+                                },
+                            );
+                        });
+                    });
+                ui.add_space(14.0);
+
+                ui.columns(2, |columns| {
+                    columns[0].vertical(|ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                egui::RichText::new(format!("Очередь  ·  {}", self.files.len()))
+                                    .size(15.0)
+                                    .strong(),
+                            );
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui
+                                        .add_enabled(
+                                            !self.running && !self.files.is_empty(),
+                                            egui::Button::new("Очистить"),
+                                        )
+                                        .clicked()
+                                    {
+                                        self.files.clear();
+                                        self.completed.clear();
+                                        self.status = "Очередь очищена.".to_owned();
+                                    }
+                                },
+                            );
+                        });
+                        egui::Frame::new()
+                            .fill(surface)
+                            .stroke(egui::Stroke::new(1.0, border))
+                            .corner_radius(egui::CornerRadius::same(12))
+                            .inner_margin(egui::Margin::same(10))
+                            .show(ui, |ui| {
+                                egui::ScrollArea::vertical()
+                                    .max_height(225.0)
+                                    .show(ui, |ui| {
+                                        if self.files.is_empty() {
+                                            ui.add_space(22.0);
+                                            ui.vertical_centered(|ui| {
+                                                ui.label(
+                                                    egui::RichText::new("Очередь пока пуста")
+                                                        .color(muted),
+                                                );
+                                                ui.label(
+                                                    egui::RichText::new(
+                                                        "Файлы появятся здесь",
+                                                    )
+                                                    .size(11.0)
+                                                    .color(muted),
+                                                );
+                                            });
+                                            ui.add_space(22.0);
+                                        } else {
+                                            for (index, path) in self.files.iter().enumerate() {
+                                                ui.horizontal(|ui| {
+                                                    ui.label(
+                                                        egui::RichText::new(format!("{:02}", index + 1))
+                                                            .monospace()
+                                                            .color(accent),
+                                                    );
+                                                    ui.label(
+                                                        path.file_name()
+                                                            .unwrap_or_default()
+                                                            .to_string_lossy()
+                                                            .to_string(),
+                                                    );
+                                                });
+                                                ui.label(
+                                                    egui::RichText::new(
+                                                        path.parent().unwrap_or(path).display().to_string(),
+                                                    )
+                                                    .size(10.0)
+                                                    .color(muted),
+                                                );
+                                                ui.separator();
+                                            }
+                                        }
+                                    });
+                            });
+                    });
+
+                    columns[1].vertical(|ui| {
+                        ui.label(
+                            egui::RichText::new("Выполнение")
+                                .size(15.0)
+                                .strong(),
+                        );
+                        egui::Frame::new()
+                            .fill(surface)
+                            .stroke(egui::Stroke::new(1.0, border))
+                            .corner_radius(egui::CornerRadius::same(12))
+                            .inner_margin(egui::Margin::same(12))
+                            .show(ui, |ui| {
+                                if self.running {
+                                    ui.label(
+                                        egui::RichText::new("СЕЙЧАС КОПИРУЕТСЯ")
+                                            .size(10.0)
+                                            .strong()
+                                            .color(accent),
+                                    );
+                                    ui.add_space(5.0);
+                                    ui.label(self.current_file.as_ref().map_or_else(
+                                        || "Подготовка…".to_owned(),
+                                        |path| {
+                                            path.file_name()
+                                                .unwrap_or_default()
+                                                .to_string_lossy()
+                                                .to_string()
+                                        },
+                                    ));
+                                    let fraction = if self.current_total == 0 {
+                                        0.0
+                                    } else {
+                                        (self.current_bytes as f32
+                                            / self.current_total as f32)
+                                            .clamp(0.0, 1.0)
+                                    };
+                                    ui.add(
+                                        egui::ProgressBar::new(fraction).show_percentage(),
+                                    );
+                                    ui.label(
+                                        egui::RichText::new(format!(
+                                            "{} / {} байт",
+                                            self.current_bytes, self.current_total
+                                        ))
+                                        .size(10.5)
+                                        .color(muted),
+                                    );
+                                    ui.ctx().request_repaint_after(Duration::from_millis(100));
+                                } else {
+                                    ui.add_space(10.0);
+                                    ui.label(
+                                        egui::RichText::new("Ожидает запуска").color(muted),
+                                    );
+                                    ui.add_space(10.0);
+                                }
+                                ui.separator();
+                                ui.label(egui::RichText::new(&self.status).size(11.5));
+                                ui.add_space(8.0);
+                                if self.running {
+                                    if ui
+                                        .add_sized(
+                                            [ui.available_width(), 38.0],
+                                            egui::Button::new("Отменить копирование"),
+                                        )
+                                        .clicked()
+                                        && let Some(cancel) = &self.cancel_flag
+                                    {
+                                        cancel.store(true, Ordering::Release);
+                                    }
+                                } else if ui
+                                    .add_enabled(
+                                        !self.files.is_empty(),
+                                        egui::Button::new(
+                                            egui::RichText::new("Начать копирование").strong(),
+                                        ),
+                                    )
+                                    .clicked()
+                                {
+                                    self.start_copy();
+                                }
+                            });
+                        ui.add_space(12.0);
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "Результаты  ·  {}",
+                                self.completed.len()
+                            ))
+                            .size(14.0)
+                            .strong(),
+                        );
+                        egui::Frame::new()
+                            .fill(surface)
+                            .stroke(egui::Stroke::new(1.0, border))
+                            .corner_radius(egui::CornerRadius::same(12))
+                            .inner_margin(egui::Margin::same(10))
+                            .show(ui, |ui| {
+                                egui::ScrollArea::vertical()
+                                    .max_height(112.0)
+                                    .show(ui, |ui| {
+                                        if self.completed.is_empty() {
+                                            ui.label(
+                                                egui::RichText::new(
+                                                    "Завершённые операции появятся здесь",
+                                                )
+                                                .size(10.5)
+                                                .color(muted),
+                                            );
+                                        } else {
+                                            for line in &self.completed {
+                                                ui.label(
+                                                    egui::RichText::new(line).size(10.5),
+                                                );
+                                            }
+                                        }
+                                    });
+                            });
                     });
                 });
             });
-        });
     }
 }
 
