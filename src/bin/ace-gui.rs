@@ -428,7 +428,7 @@ impl eframe::App for AceApp {
 }
 
 fn apply_visual_style(ctx: &egui::Context) {
-    let mut style = (*ctx.style()).clone();
+    let mut style = (*ctx.style_of(egui::Theme::Dark)).clone();
     style.spacing.item_spacing = egui::vec2(10.0, 9.0);
     style.spacing.button_padding = egui::vec2(13.0, 8.0);
     style.spacing.interact_size = egui::vec2(40.0, 34.0);
@@ -439,8 +439,8 @@ fn apply_visual_style(ctx: &egui::Context) {
     visuals.window_fill = egui::Color32::from_rgb(24, 30, 40);
     visuals.extreme_bg_color = egui::Color32::from_rgb(13, 17, 23);
     visuals.faint_bg_color = egui::Color32::from_rgb(29, 37, 48);
-    visuals.code_bg_color = egui::Color32::from_rgb(16, 21, 29);
-    visuals.text_color = egui::Color32::from_rgb(226, 232, 240);
+    visuals.code.bg_color = egui::Color32::from_rgb(16, 21, 29);
+    visuals.override_text_color = Some(egui::Color32::from_rgb(226, 232, 240));
     visuals.weak_text_color = Some(egui::Color32::from_rgb(148, 163, 184));
     visuals.selection.bg_fill = egui::Color32::from_rgb(24, 105, 112);
     visuals.selection.stroke.color = egui::Color32::from_rgb(77, 208, 190);
@@ -461,7 +461,8 @@ fn apply_visual_style(ctx: &egui::Context) {
     visuals.window_corner_radius = egui::CornerRadius::same(12);
     visuals.menu_corner_radius = egui::CornerRadius::same(10);
     style.visuals = visuals;
-    ctx.set_style(style);
+    ctx.set_style_of(egui::Theme::Dark, style);
+    ctx.set_theme(egui::Theme::Dark);
 }
 
 fn main() -> eframe::Result {
