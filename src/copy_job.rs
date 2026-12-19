@@ -55,7 +55,9 @@ fn buffer_size_for(file_bytes: u64, available_memory_bytes: u64, processors: u32
 
     // Tiny files do not need a large allocation; large streams scale gradually
     // and are capped at 8 MiB per active copy.
-    let size_target = file_bytes.div_ceil(64).clamp(64 * 1024, COPY_BUFFER_BYTES as u64);
+    let size_target = file_bytes
+        .div_ceil(64)
+        .clamp(64 * 1024, COPY_BUFFER_BYTES as u64);
     usize::try_from(plan.buffer_bytes_per_io_slot.min(size_target))
         .unwrap_or(64 * 1024)
         .clamp(64 * 1024, COPY_BUFFER_BYTES)
@@ -661,7 +663,10 @@ mod tests {
         let high = buffer_size_for(4 * 1024 * 1024 * 1024, 16 * 1024 * 1024 * 1024, 8);
         assert!(high > low);
         assert!(high <= COPY_BUFFER_BYTES);
-        assert_eq!(buffer_size_for(32 * 1024, 8 * 1024 * 1024 * 1024, 8), 64 * 1024);
+        assert_eq!(
+            buffer_size_for(32 * 1024, 8 * 1024 * 1024 * 1024, 8),
+            64 * 1024
+        );
     }
 
     #[test]

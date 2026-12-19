@@ -338,16 +338,12 @@ impl eframe::App for AceApp {
                                 .color(egui::Color32::WHITE),
                         );
                         ui.label(
-                            egui::RichText::new(
-                                "Adaptive Copy Engine  /  Копирование файлов",
-                            )
-                            .size(12.5)
-                            .color(muted),
+                            egui::RichText::new("Adaptive Copy Engine  /  Копирование файлов")
+                                .size(12.5)
+                                .color(muted),
                         );
                     });
-                    ui.with_layout(
-                        egui::Layout::right_to_left(egui::Align::Center),
-                        |ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let (label, color) = if self.running {
                                 ("В РАБОТЕ", accent)
                             } else {
@@ -362,10 +358,7 @@ impl eframe::App for AceApp {
                                 .inner_margin(egui::Margin::symmetric(11, 6))
                                 .show(ui, |ui| {
                                     ui.label(
-                                        egui::RichText::new(label)
-                                            .size(10.5)
-                                            .strong()
-                                            .color(color),
+                                        egui::RichText::new(label).size(10.5).strong().color(color),
                                     );
                                 });
                         },
@@ -499,11 +492,9 @@ impl eframe::App for AceApp {
                                                         .color(muted),
                                                 );
                                                 ui.label(
-                                                    egui::RichText::new(
-                                                        "Файлы появятся здесь",
-                                                    )
-                                                    .size(11.0)
-                                                    .color(muted),
+                                                    egui::RichText::new("Файлы появятся здесь")
+                                                        .size(11.0)
+                                                        .color(muted),
                                                 );
                                             });
                                             ui.add_space(22.0);
@@ -511,9 +502,12 @@ impl eframe::App for AceApp {
                                             for (index, path) in self.files.iter().enumerate() {
                                                 ui.horizontal(|ui| {
                                                     ui.label(
-                                                        egui::RichText::new(format!("{:02}", index + 1))
-                                                            .monospace()
-                                                            .color(accent),
+                                                        egui::RichText::new(format!(
+                                                            "{:02}",
+                                                            index + 1
+                                                        ))
+                                                        .monospace()
+                                                        .color(accent),
                                                     );
                                                     ui.label(
                                                         path.file_name()
@@ -524,7 +518,10 @@ impl eframe::App for AceApp {
                                                 });
                                                 ui.label(
                                                     egui::RichText::new(
-                                                        path.parent().unwrap_or(path).display().to_string(),
+                                                        path.parent()
+                                                            .unwrap_or(path)
+                                                            .display()
+                                                            .to_string(),
                                                     )
                                                     .size(10.0)
                                                     .color(muted),
@@ -537,11 +534,7 @@ impl eframe::App for AceApp {
                     });
 
                     columns[1].vertical(|ui| {
-                        ui.label(
-                            egui::RichText::new("Выполнение")
-                                .size(15.0)
-                                .strong(),
-                        );
+                        ui.label(egui::RichText::new("Выполнение").size(15.0).strong());
                         egui::Frame::new()
                             .fill(surface)
                             .stroke(egui::Stroke::new(1.0, border))
@@ -568,13 +561,10 @@ impl eframe::App for AceApp {
                                     let fraction = if self.current_total == 0 {
                                         0.0
                                     } else {
-                                        (self.current_bytes as f32
-                                            / self.current_total as f32)
+                                        (self.current_bytes as f32 / self.current_total as f32)
                                             .clamp(0.0, 1.0)
                                     };
-                                    ui.add(
-                                        egui::ProgressBar::new(fraction).show_percentage(),
-                                    );
+                                    ui.add(egui::ProgressBar::new(fraction).show_percentage());
                                     ui.label(
                                         egui::RichText::new(format!(
                                             "{} / {} байт",
@@ -586,9 +576,7 @@ impl eframe::App for AceApp {
                                     ui.ctx().request_repaint_after(Duration::from_millis(100));
                                 } else {
                                     ui.add_space(10.0);
-                                    ui.label(
-                                        egui::RichText::new("Ожидает запуска").color(muted),
-                                    );
+                                    ui.label(egui::RichText::new("Ожидает запуска").color(muted));
                                     ui.add_space(10.0);
                                 }
                                 ui.separator();
@@ -619,12 +607,9 @@ impl eframe::App for AceApp {
                             });
                         ui.add_space(12.0);
                         ui.label(
-                            egui::RichText::new(format!(
-                                "Результаты  ·  {}",
-                                self.completed.len()
-                            ))
-                            .size(14.0)
-                            .strong(),
+                            egui::RichText::new(format!("Результаты  ·  {}", self.completed.len()))
+                                .size(14.0)
+                                .strong(),
                         );
                         egui::Frame::new()
                             .fill(surface)
@@ -645,9 +630,7 @@ impl eframe::App for AceApp {
                                             );
                                         } else {
                                             for line in &self.completed {
-                                                ui.label(
-                                                    egui::RichText::new(line).size(10.5),
-                                                );
+                                                ui.label(egui::RichText::new(line).size(10.5));
                                             }
                                         }
                                     });
