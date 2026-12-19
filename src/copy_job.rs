@@ -8,7 +8,7 @@ use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt, OpenOptionsMaybeDirExt};
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, OpenOptions as CapOpenOptions};
 
-const COPY_BUFFER_BYTES: usize = 1024 * 1024;
+const COPY_BUFFER_BYTES: usize = 8 * 1024 * 1024;
 const MAX_TEMP_ATTEMPTS: u32 = 128;
 static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(0);
 
@@ -23,10 +23,10 @@ fn invalid_input(message: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message)
 }
 
-/// Select a bounded per-file buffer through the real StrategyPlanner.
-/// Device and RAM telemetry are deliberately unknown until platform probes are
-/// implemented, so the planner must choose its conservative memory budget.
-fn planned_buffer_size(file_bytes: u64) -> usize {
+/// Select a bounded streaming buffer from real available-RAM telemetry,
+/// logical CPU count and current file size. Device identity remains unknown:
+/// this does not pretend to know whether two paths share a physical disk.
+fn buffer_size_for(file_bytes: u64, available_memory_bytes: u64, processors: u32) -> usize {
     use crate::strategy::{
         DeviceEndpoint, HostResources, PlannerLimits, StorageKind, StrategyPlanner, WorkloadSummary,
     };
@@ -35,12 +35,9 @@ fn planned_buffer_size(file_bytes: u64) -> usize {
     let workload = WorkloadSummary {
         file_count: 1,
         total_bytes: file_bytes,
-        small_file_count: u64::from(file_bytes < limits.small_file_threshold_bytes),
+        small_file_count: u64::from(file_bytes <= limits.small_file_threshold_bytes),
         large_file_count: u64::from(file_bytes >= limits.large_file_threshold_bytes),
     };
-    let processors = std::thread::available_parallelism()
-        .map(|count| u32::try_from(count.get()).unwrap_or(u32::MAX))
-        .unwrap_or(1);
     let unknown_device = DeviceEndpoint {
         kind: StorageKind::Unknown,
         physical_id: String::new(),
@@ -50,14 +47,28 @@ fn planned_buffer_size(file_bytes: u64) -> usize {
         &unknown_device,
         workload,
         HostResources {
-            logical_processors: processors,
-            available_memory_bytes: 0,
+            logical_processors: processors.max(1),
+            available_memory_bytes,
         },
         limits,
     );
-    usize::try_from(plan.buffer_bytes_per_io_slot)
-        .unwrap_or(COPY_BUFFER_BYTES)
-        .clamp(1, COPY_BUFFER_BYTES)
+
+    // Tiny files do not need a large allocation; large streams scale gradually
+    // and are capped at 8 MiB per active copy.
+    let size_target = file_bytes.div_ceil(64).clamp(64 * 1024, COPY_BUFFER_BYTES as u64);
+    usize::try_from(plan.buffer_bytes_per_io_slot.min(size_target))
+        .unwrap_or(64 * 1024)
+        .clamp(64 * 1024, COPY_BUFFER_BYTES)
+}
+
+fn planned_buffer_size(file_bytes: u64) -> usize {
+    let mut system = sysinfo::System::new();
+    system.refresh_memory();
+    let available_memory = system.available_memory();
+    let processors = std::thread::available_parallelism()
+        .map(|count| u32::try_from(count.get()).unwrap_or(u32::MAX))
+        .unwrap_or(1);
+    buffer_size_for(file_bytes, available_memory, processors)
 }
 
 fn is_reparse_or_symlink(metadata: &Metadata) -> bool {
@@ -642,6 +653,15 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn buffer_scales_with_available_memory_and_file_size() {
+        let low = buffer_size_for(4 * 1024 * 1024 * 1024, 0, 8);
+        let high = buffer_size_for(4 * 1024 * 1024 * 1024, 16 * 1024 * 1024 * 1024, 8);
+        assert!(high > low);
+        assert!(high <= COPY_BUFFER_BYTES);
+        assert_eq!(buffer_size_for(32 * 1024, 8 * 1024 * 1024 * 1024, 8), 64 * 1024);
     }
 
     #[test]
