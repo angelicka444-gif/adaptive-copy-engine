@@ -423,7 +423,7 @@ impl eframe::App for AceApp {
                                     if ui
                                         .add_enabled(
                                             !self.running,
-                                            egui::Button::new("＋  Выбрать файлы"),
+                                            egui::Button::new("+  Выбрать файлы"),
                                         )
                                         .clicked()
                                         && let Some(paths) = FileDialog::new().pick_files()
@@ -433,7 +433,7 @@ impl eframe::App for AceApp {
                                     if ui
                                         .add_enabled(
                                             !self.running,
-                                            egui::Button::new("＋  Выбрать папку"),
+                                            egui::Button::new("+  Выбрать папку"),
                                         )
                                         .clicked()
                                         && let Some(path) = FileDialog::new().pick_folder()
