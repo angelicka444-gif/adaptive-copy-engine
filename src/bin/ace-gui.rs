@@ -1,4 +1,3 @@
-use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -6,7 +5,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
 
-use adaptive_copy_engine::copy_job::{copy_directory_with_progress, copy_file_with_progress};
+use adaptive_copy_engine::parallel_copy::copy_paths_parallel_with_progress;
 use eframe::egui;
 use rfd::FileDialog;
 
@@ -24,6 +23,9 @@ enum WorkerEvent {
     FileFailed {
         source: PathBuf,
         message: String,
+    },
+    ExecutionPlan {
+        description: String,
     },
     Cancelled,
     Finished,
@@ -205,6 +207,9 @@ impl AceApp {
                     ));
                     self.current_file = None;
                 }
+                WorkerEvent::ExecutionPlan { description } => {
+                    self.completed.push(description);
+                }
                 WorkerEvent::Cancelled => {
                     self.status =
                         "Отмена запрошена; завершается безопасная очистка временного файла."
@@ -232,68 +237,83 @@ fn run_copy_queue(
     cancelled: Arc<AtomicBool>,
     sender: Sender<WorkerEvent>,
 ) {
-    for source in files {
-        if cancelled.load(Ordering::Acquire) {
-            let _ = sender.send(WorkerEvent::Cancelled);
-            break;
-        }
+    let progress_sender = sender.clone();
+    let result = copy_paths_parallel_with_progress(
+        &files,
+        &destination_dir,
+        cancelled.as_ref(),
+        |source, copied, total| {
+            let _ = progress_sender.send(WorkerEvent::Progress {
+                source: source.to_path_buf(),
+                copied,
+                total,
+            });
+        },
+    );
 
-        let Some(file_name) = source.file_name() else {
+    match result {
+        Ok(report) => {
+            for outcome in report.outcomes {
+                if let Some(bytes) = outcome.bytes_copied {
+                    let _ = sender.send(WorkerEvent::FileCompleted {
+                        source: outcome.source,
+                        bytes,
+                    });
+                } else if let Some(message) = outcome.error {
+                    let _ = sender.send(WorkerEvent::FileFailed {
+                        source: outcome.source,
+                        message,
+                    });
+                }
+            }
+
+            let strategy = match report.plan.strategy {
+                adaptive_copy_engine::strategy::TransferStrategy::NoOp => "нет файлов",
+                adaptive_copy_engine::strategy::TransferStrategy::SameSpindleStaged => {
+                    "последовательная очередь одного HDD"
+                }
+                adaptive_copy_engine::strategy::TransferStrategy::SameDeviceBounded => {
+                    "ограниченная очередь одного устройства"
+                }
+                adaptive_copy_engine::strategy::TransferStrategy::IndependentReadWrite => {
+                    "раздельные устройства"
+                }
+                adaptive_copy_engine::strategy::TransferStrategy::AsyncPipeline => {
+                    "I/O-конвейер"
+                }
+                adaptive_copy_engine::strategy::TransferStrategy::NetworkBounded => {
+                    "ограниченная сетевая очередь"
+                }
+                adaptive_copy_engine::strategy::TransferStrategy::MetadataBounded => {
+                    "много мелких файлов"
+                }
+                adaptive_copy_engine::strategy::TransferStrategy::ConservativeSingleQueue => {
+                    "консервативная последовательная очередь"
+                }
+            };
+            let _ = sender.send(WorkerEvent::ExecutionPlan {
+                description: format!(
+                    "План: {strategy}; рабочих потоков: {}; I/O-очередь: {}; потоки метаданных: {}; скопировано файлов: {}; байт: {}",
+                    report.workers_used,
+                    report.plan.io_queue_depth,
+                    report.plan.metadata_workers,
+                    report.files_copied,
+                    report.bytes_copied
+                ),
+            });
+            if report.cancelled {
+                let _ = sender.send(WorkerEvent::Cancelled);
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {
+            let _ = sender.send(WorkerEvent::Cancelled);
+        }
+        Err(error) => {
+            let source = files.first().cloned().unwrap_or_default();
             let _ = sender.send(WorkerEvent::FileFailed {
                 source,
-                message: "у пути отсутствует имя файла".to_owned(),
+                message: error.to_string(),
             });
-            continue;
-        };
-        let destination = destination_dir.join(file_name);
-        let progress_sender = sender.clone();
-
-        let result = match fs::symlink_metadata(&source) {
-            Ok(metadata) if metadata.is_dir() => copy_directory_with_progress(
-                &source,
-                &destination,
-                &cancelled,
-                |relative, copied, total| {
-                    let display_path = source.join(relative);
-                    let _ = progress_sender.send(WorkerEvent::Progress {
-                        source: display_path,
-                        copied,
-                        total,
-                    });
-                },
-            )
-            .map(|report| report.bytes_copied),
-            Ok(metadata) if metadata.is_file() => {
-                copy_file_with_progress(&source, &destination, &cancelled, |copied, total| {
-                    let _ = progress_sender.send(WorkerEvent::Progress {
-                        source: source.clone(),
-                        copied,
-                        total,
-                    });
-                })
-                .map(|report| report.bytes_copied)
-            }
-            Ok(_) => Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "source is not a regular file or directory",
-            )),
-            Err(error) => Err(error),
-        };
-
-        match result {
-            Ok(bytes) => {
-                let _ = sender.send(WorkerEvent::FileCompleted { source, bytes });
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {
-                let _ = sender.send(WorkerEvent::Cancelled);
-                break;
-            }
-            Err(error) => {
-                let _ = sender.send(WorkerEvent::FileFailed {
-                    source,
-                    message: error.to_string(),
-                });
-            }
         }
     }
 
