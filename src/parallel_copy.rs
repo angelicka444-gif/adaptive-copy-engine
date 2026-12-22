@@ -82,39 +82,12 @@ fn add_file_to_workload(
 }
 
 fn ensure_destination_directory(path: &Path, created: &mut u64) -> io::Result<()> {
-    match fs::symlink_metadata(path) {
-        Ok(metadata) if is_reparse_or_symlink(&metadata) => Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            format!("destination directory is a link or reparse point: {}", path.display()),
-        )),
-        Ok(metadata) if metadata.is_dir() => Ok(()),
-        Ok(_) => Err(io::Error::new(
-            io::ErrorKind::AlreadyExists,
-            format!("destination entry is not a directory: {}", path.display()),
-        )),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            match fs::create_dir(path) {
-                Ok(()) => {
-                    *created = created.checked_add(1).ok_or_else(|| {
-                        io::Error::new(io::ErrorKind::InvalidData, "directory count overflowed")
-                    })?;
-                    Ok(())
-                }
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                    let metadata = fs::symlink_metadata(path)?;
-                    if is_reparse_or_symlink(&metadata) || !metadata.is_dir() {
-                        return Err(io::Error::new(
-                            io::ErrorKind::PermissionDenied,
-                            format!("destination changed while creating directory: {}", path.display()),
-                        ));
-                    }
-                    Ok(())
-                }
-                Err(error) => Err(error),
-            }
-        }
-        Err(error) => Err(error),
+    if crate::copy_job::ensure_directory_no_follow(path)? {
+        *created = created.checked_add(1).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidData, "directory count overflowed")
+        })?;
     }
+    Ok(())
 }
 
 fn collect_node(
