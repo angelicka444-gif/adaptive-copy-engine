@@ -68,15 +68,13 @@ fn add_file_to_workload(
         .checked_add(size)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "workload size overflowed"))?;
     if size <= limits.small_file_threshold_bytes {
-        workload.small_file_count = workload
-            .small_file_count
-            .checked_add(1)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "small-file count overflowed"))?;
+        workload.small_file_count = workload.small_file_count.checked_add(1).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidData, "small-file count overflowed")
+        })?;
     } else if size >= limits.large_file_threshold_bytes {
-        workload.large_file_count = workload
-            .large_file_count
-            .checked_add(1)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "large-file count overflowed"))?;
+        workload.large_file_count = workload.large_file_count.checked_add(1).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidData, "large-file count overflowed")
+        })?;
     }
     Ok(())
 }
@@ -114,7 +112,10 @@ fn collect_node(
     if is_reparse_or_symlink(&metadata) {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
-            format!("symbolic links and reparse points are not copied: {}", source.display()),
+            format!(
+                "symbolic links and reparse points are not copied: {}",
+                source.display()
+            ),
         ));
     }
 
@@ -202,7 +203,9 @@ where
 
     let destination_metadata = fs::symlink_metadata(destination_root)?;
     if is_reparse_or_symlink(&destination_metadata) || !destination_metadata.is_dir() {
-        return Err(invalid_input("destination must be an existing regular directory"));
+        return Err(invalid_input(
+            "destination must be an existing regular directory",
+        ));
     }
 
     let limits = PlannerLimits::default();
@@ -238,7 +241,9 @@ where
         limits,
     );
     if !plan.input_valid {
-        return Err(invalid_input("StrategyPlanner rejected inconsistent workload data"));
+        return Err(invalid_input(
+            "StrategyPlanner rejected inconsistent workload data",
+        ));
     }
 
     let workers_used = execution_worker_count(&plan, tasks.len());
@@ -268,29 +273,33 @@ where
             let result_sender = result_sender.clone();
             let progress = &progress;
 
-            scope.spawn(move || loop {
-                let task = {
-                    let guard = receiver.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-                    guard.recv()
-                };
-                let Ok(task) = task else {
-                    break;
-                };
+            scope.spawn(move || {
+                loop {
+                    let task = {
+                        let guard = receiver
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner());
+                        guard.recv()
+                    };
+                    let Ok(task) = task else {
+                        break;
+                    };
 
-                let result = if cancelled.load(Ordering::Acquire) {
-                    Err((io::ErrorKind::Interrupted, "copy cancelled".to_owned()))
-                } else {
-                    copy_file_with_buffer_limit(
-                        &task.source,
-                        &task.destination,
-                        cancelled,
-                        per_worker_buffer,
-                        |copied, total| progress(&task.source, copied, total),
-                    )
-                    .map(|report| report.bytes_copied)
-                    .map_err(|error| (error.kind(), error.to_string()))
-                };
-                let _ = result_sender.send((task.source, result));
+                    let result = if cancelled.load(Ordering::Acquire) {
+                        Err((io::ErrorKind::Interrupted, "copy cancelled".to_owned()))
+                    } else {
+                        copy_file_with_buffer_limit(
+                            &task.source,
+                            &task.destination,
+                            cancelled,
+                            per_worker_buffer,
+                            |copied, total| progress(&task.source, copied, total),
+                        )
+                        .map(|report| report.bytes_copied)
+                        .map_err(|error| (error.kind(), error.to_string()))
+                    };
+                    let _ = result_sender.send((task.source, result));
+                }
             });
         }
 
@@ -331,7 +340,9 @@ where
     });
 
     report.cancelled |= cancelled.load(Ordering::Acquire);
-    report.outcomes.sort_by(|left, right| left.source.cmp(&right.source));
+    report
+        .outcomes
+        .sort_by(|left, right| left.source.cmp(&right.source));
     Ok(report)
 }
 
