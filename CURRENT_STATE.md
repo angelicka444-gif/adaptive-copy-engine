@@ -1,7 +1,7 @@
 # Текущее состояние ACE
 
-**Последняя актуализация:** 2026-12-11  
-**Дата проверки:** 2026-12-11  
+**Последняя актуализация:** 2026-12-22  
+**Дата проверки:** 2026-12-22  
 **Цель:** ACE v1.0.0 — Windows x64 desktop с GUI, Explorer integration и installer до 2026-12-31.  
 **Default branch:** main  
 **Последний подтверждённый main commit на момент записи:** a752ec7faa7514018a90aa2d0077bd615160c162  
@@ -16,8 +16,17 @@ PR #19 (`feat(rust): land verified Rust Planner and Scanner foundation`) сли�
 - Merge commit: `a752ec7faa7514018a90aa2d0077bd615160c162`.
 - Post-merge runs at time of record: Rust CI `48848070442` queued; Repository integrity `48848070357` in progress. Не считать их PASS до завершения.
 
-## Чего в Rust main пока нет
-CopyJob, рабочее копирование файлов/каталогов, CLI, GUI, Explorer context menu/clipboard integration, installer, бинарного релиза и GitHub Release.
+## Работа в PR #22 — CopyJob, GUI и исполнение плана
+
+PR #22 открыт, изменения ещё не находятся в main. В ветке `work/v1.0-copy-core` добавлены:
+- Rust CopyJob с capability-based открытием файлов/каталогов, ограниченным потоком записи, атомарной публикацией без перезаписи, отменой и отказом от symlink/reparse traversal.
+- `parallel_copy`: предварительный обход выбранных файлов и деревьев каталогов, точная сводка количества/размера файлов, вызов `StrategyPlanner`, bounded sync queue, реальные worker threads и ограничение буфера каждого потока долей общего бюджета.
+- GUI использует единый batch executor для выбранных файлов и папок; выводит фактическое количество worker threads и параметры плана, а также результаты по каждому файлу.
+- Добавлены тесты parallel tree copy, сохранения пустых папок, конфликтов без перезаписи, отказа от symlink и предварительной отмены.
+- Физическая топология носителей пока не определяется: endpoints передаются как `Unknown`. Планировщик поэтому выбирает консервативную стратегию, кроме распознанной нагрузки из множества маленьких файлов. Ускорение не заявляется без измерений.
+- Проверки GitHub Actions для итогового HEAD должны быть завершены до объявления реализации проверенной. Не считать queued/in_progress run результатом PASS.
+
+Остаётся вне PR #22: полноценная CLI-интеграция с batch executor, Explorer context menu/clipboard integration, installer, релизный бинарник и GitHub Release.
 
 ## Почему GitHub показывал 0% Rust
 Rust-коммиты существовали на remote branch `rust/strategy-planner-foundation`, однако PR #19 оставался Draft и не был влит. Статистика языков и последняя активность главной страницы опирались на default branch main, где Rust-файлов не было. PR #19 теперь merged; Rust файлы есть в main. Не путать remote branch commits с merged default branch.
