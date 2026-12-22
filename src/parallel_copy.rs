@@ -1,0 +1,499 @@
+use crate::copy_job::copy_file_with_buffer_limit;
+use crate::strategy::{
+    CopyPlan, DeviceEndpoint, HostResources, PlannerLimits, StorageKind, StrategyPlanner,
+    WorkloadClass, WorkloadSummary,
+};
+use std::fs::{self, Metadata};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
+
+const MAX_DIRECTORY_DEPTH: usize = 256;
+const MIN_WORKER_BUFFER_BYTES: u64 = 64 * 1024;
+const MAX_WORKER_BUFFER_BYTES: usize = 8 * 1024 * 1024;
+
+#[derive(Clone, Debug)]
+struct FileTask {
+    source: PathBuf,
+    destination: PathBuf,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FileCopyOutcome {
+    pub source: PathBuf,
+    pub bytes_copied: Option<u64>,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct CopyBatchReport {
+    pub plan: CopyPlan,
+    pub workers_used: u32,
+    pub files_copied: u64,
+    pub directories_created: u64,
+    pub bytes_copied: u64,
+    pub cancelled: bool,
+    pub outcomes: Vec<FileCopyOutcome>,
+}
+
+fn invalid_input(message: &'static str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, message)
+}
+
+fn is_reparse_or_symlink(metadata: &Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        metadata.file_attributes() & 0x0400 != 0
+    }
+    #[cfg(not(windows))]
+    {
+        metadata.file_type().is_symlink()
+    }
+}
+
+fn add_file_to_workload(
+    workload: &mut WorkloadSummary,
+    size: u64,
+    limits: PlannerLimits,
+) -> io::Result<()> {
+    workload.file_count = workload
+        .file_count
+        .checked_add(1)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "file count overflowed"))?;
+    workload.total_bytes = workload
+        .total_bytes
+        .checked_add(size)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "workload size overflowed"))?;
+    if size <= limits.small_file_threshold_bytes {
+        workload.small_file_count = workload
+            .small_file_count
+            .checked_add(1)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "small-file count overflowed"))?;
+    } else if size >= limits.large_file_threshold_bytes {
+        workload.large_file_count = workload
+            .large_file_count
+            .checked_add(1)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "large-file count overflowed"))?;
+    }
+    Ok(())
+}
+
+fn ensure_destination_directory(path: &Path, created: &mut u64) -> io::Result<()> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if is_reparse_or_symlink(&metadata) => Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("destination directory is a link or reparse point: {}", path.display()),
+        )),
+        Ok(metadata) if metadata.is_dir() => Ok(()),
+        Ok(_) => Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            format!("destination entry is not a directory: {}", path.display()),
+        )),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            match fs::create_dir(path) {
+                Ok(()) => {
+                    *created = created.checked_add(1).ok_or_else(|| {
+                        io::Error::new(io::ErrorKind::InvalidData, "directory count overflowed")
+                    })?;
+                    Ok(())
+                }
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                    let metadata = fs::symlink_metadata(path)?;
+                    if is_reparse_or_symlink(&metadata) || !metadata.is_dir() {
+                        return Err(io::Error::new(
+                            io::ErrorKind::PermissionDenied,
+                            format!("destination changed while creating directory: {}", path.display()),
+                        ));
+                    }
+                    Ok(())
+                }
+                Err(error) => Err(error),
+            }
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn collect_node(
+    source: &Path,
+    destination: &Path,
+    depth: usize,
+    cancelled: &AtomicBool,
+    limits: PlannerLimits,
+    tasks: &mut Vec<FileTask>,
+    workload: &mut WorkloadSummary,
+    directories_created: &mut u64,
+) -> io::Result<()> {
+    if cancelled.load(Ordering::Acquire) {
+        return Err(io::Error::new(io::ErrorKind::Interrupted, "copy cancelled"));
+    }
+    if depth > MAX_DIRECTORY_DEPTH {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "directory tree exceeded the maximum supported depth",
+        ));
+    }
+
+    let metadata = fs::symlink_metadata(source)?;
+    if is_reparse_or_symlink(&metadata) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("symbolic links and reparse points are not copied: {}", source.display()),
+        ));
+    }
+
+    if metadata.is_file() {
+        add_file_to_workload(workload, metadata.len(), limits)?;
+        tasks.push(FileTask {
+            source: source.to_path_buf(),
+            destination: destination.to_path_buf(),
+        });
+        return Ok(());
+    }
+
+    if !metadata.is_dir() {
+        return Err(invalid_input("source is not a regular file or directory"));
+    }
+
+    ensure_destination_directory(destination, directories_created)?;
+    for entry in fs::read_dir(source)? {
+        let entry = entry?;
+        let source_child = entry.path();
+        let name = entry.file_name();
+        let destination_child = destination.join(name);
+        collect_node(
+            &source_child,
+            &destination_child,
+            depth + 1,
+            cancelled,
+            limits,
+            tasks,
+            workload,
+            directories_created,
+        )?;
+    }
+    Ok(())
+}
+
+fn host_resources() -> HostResources {
+    let mut system = sysinfo::System::new();
+    system.refresh_memory();
+    let logical_processors = thread::available_parallelism()
+        .map(|count| u32::try_from(count.get()).unwrap_or(u32::MAX))
+        .unwrap_or(1);
+    HostResources {
+        logical_processors,
+        available_memory_bytes: system.available_memory(),
+    }
+}
+
+fn execution_worker_count(plan: &CopyPlan, task_count: usize) -> usize {
+    if task_count == 0 || !plan.has_work {
+        return 0;
+    }
+
+    let requested = if plan.workload == WorkloadClass::ManySmallFiles {
+        plan.metadata_workers
+    } else {
+        plan.io_queue_depth
+    };
+    let io_limit = plan.io_queue_depth.max(1);
+    let memory_limit = (plan.total_buffer_budget_bytes / MIN_WORKER_BUFFER_BYTES).max(1);
+    usize::try_from(requested.max(1).min(io_limit).min(memory_limit))
+        .unwrap_or(1)
+        .min(task_count)
+        .max(1)
+}
+
+/// Copies the selected files and directory trees through the actual StrategyPlanner plan.
+///
+/// The planner's I/O depth bounds both the in-flight queue and worker count. For a
+/// many-small-files workload, metadata_workers is an additional worker cap. Each
+/// worker receives no more than its planned share of the total buffer budget.
+/// Directory discovery and directory creation finish before file data is published.
+pub fn copy_paths_parallel_with_progress<F>(
+    sources: &[PathBuf],
+    destination_root: &Path,
+    cancelled: &AtomicBool,
+    progress: F,
+) -> io::Result<CopyBatchReport>
+where
+    F: Fn(&Path, u64, u64) + Sync,
+{
+    if cancelled.load(Ordering::Acquire) {
+        return Err(io::Error::new(io::ErrorKind::Interrupted, "copy cancelled"));
+    }
+
+    let destination_metadata = fs::symlink_metadata(destination_root)?;
+    if is_reparse_or_symlink(&destination_metadata) || !destination_metadata.is_dir() {
+        return Err(invalid_input("destination must be an existing regular directory"));
+    }
+
+    let limits = PlannerLimits::default();
+    let mut tasks = Vec::<FileTask>::new();
+    let mut workload = WorkloadSummary::default();
+    let mut directories_created = 0_u64;
+
+    for source in sources {
+        let Some(name) = source.file_name() else {
+            return Err(invalid_input("source path must have a final name"));
+        };
+        collect_node(
+            source,
+            &destination_root.join(name),
+            0,
+            cancelled,
+            limits,
+            &mut tasks,
+            &mut workload,
+            &mut directories_created,
+        )?;
+    }
+
+    let unknown_device = DeviceEndpoint {
+        kind: StorageKind::Unknown,
+        physical_id: String::new(),
+    };
+    let plan = StrategyPlanner::build(
+        &unknown_device,
+        &unknown_device,
+        workload,
+        host_resources(),
+        limits,
+    );
+    if !plan.input_valid {
+        return Err(invalid_input("StrategyPlanner rejected inconsistent workload data"));
+    }
+
+    let workers_used = execution_worker_count(&plan, tasks.len());
+    let mut report = CopyBatchReport {
+        plan: plan.clone(),
+        workers_used: u32::try_from(workers_used).unwrap_or(u32::MAX),
+        directories_created,
+        ..CopyBatchReport::default()
+    };
+    if tasks.is_empty() {
+        return Ok(report);
+    }
+
+    let queue_capacity = usize::try_from(plan.io_queue_depth.max(1)).unwrap_or(1);
+    let per_worker_buffer = usize::try_from(plan.buffer_bytes_per_io_slot)
+        .unwrap_or(MAX_WORKER_BUFFER_BYTES)
+        .clamp(MIN_WORKER_BUFFER_BYTES as usize, MAX_WORKER_BUFFER_BYTES);
+
+    let (task_sender, task_receiver) = mpsc::sync_channel::<FileTask>(queue_capacity);
+    let task_receiver = Arc::new(Mutex::new(task_receiver));
+    let (result_sender, result_receiver) =
+        mpsc::channel::<(PathBuf, Result<u64, (io::ErrorKind, String)>)>();
+
+    thread::scope(|scope| {
+        for _ in 0..workers_used {
+            let receiver = Arc::clone(&task_receiver);
+            let result_sender = result_sender.clone();
+            let progress = &progress;
+
+            scope.spawn(move || loop {
+                let task = {
+                    let guard = receiver.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                    guard.recv()
+                };
+                let Ok(task) = task else {
+                    break;
+                };
+
+                let result = if cancelled.load(Ordering::Acquire) {
+                    Err((io::ErrorKind::Interrupted, "copy cancelled".to_owned()))
+                } else {
+                    copy_file_with_buffer_limit(
+                        &task.source,
+                        &task.destination,
+                        cancelled,
+                        per_worker_buffer,
+                        |copied, total| progress(&task.source, copied, total),
+                    )
+                    .map(|report| report.bytes_copied)
+                    .map_err(|error| (error.kind(), error.to_string()))
+                };
+                let _ = result_sender.send((task.source, result));
+            });
+        }
+
+        drop(result_sender);
+        for task in tasks {
+            if cancelled.load(Ordering::Acquire) {
+                break;
+            }
+            if task_sender.send(task).is_err() {
+                break;
+            }
+        }
+        drop(task_sender);
+
+        while let Ok((source, result)) = result_receiver.recv() {
+            match result {
+                Ok(bytes) => {
+                    report.files_copied = report.files_copied.saturating_add(1);
+                    report.bytes_copied = report.bytes_copied.saturating_add(bytes);
+                    report.outcomes.push(FileCopyOutcome {
+                        source,
+                        bytes_copied: Some(bytes),
+                        error: None,
+                    });
+                }
+                Err((io::ErrorKind::Interrupted, _)) => {
+                    report.cancelled = true;
+                }
+                Err((_, message)) => {
+                    report.outcomes.push(FileCopyOutcome {
+                        source,
+                        bytes_copied: None,
+                        error: Some(message),
+                    });
+                }
+            }
+        }
+    });
+
+    report.cancelled |= cancelled.load(Ordering::Acquire);
+    report.outcomes.sort_by(|left, right| left.source.cmp(&right.source));
+    Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static NEXT_TEST_ID: AtomicU64 = AtomicU64::new(0);
+
+    struct TestDir(PathBuf);
+
+    impl TestDir {
+        fn new() -> Self {
+            let id = NEXT_TEST_ID.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "ace-parallel-copy-test-{}-{id}",
+                std::process::id()
+            ));
+            fs::create_dir_all(&path).expect("create test directory");
+            Self(path)
+        }
+
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn strategy_plan_drives_worker_count_and_parallel_tree_copy() {
+        let temp = TestDir::new();
+        let source = temp.path().join("source");
+        let destination = temp.path().join("destination");
+        fs::create_dir_all(source.join("nested/empty")).expect("create source tree");
+        fs::create_dir(&destination).expect("create destination");
+        for index in 0..128 {
+            fs::write(
+                source.join("nested").join(format!("{index:03}.txt")),
+                format!("payload-{index}"),
+            )
+            .expect("write source file");
+        }
+
+        let report = copy_paths_parallel_with_progress(
+            std::slice::from_ref(&source),
+            &destination,
+            &AtomicBool::new(false),
+            |_, _, _| {},
+        )
+        .expect("parallel tree copy");
+
+        assert_eq!(report.files_copied, 128);
+        assert!(report.workers_used >= 1);
+        assert!(report.workers_used <= report.plan.io_queue_depth);
+        assert_eq!(report.outcomes.len(), 128);
+        assert!(destination.join("source/nested/empty").is_dir());
+        for index in 0..128 {
+            let name = format!("{index:03}.txt");
+            assert_eq!(
+                fs::read(source.join("nested").join(&name)).expect("read source"),
+                fs::read(destination.join("source/nested").join(&name)).expect("read copied file")
+            );
+        }
+    }
+
+    #[test]
+    fn batch_copy_reports_conflicts_without_overwriting_existing_data() {
+        let temp = TestDir::new();
+        let source = temp.path().join("source.txt");
+        let destination = temp.path().join("destination");
+        fs::write(&source, b"new data").expect("write source");
+        fs::create_dir(&destination).expect("create destination");
+        fs::write(destination.join("source.txt"), b"keep existing").expect("write existing target");
+
+        let report = copy_paths_parallel_with_progress(
+            std::slice::from_ref(&source),
+            &destination,
+            &AtomicBool::new(false),
+            |_, _, _| {},
+        )
+        .expect("batch should report per-file conflicts");
+
+        assert_eq!(report.files_copied, 0);
+        assert_eq!(report.outcomes.len(), 1);
+        assert!(report.outcomes[0].error.is_some());
+        assert_eq!(
+            fs::read(destination.join("source.txt")).expect("read preserved target"),
+            b"keep existing"
+        );
+    }
+
+    #[test]
+    fn batch_copy_rejects_source_symlinks_and_pre_cancelled_jobs() {
+        let temp = TestDir::new();
+        let source = temp.path().join("source.txt");
+        let destination = temp.path().join("destination");
+        fs::write(&source, b"payload").expect("write source");
+        fs::create_dir(&destination).expect("create destination");
+
+        let cancelled = AtomicBool::new(true);
+        assert_eq!(
+            copy_paths_parallel_with_progress(
+                std::slice::from_ref(&source),
+                &destination,
+                &cancelled,
+                |_, _, _| {},
+            )
+            .expect_err("pre-cancelled batch must fail")
+            .kind(),
+            io::ErrorKind::Interrupted
+        );
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let alias = temp.path().join("source-link.txt");
+            symlink(&source, &alias).expect("create source symlink");
+            assert_eq!(
+                copy_paths_parallel_with_progress(
+                    std::slice::from_ref(&alias),
+                    &destination,
+                    &AtomicBool::new(false),
+                    |_, _, _| {},
+                )
+                .expect_err("source symlink must be rejected")
+                .kind(),
+                io::ErrorKind::PermissionDenied
+            );
+        }
+    }
+}
