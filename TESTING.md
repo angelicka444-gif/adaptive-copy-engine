@@ -1,5 +1,26 @@
 # Тестирование и критерии проверки
 
+## StrategyPlanner execution integration — 2026-12-22 (PR #22)
+
+В PR #22 добавлен batch executor для GUI:
+- workload рассчитывается по реально обнаруженным файлам и размерам;
+- `StrategyPlanner` задаёт глубину bounded I/O queue, число worker threads и долю общего бюджета буферов на поток;
+- файлы из выбранных деревьев выполняются пулом потоков; запись по-прежнему проходит через capability-based CopyJob и атомарную no-overwrite публикацию;
+- результат содержит per-file success/error, фактическое число workers и выбранный план.
+
+Добавлены тесты:
+- `strategy_plan_drives_worker_count_and_parallel_tree_copy` — копирование вложенного дерева и пустых каталогов через executor, проверка количества результатов и фактического worker count;
+- `batch_copy_reports_conflicts_without_overwriting_existing_data` — конфликт назначения отражается как ошибка файла, прежние байты сохраняются;
+- `batch_copy_rejects_source_symlinks_and_pre_cancelled_jobs` — отказ от symlink и отмена до запуска.
+
+Команды обязательной проверки на опубликованном HEAD:
+`cargo fmt --all -- --check`
+`cargo clippy --all-targets --all-features -- -D warnings`
+`cargo test --all-targets`
+`cargo build --release --bins --target x86_64-pc-windows-msvc`
+
+Статус этих команд — только тот, который подтверждён соответствующим GitHub Actions run. До завершения CI они считаются pending, а не PASS. Windows hosted build не равен runtime-проверке на пользовательской Windows 10/11.
+
 ## Общие правила
 
 - Каждый тест должен иметь цель, предварительные условия, точную команду/шаги, окружение и наблюдаемый результат.
