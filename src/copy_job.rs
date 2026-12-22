@@ -183,6 +183,39 @@ pub fn copy_file_with_progress<F>(
 where
     F: FnMut(u64, u64),
 {
+    copy_file_with_progress_limited(source, destination, cancelled, None, &mut progress)
+}
+
+/// Copy a file while respecting the executor's per-worker memory allocation.
+pub(crate) fn copy_file_with_buffer_limit<F>(
+    source: &Path,
+    destination: &Path,
+    cancelled: &AtomicBool,
+    buffer_limit_bytes: usize,
+    mut progress: F,
+) -> io::Result<CopyFileReport>
+where
+    F: FnMut(u64, u64),
+{
+    copy_file_with_progress_limited(
+        source,
+        destination,
+        cancelled,
+        Some(buffer_limit_bytes),
+        &mut progress,
+    )
+}
+
+fn copy_file_with_progress_limited<F>(
+    source: &Path,
+    destination: &Path,
+    cancelled: &AtomicBool,
+    buffer_limit_bytes: Option<usize>,
+    progress: &mut F,
+) -> io::Result<CopyFileReport>
+where
+    F: FnMut(u64, u64),
+{
     let source_name = source
         .file_name()
         .ok_or_else(|| invalid_input("source must name a file"))?;
@@ -210,6 +243,7 @@ where
         destination_name,
         relative_source: Path::new(source_name),
         cancelled,
+        buffer_limit_bytes,
         progress: &mut report_progress,
         report: &mut report,
     }
@@ -369,6 +403,7 @@ struct CopyFileOperation<'a, F> {
     destination_name: &'a OsStr,
     relative_source: &'a Path,
     cancelled: &'a AtomicBool,
+    buffer_limit_bytes: Option<usize>,
     progress: &'a mut F,
     report: &'a mut CopyDirectoryReport,
 }
@@ -385,6 +420,7 @@ where
             destination_name,
             relative_source,
             cancelled,
+            buffer_limit_bytes,
             progress,
             report,
         } = self;
@@ -400,7 +436,11 @@ where
             name: temp_name.clone(),
         };
 
-        let mut buffer = vec![0_u8; planned_buffer_size(initial_length)];
+        let planned_size = planned_buffer_size(initial_length);
+        let buffer_size = buffer_limit_bytes
+            .map(|limit| planned_size.min(limit.max(64 * 1024)))
+            .unwrap_or(planned_size);
+        let mut buffer = vec![0_u8; buffer_size];
         let mut bytes_copied = 0_u64;
         loop {
             if cancelled.load(Ordering::Acquire) {
@@ -534,6 +574,7 @@ where
                 destination_name: &name,
                 relative_source: &relative_path,
                 cancelled,
+                buffer_limit_bytes: None,
                 progress,
                 report,
             }
