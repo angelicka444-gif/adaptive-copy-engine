@@ -278,9 +278,7 @@ fn run_copy_queue(
                 adaptive_copy_engine::strategy::TransferStrategy::IndependentReadWrite => {
                     "раздельные устройства"
                 }
-                adaptive_copy_engine::strategy::TransferStrategy::AsyncPipeline => {
-                    "I/O-конвейер"
-                }
+                adaptive_copy_engine::strategy::TransferStrategy::AsyncPipeline => "I/O-конвейер",
                 adaptive_copy_engine::strategy::TransferStrategy::NetworkBounded => {
                     "ограниченная сетевая очередь"
                 }
