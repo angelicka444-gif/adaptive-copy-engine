@@ -229,6 +229,21 @@ pub struct CopyDirectoryReport {
     pub bytes_copied: u64,
 }
 
+fn checked_next_report_counts(
+    report: &CopyDirectoryReport,
+    bytes_copied: u64,
+) -> io::Result<(u64, u64)> {
+    let files = report
+        .files_copied
+        .checked_add(1)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "file count overflowed"))?;
+    let bytes = report
+        .bytes_copied
+        .checked_add(bytes_copied)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "byte count overflowed"))?;
+    Ok((files, bytes))
+}
+
 struct CapabilityTempGuard<'a> {
     directory: &'a Dir,
     name: OsString,
@@ -421,18 +436,17 @@ where
             return Err(io::Error::new(io::ErrorKind::Interrupted, "copy cancelled"));
         }
 
+        // Validate accounting before publishing the final name: after publication,
+        // reporting must not fail and leave a successful file unaccounted for.
+        let (next_files_copied, next_bytes_copied) =
+            checked_next_report_counts(report, bytes_copied)?;
+
         // Linking the temp name to the final name is atomic and never replaces
         // an existing entry. All names are relative to the opened destination Dir.
         destination_dir.hard_link(&temp_name, destination_dir, Path::new(destination_name))?;
 
-        report.files_copied = report
-            .files_copied
-            .checked_add(1)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "file count overflowed"))?;
-        report.bytes_copied = report
-            .bytes_copied
-            .checked_add(bytes_copied)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "byte count overflowed"))?;
+        report.files_copied = next_files_copied;
+        report.bytes_copied = next_bytes_copied;
         progress(relative_source, bytes_copied, initial_length);
         Ok(())
     }
@@ -655,6 +669,33 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn report_counter_overflow_is_detected_before_publication() {
+        let files_overflow = CopyDirectoryReport {
+            files_copied: u64::MAX,
+            bytes_copied: 0,
+            ..CopyDirectoryReport::default()
+        };
+        assert_eq!(
+            checked_next_report_counts(&files_overflow, 1)
+                .expect_err("file count overflow must be rejected")
+                .kind(),
+            io::ErrorKind::InvalidData
+        );
+
+        let bytes_overflow = CopyDirectoryReport {
+            files_copied: 0,
+            bytes_copied: u64::MAX,
+            ..CopyDirectoryReport::default()
+        };
+        assert_eq!(
+            checked_next_report_counts(&bytes_overflow, 1)
+                .expect_err("byte count overflow must be rejected")
+                .kind(),
+            io::ErrorKind::InvalidData
+        );
     }
 
     #[test]
