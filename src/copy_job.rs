@@ -367,6 +367,11 @@ fn open_or_create_root_directory_no_follow(path: &Path) -> io::Result<(Dir, bool
     Ok((directory, created))
 }
 
+pub(crate) fn ensure_directory_no_follow(path: &Path) -> io::Result<bool> {
+    let (_directory, created) = open_or_create_root_directory_no_follow(path)?;
+    Ok(created)
+}
+
 fn create_capability_temp(
     destination_dir: &Dir,
     destination_name: &OsStr,
