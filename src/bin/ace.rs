@@ -180,3 +180,38 @@ fn main() {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn console_interrupt_sets_flag_and_copy_stops_before_publishing() {
+        let root = std::env::temp_dir().join(format!("ace-cli-cancel-{}", process::id()));
+        fs::create_dir_all(&root).expect("create test directory");
+        let source = root.join("source.bin");
+        let destination = root.join("destination.bin");
+        fs::write(&source, b"payload").expect("write source");
+        CANCELLED.store(false, Ordering::Release);
+
+        #[cfg(windows)]
+        {
+            // SAFETY: invoke the same static callback registered with Win32.
+            assert_eq!(unsafe { console_ctrl_handler(0) }, 1);
+        }
+        #[cfg(unix)]
+        unix_signal_handler(2);
+
+        assert!(CANCELLED.load(Ordering::Acquire));
+        let result = copy_file_with_progress(&source, &destination, &CANCELLED, |_, _| {});
+        assert_eq!(
+            result.expect_err("cancelled copy must stop").kind(),
+            io::ErrorKind::Interrupted
+        );
+        assert!(!destination.exists());
+
+        CANCELLED.store(false, Ordering::Release);
+        fs::remove_dir_all(root).expect("remove test directory");
+    }
+}
