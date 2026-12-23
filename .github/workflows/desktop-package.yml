@@ -302,12 +302,17 @@ jobs:
           if (($clipboardPaths -join "`n") -notmatch [regex]::Escape($sampleFile)) { throw "CF_HDROP did not return selected file path" }
           if (($clipboardPaths -join "`n") -notmatch [regex]::Escape($sourceDir)) { throw "CF_HDROP did not return selected directory path" }
 
-          $pasteProcess = & $startGui -Arguments @("--paste-here", $destination)
-          Start-Sleep -Seconds 3
-          $pasteProcess.Refresh()
-          if ($pasteProcess.HasExited) { throw "Explorer folder-background paste entry point exited immediately" }
-          $pasteProcess.Kill()
-          $pasteProcess.WaitForExit()
+          $pasteProbe = & $gui --probe-paste-here $destination 2>&1
+          if ($LASTEXITCODE -ne 0) { throw "Folder-background paste did not load clipboard and destination: $pasteProbe" }
+          if (($pasteProbe -join "`n") -notmatch [regex]::Escape("destination=$destination")) {
+            throw "Paste-here did not retain the target directory: $pasteProbe"
+          }
+          if (($pasteProbe -join "`n") -notmatch [regex]::Escape("source=$sampleFile")) {
+            throw "Paste-here did not load the selected file from CF_HDROP: $pasteProbe"
+          }
+          if (($pasteProbe -join "`n") -notmatch [regex]::Escape("source=$sourceDir")) {
+            throw "Paste-here did not load the selected folder from CF_HDROP: $pasteProbe"
+          }
 
           # Deliver a real CTRL+BREAK event to a separate console process group.
           # The CLI must exit with 130 and must not publish the destination file.
