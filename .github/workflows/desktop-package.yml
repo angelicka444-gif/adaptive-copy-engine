@@ -277,11 +277,9 @@ jobs:
           # not by launching the executable directly.
           $shell = New-Object -ComObject Shell.Application
           function Invoke-AceExplorerVerb([object]$Item) {
-            $verbs = @($Item.Verbs() | ForEach-Object { $_.Name.Replace("&", "").Trim() })
-            if ($verbs -notcontains "Копировать с помощью ACE") {
-              throw "ACE context verb is not exposed by Explorer. Available verbs: $($verbs -join '; ')"
-            }
-            $Item.InvokeVerb("Копировать с помощью ACE")
+            # InvokeVerb accepts the registered canonical shell verb (registry
+            # subkey), avoiding locale/code-page dependent display-name matching.
+            $Item.InvokeVerb("ACE.Copy")
             $deadline = (Get-Date).AddSeconds(15)
             $launched = $null
             do {
