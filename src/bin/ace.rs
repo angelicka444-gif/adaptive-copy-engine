@@ -1,8 +1,67 @@
 use std::env;
+use std::io;
 use std::path::PathBuf;
 use std::process;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use adaptive_copy_engine::copy_job::{copy_directory, copy_file};
+use adaptive_copy_engine::copy_job::{copy_directory_with_progress, copy_file_with_progress};
+
+static CANCELLED: AtomicBool = AtomicBool::new(false);
+
+#[cfg(windows)]
+unsafe extern "system" {
+    fn SetConsoleCtrlHandler(
+        handler: Option<unsafe extern "system" fn(u32) -> i32>,
+        add: i32,
+    ) -> i32;
+}
+
+#[cfg(windows)]
+unsafe extern "system" fn console_ctrl_handler(event: u32) -> i32 {
+    // CTRL_C_EVENT, CTRL_BREAK_EVENT, CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT,
+    // CTRL_SHUTDOWN_EVENT. Do not perform I/O or cleanup in the OS callback.
+    if matches!(event, 0 | 1 | 2 | 5 | 6) {
+        CANCELLED.store(true, Ordering::Release);
+        1
+    } else {
+        0
+    }
+}
+
+#[cfg(unix)]
+unsafe extern "C" {
+    fn signal(signal_number: i32, handler: usize) -> usize;
+}
+
+#[cfg(unix)]
+extern "C" fn unix_signal_handler(_signal_number: i32) {
+    // Keep the signal handler async-signal-safe: only set an atomic flag.
+    CANCELLED.store(true, Ordering::Release);
+}
+
+fn install_ctrl_handler() -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        // SAFETY: the callback is static, has the Win32 console-handler ABI,
+        // performs only an atomic store, and remains valid for process lifetime.
+        let installed = unsafe { SetConsoleCtrlHandler(Some(console_ctrl_handler), 1) };
+        if installed == 0 {
+            return Err(io::Error::last_os_error());
+        }
+    }
+
+    #[cfg(unix)]
+    {
+        // SAFETY: signal receives a process-lifetime C-ABI callback that only
+        // updates an AtomicBool. SIGINT=2 and SIGTERM=15 on supported Unix OSes.
+        unsafe {
+            signal(2, unix_signal_handler as usize);
+            signal(15, unix_signal_handler as usize);
+        }
+    }
+
+    Ok(())
+}
 
 fn usage() {
     println!("ACE — Adaptive Copy Engine");
@@ -66,19 +125,27 @@ fn main() {
         }
     };
 
+    if let Err(error) = install_ctrl_handler() {
+        eprintln!("Cannot install Ctrl+C handler: {error}");
+        process::exit(1);
+    }
+
+    println!("Copy started. Press Ctrl+C to cancel safely.");
     let result = if source_kind == Some(true) {
-        copy_directory(&source, &destination).map(|report| {
-            println!(
-                "Copied {} files ({} bytes), created {} directories: {} -> {}",
-                report.files_copied,
-                report.bytes_copied,
-                report.directories_created,
-                source.display(),
-                destination.display()
-            );
-        })
+        copy_directory_with_progress(&source, &destination, &CANCELLED, |_, _, _| {}).map(
+            |report| {
+                println!(
+                    "Copied {} files ({} bytes), created {} directories: {} -> {}",
+                    report.files_copied,
+                    report.bytes_copied,
+                    report.directories_created,
+                    source.display(),
+                    destination.display()
+                );
+            },
+        )
     } else {
-        copy_file(&source, &destination).map(|report| {
+        copy_file_with_progress(&source, &destination, &CANCELLED, |_, _| {}).map(|report| {
             println!(
                 "Copied {} bytes: {} -> {}",
                 report.bytes_copied,
@@ -88,11 +155,20 @@ fn main() {
         })
     };
 
+    if CANCELLED.load(Ordering::Acquire) {
+        eprintln!("Copy cancelled. Completed files are preserved; the active temporary file is cleaned up.");
+        process::exit(130);
+    }
+
     match result {
         Ok(()) => {}
         Err(error) => {
+            if error.kind() == io::ErrorKind::Interrupted {
+                eprintln!("Copy cancelled. Completed files are preserved; the active temporary file is cleaned up.");
+                process::exit(130);
+            }
             eprintln!("Copy failed ({}): {}", source.display(), error);
-            process::exit(if error.kind() == std::io::ErrorKind::AlreadyExists {
+            process::exit(if error.kind() == io::ErrorKind::AlreadyExists {
                 2
             } else {
                 1
