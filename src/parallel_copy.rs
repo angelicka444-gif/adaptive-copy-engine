@@ -88,68 +88,65 @@ fn ensure_destination_directory(path: &Path, created: &mut u64) -> io::Result<()
     Ok(())
 }
 
-fn collect_node(
-    source: &Path,
-    destination: &Path,
-    depth: usize,
-    cancelled: &AtomicBool,
+struct TreeCollector<'a> {
+    cancelled: &'a AtomicBool,
     limits: PlannerLimits,
-    tasks: &mut Vec<FileTask>,
-    workload: &mut WorkloadSummary,
-    directories_created: &mut u64,
-) -> io::Result<()> {
-    if cancelled.load(Ordering::Acquire) {
-        return Err(io::Error::new(io::ErrorKind::Interrupted, "copy cancelled"));
-    }
-    if depth > MAX_DIRECTORY_DEPTH {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "directory tree exceeded the maximum supported depth",
-        ));
-    }
+    tasks: Vec<FileTask>,
+    workload: WorkloadSummary,
+    directories_created: u64,
+}
 
-    let metadata = fs::symlink_metadata(source)?;
-    if is_reparse_or_symlink(&metadata) {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            format!(
-                "symbolic links and reparse points are not copied: {}",
-                source.display()
-            ),
-        ));
-    }
+impl TreeCollector<'_> {
+    fn collect_node(
+        &mut self,
+        source: &Path,
+        destination: &Path,
+        depth: usize,
+    ) -> io::Result<()> {
+        if self.cancelled.load(Ordering::Acquire) {
+            return Err(io::Error::new(io::ErrorKind::Interrupted, "copy cancelled"));
+        }
+        if depth > MAX_DIRECTORY_DEPTH {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "directory tree exceeded the maximum supported depth",
+            ));
+        }
 
-    if metadata.is_file() {
-        add_file_to_workload(workload, metadata.len(), limits)?;
-        tasks.push(FileTask {
-            source: source.to_path_buf(),
-            destination: destination.to_path_buf(),
-        });
-        return Ok(());
-    }
+        let metadata = fs::symlink_metadata(source)?;
+        if is_reparse_or_symlink(&metadata) {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!(
+                    "symbolic links and reparse points are not copied: {}",
+                    source.display()
+                ),
+            ));
+        }
 
-    if !metadata.is_dir() {
-        return Err(invalid_input("source is not a regular file or directory"));
-    }
+        if metadata.is_file() {
+            add_file_to_workload(&mut self.workload, metadata.len(), self.limits)?;
+            self.tasks.push(FileTask {
+                source: source.to_path_buf(),
+                destination: destination.to_path_buf(),
+            });
+            return Ok(());
+        }
 
-    ensure_destination_directory(destination, directories_created)?;
-    for entry in fs::read_dir(source)? {
-        let entry = entry?;
-        let source_child = entry.path();
-        let name = entry.file_name();
-        let destination_child = destination.join(name);
-        collect_node(
-            &source_child,
-            &destination_child,
-            depth + 1,
-            cancelled,
-            limits,
-            tasks,
-            workload,
-            directories_created,
-        )?;
+        if !metadata.is_dir() {
+            return Err(invalid_input("source is not a regular file or directory"));
+        }
+
+        ensure_destination_directory(destination, &mut self.directories_created)?;
+        for entry in fs::read_dir(source)? {
+            let entry = entry?;
+            let source_child = entry.path();
+            let name = entry.file_name();
+            let destination_child = destination.join(name);
+            self.collect_node(&source_child, &destination_child, depth + 1)?;
+        }
+        Ok(())
     }
-    Ok(())
 }
 
 fn host_resources() -> HostResources {
@@ -212,25 +209,27 @@ where
     }
 
     let limits = PlannerLimits::default();
-    let mut tasks = Vec::<FileTask>::new();
-    let mut workload = WorkloadSummary::default();
-    let mut directories_created = 0_u64;
+    let mut collector = TreeCollector {
+        cancelled,
+        limits,
+        tasks: Vec::new(),
+        workload: WorkloadSummary::default(),
+        directories_created: 0,
+    };
 
     for source in sources {
         let Some(name) = source.file_name() else {
             return Err(invalid_input("source path must have a final name"));
         };
-        collect_node(
-            source,
-            &destination_root.join(name),
-            0,
-            cancelled,
-            limits,
-            &mut tasks,
-            &mut workload,
-            &mut directories_created,
-        )?;
+        collector.collect_node(source, &destination_root.join(name), 0)?;
     }
+
+    let TreeCollector {
+        tasks,
+        workload,
+        directories_created,
+        ..
+    } = collector;
 
     let unknown_device = DeviceEndpoint {
         kind: StorageKind::Unknown,
