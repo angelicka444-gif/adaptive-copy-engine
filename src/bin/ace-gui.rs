@@ -695,7 +695,10 @@ fn apply_visual_style(ctx: &egui::Context) {
 
 fn main() -> eframe::Result {
     #[cfg(windows)]
-    if std::env::args_os().nth(1).is_some_and(|arg| arg == "--probe-clipboard") {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--probe-clipboard")
+    {
         match read_file_drop_clipboard() {
             Ok(paths) if !paths.is_empty() => {
                 for path in paths {
