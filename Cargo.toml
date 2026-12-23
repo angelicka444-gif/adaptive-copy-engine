@@ -21,6 +21,7 @@ eframe = { version = "0.38.0", default-features = false, features = ["default_fo
 rfd = "0.18.0"
 sysinfo = "0.37"
 cap-std = "=4.0.3"
+cap-primitives = "=4.0.3"
 cap-fs-ext = "=4.0.3"
 
 [target.'cfg(windows)'.dependencies]

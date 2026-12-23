@@ -7,6 +7,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt, OpenOptionsMaybeDirExt};
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, OpenOptions as CapOpenOptions};
+#[cfg(windows)]
+use cap_primitives::fs::OpenOptionsExt as CapOpenOptionsExt;
 
 const COPY_BUFFER_BYTES: usize = 8 * 1024 * 1024;
 const MAX_TEMP_ATTEMPTS: u32 = 128;
@@ -295,6 +297,12 @@ fn open_directory_child_no_follow(parent: &Dir, name: &OsStr) -> io::Result<Dir>
         .read(true)
         .follow(FollowSymlinks::No)
         .maybe_dir(true);
+
+    // cap_std::fs::Dir::from_std_file requires Windows directory handles
+    // to deny FILE_SHARE_DELETE; otherwise an opened ancestor can be renamed
+    // while capability-relative operations still rely on its identity.
+    #[cfg(windows)]
+    options.share_mode(0x0000_0001 | 0x0000_0002); // FILE_SHARE_READ | FILE_SHARE_WRITE
 
     let file = parent.open_with(Path::new(name), &options)?.into_std();
     let metadata = file.metadata()?;
@@ -1135,4 +1143,22 @@ mod tests {
                 .all(|name| !name.to_string_lossy().contains(".ace-tmp-"))
         );
     }
+
+    #[cfg(windows)]
+    #[test]
+    fn opened_directory_handle_blocks_rename_until_dropped() {
+        let temp = TestDir::new();
+        let child = temp.path().join("child");
+        let moved = temp.path().join("moved");
+        fs::create_dir(&child).expect("create child directory");
+
+        let opened = open_absolute_dir_no_follow(&child).expect("open child capability");
+        let error = fs::rename(&child, &moved)
+            .expect_err("an opened capability directory must deny delete/rename sharing");
+        assert_eq!(error.raw_os_error(), Some(32), "expected ERROR_SHARING_VIOLATION");
+
+        drop(opened);
+        fs::rename(&child, &moved).expect("rename should succeed after capability is dropped");
+    }
+
 }
