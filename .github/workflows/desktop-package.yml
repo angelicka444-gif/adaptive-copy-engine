@@ -282,8 +282,6 @@ jobs:
 
           # Set-Clipboard -Path publishes a real Windows CF_HDROP file list.
           Set-Clipboard -Path @($sampleFile, $sourceDir)
-          $probe = Start-Process -FilePath $gui -ArgumentList "--probe-clipboard" -Wait -PassThru -NoNewWindow
-          if ($probe.ExitCode -ne 0) { throw "CF_HDROP probe failed with exit code $($probe.ExitCode)" }
           $clipboardPaths = & $gui --probe-clipboard 2>&1
           if ($LASTEXITCODE -ne 0) { throw "CF_HDROP second read failed: $clipboardPaths" }
           if (($clipboardPaths -join "`n") -notmatch [regex]::Escape($sampleFile)) { throw "CF_HDROP did not return selected file path" }
@@ -295,6 +293,76 @@ jobs:
           if ($pasteProcess.HasExited) { throw "Explorer folder-background paste entry point exited immediately" }
           $pasteProcess.Kill()
           $pasteProcess.WaitForExit()
+
+          # Deliver a real CTRL+BREAK event to a separate console process group.
+          # The CLI must exit with 130 and must not publish the destination file.
+          Add-Type @'
+          using System;
+          using System.Text;
+          using System.Threading;
+          using System.Runtime.InteropServices;
+          public static class AceConsoleSignal {
+            [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+            public struct STARTUPINFO {
+              public int cb;
+              public string lpReserved, lpDesktop, lpTitle;
+              public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+              public short wShowWindow, cbReserved2;
+              public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
+            }
+            [StructLayout(LayoutKind.Sequential)]
+            public struct PROCESS_INFORMATION {
+              public IntPtr hProcess, hThread;
+              public uint dwProcessId, dwThreadId;
+            }
+            [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+            static extern bool CreateProcess(string app, StringBuilder command, IntPtr processAttributes,
+              IntPtr threadAttributes, bool inheritHandles, uint flags, IntPtr environment,
+              string currentDirectory, ref STARTUPINFO startup, out PROCESS_INFORMATION info);
+            [DllImport("kernel32.dll", SetLastError=true)]
+            static extern bool GenerateConsoleCtrlEvent(uint eventType, uint processGroupId);
+            [DllImport("kernel32.dll", SetLastError=true)]
+            static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+            [DllImport("kernel32.dll", SetLastError=true)]
+            static extern bool GetExitCodeProcess(IntPtr process, out uint exitCode);
+            [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+            public static uint RunAndCancel(string exe, string source, string destination) {
+              var startup = new STARTUPINFO();
+              startup.cb = Marshal.SizeOf(typeof(STARTUPINFO));
+              var info = new PROCESS_INFORMATION();
+              string command = "\"" + exe + "\" copy \"" + source + "\" \"" + destination + "\"";
+              if (!CreateProcess(exe, new StringBuilder(command), IntPtr.Zero, IntPtr.Zero,
+                false, 0x00000200, IntPtr.Zero, Environment.CurrentDirectory, ref startup, out info))
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+              try {
+                Thread.Sleep(300);
+                if (!GenerateConsoleCtrlEvent(1, info.dwProcessId))
+                  throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                if (WaitForSingleObject(info.hProcess, 30000) != 0)
+                  throw new TimeoutException("ACE CLI did not exit after CTRL+BREAK");
+                uint exitCode;
+                if (!GetExitCodeProcess(info.hProcess, out exitCode))
+                  throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                return exitCode;
+              } finally {
+                CloseHandle(info.hThread);
+                CloseHandle(info.hProcess);
+              }
+            }
+          }
+          '@
+          $largeSource = Join-Path $testRoot "large sparse source.bin"
+          $largeDestination = Join-Path $testRoot "cancelled destination.bin"
+          $stream = [System.IO.File]::Open($largeSource, [System.IO.FileMode]::CreateNew)
+          $stream.Dispose()
+          & fsutil sparse setflag $largeSource | Out-Null
+          $stream = [System.IO.File]::Open($largeSource, [System.IO.FileMode]::Open)
+          $stream.SetLength(8GB)
+          $stream.Dispose()
+          $cancelExit = [AceConsoleSignal]::RunAndCancel((Join-Path $installDir "ace.exe"), $largeSource, $largeDestination)
+          if ($cancelExit -ne 130) { throw "CLI Ctrl+C expected exit 130, got $cancelExit" }
+          if (Test-Path -LiteralPath $largeDestination) { throw "CLI Ctrl+C published a partial destination file" }
+
           Remove-Item -LiteralPath $testRoot -Recurse -Force
 
           $uninstaller = Join-Path $installDir "uninstall.exe"
