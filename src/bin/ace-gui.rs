@@ -717,6 +717,23 @@ fn main() -> eframe::Result {
         }
     }
 
+    #[cfg(windows)]
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--probe-paste-here")
+    {
+        let app = app_from_command_line();
+        if app.files.is_empty() || app.destination_dir.is_empty() {
+            eprintln!("Paste-here did not load clipboard paths and destination");
+            std::process::exit(5);
+        }
+        println!("destination={}", app.destination_dir);
+        for path in app.files {
+            println!("source={}", path.display());
+        }
+        return Ok(());
+    }
+
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([920.0, 640.0])
