@@ -273,7 +273,7 @@ jobs:
             return [System.Diagnostics.Process]::Start($info)
           }
 
-          $selectionProcess = & $startGui @("--from-explorer", $sampleFile, $sourceDir)
+          $selectionProcess = & $startGui -Arguments @("--from-explorer", $sampleFile, $sourceDir)
           Start-Sleep -Seconds 3
           $selectionProcess.Refresh()
           if ($selectionProcess.HasExited) { throw "Explorer selection entry point exited immediately" }
@@ -289,7 +289,7 @@ jobs:
           if (($clipboardPaths -join "`n") -notmatch [regex]::Escape($sampleFile)) { throw "CF_HDROP did not return selected file path" }
           if (($clipboardPaths -join "`n") -notmatch [regex]::Escape($sourceDir)) { throw "CF_HDROP did not return selected directory path" }
 
-          $pasteProcess = & $startGui @("--paste-here", $destination)
+          $pasteProcess = & $startGui -Arguments @("--paste-here", $destination)
           Start-Sleep -Seconds 3
           $pasteProcess.Refresh()
           if ($pasteProcess.HasExited) { throw "Explorer folder-background paste entry point exited immediately" }
