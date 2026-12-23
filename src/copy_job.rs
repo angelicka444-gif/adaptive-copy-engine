@@ -5,10 +5,10 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt, OpenOptionsMaybeDirExt};
-use cap_std::ambient_authority;
-use cap_std::fs::{Dir, OpenOptions as CapOpenOptions};
 #[cfg(windows)]
 use cap_primitives::fs::OpenOptionsExt as CapOpenOptionsExt;
+use cap_std::ambient_authority;
+use cap_std::fs::{Dir, OpenOptions as CapOpenOptions};
 
 const COPY_BUFFER_BYTES: usize = 8 * 1024 * 1024;
 const MAX_TEMP_ATTEMPTS: u32 = 128;
@@ -1164,5 +1164,4 @@ mod tests {
         drop(opened);
         fs::rename(&child, &moved).expect("rename should succeed after capability is dropped");
     }
-
 }
