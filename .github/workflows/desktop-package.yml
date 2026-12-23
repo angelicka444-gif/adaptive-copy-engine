@@ -253,6 +253,50 @@ jobs:
           $command = (Get-Item -LiteralPath $commandKey).GetValue("")
           if ($command -notmatch "--from-explorer %\*") { throw "Multi-select command does not forward all selected paths: $command" }
 
+          # Exercise the exact GUI entry points with paths containing spaces.
+          # This catches Windows argv quoting regressions beyond registry presence.
+          $testRoot = Join-Path $env:TEMP "ACE Explorer QA"
+          $sourceDir = Join-Path $testRoot "Selected Folder"
+          $destination = Join-Path $testRoot "Paste Destination"
+          New-Item -ItemType Directory -Force $sourceDir, $destination | Out-Null
+          $sampleFile = Join-Path $testRoot "selected file.txt"
+          Set-Content -LiteralPath $sampleFile -Value "ACE Explorer argument test"
+          Set-Content -LiteralPath (Join-Path $sourceDir "nested file.txt") -Value "folder payload"
+
+          $gui = Join-Path $installDir "ace-gui.exe"
+          $startGui = {
+            param([string[]]$Arguments)
+            $info = [System.Diagnostics.ProcessStartInfo]::new()
+            $info.FileName = $gui
+            $info.UseShellExecute = $false
+            foreach ($argument in $Arguments) { [void]$info.ArgumentList.Add($argument) }
+            return [System.Diagnostics.Process]::Start($info)
+          }
+
+          $selectionProcess = & $startGui @("--from-explorer", $sampleFile, $sourceDir)
+          Start-Sleep -Seconds 3
+          $selectionProcess.Refresh()
+          if ($selectionProcess.HasExited) { throw "Explorer selection entry point exited immediately" }
+          $selectionProcess.Kill()
+          $selectionProcess.WaitForExit()
+
+          # Set-Clipboard -Path publishes a real Windows CF_HDROP file list.
+          Set-Clipboard -Path @($sampleFile, $sourceDir)
+          $probe = Start-Process -FilePath $gui -ArgumentList "--probe-clipboard" -Wait -PassThru -NoNewWindow
+          if ($probe.ExitCode -ne 0) { throw "CF_HDROP probe failed with exit code $($probe.ExitCode)" }
+          $clipboardPaths = & $gui --probe-clipboard 2>&1
+          if ($LASTEXITCODE -ne 0) { throw "CF_HDROP second read failed: $clipboardPaths" }
+          if (($clipboardPaths -join "`n") -notmatch [regex]::Escape($sampleFile)) { throw "CF_HDROP did not return selected file path" }
+          if (($clipboardPaths -join "`n") -notmatch [regex]::Escape($sourceDir)) { throw "CF_HDROP did not return selected directory path" }
+
+          $pasteProcess = & $startGui @("--paste-here", $destination)
+          Start-Sleep -Seconds 3
+          $pasteProcess.Refresh()
+          if ($pasteProcess.HasExited) { throw "Explorer folder-background paste entry point exited immediately" }
+          $pasteProcess.Kill()
+          $pasteProcess.WaitForExit()
+          Remove-Item -LiteralPath $testRoot -Recurse -Force
+
           $uninstaller = Join-Path $installDir "uninstall.exe"
           Start-Process -FilePath $uninstaller -ArgumentList "/S" -Wait
           foreach ($key in $keys) {
