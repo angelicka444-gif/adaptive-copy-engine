@@ -6,7 +6,7 @@ concurrency:
 
 on:
   push:
-    branches: [main]
+    branches: [main, "work/v1.0-copy-core"]
     tags: ["v*"]
     paths:
       - "Cargo.toml"
