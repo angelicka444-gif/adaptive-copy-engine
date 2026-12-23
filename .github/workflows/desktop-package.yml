@@ -273,12 +273,29 @@ jobs:
             return [System.Diagnostics.Process]::Start($info)
           }
 
-          $selectionProcess = & $startGui -Arguments @("--from-explorer", $sampleFile, $sourceDir)
-          Start-Sleep -Seconds 3
-          $selectionProcess.Refresh()
-          if ($selectionProcess.HasExited) { throw "Explorer selection entry point exited immediately" }
-          $selectionProcess.Kill()
-          $selectionProcess.WaitForExit()
+          # Invoke the registered static verbs through the Windows Shell COM API,
+          # not by launching the executable directly.
+          $shell = New-Object -ComObject Shell.Application
+          function Invoke-AceExplorerVerb([object]$Item) {
+            $verbs = @($Item.Verbs() | ForEach-Object { $_.Name.Replace("&", "").Trim() })
+            if ($verbs -notcontains "Копировать с помощью ACE") {
+              throw "ACE context verb is not exposed by Explorer. Available verbs: $($verbs -join '; ')"
+            }
+            $Item.InvokeVerb("Копировать с помощью ACE")
+            $deadline = (Get-Date).AddSeconds(15)
+            $launched = $null
+            do {
+              Start-Sleep -Milliseconds 500
+              $launched = Get-CimInstance Win32_Process -Filter "Name='ace-gui.exe'" |
+                Where-Object { $_.CommandLine -like "*--from-explorer*" } |
+                Select-Object -First 1
+            } while (!$launched -and (Get-Date) -lt $deadline)
+            if (!$launched) { throw "Explorer context verb did not launch ACE with --from-explorer" }
+            Stop-Process -Id $launched.ProcessId -Force
+          }
+          $shellFolder = $shell.Namespace($testRoot)
+          Invoke-AceExplorerVerb ($shellFolder.ParseName("selected file.txt"))
+          Invoke-AceExplorerVerb ($shellFolder.ParseName("Selected Folder"))
 
           # Set-Clipboard -Path publishes a real Windows CF_HDROP file list.
           Set-Clipboard -Path @($sampleFile, $sourceDir)
