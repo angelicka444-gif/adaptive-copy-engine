@@ -187,26 +187,103 @@ jobs:
         shell: pwsh
         run: |
           $portable = Join-Path $PWD "dist/ACE-Portable-1.0.0"
-          New-Item -ItemType Directory -Force $portable | Out-Null
+          New-Item -ItemType Directory -Force $portable, "release-assets" | Out-Null
           Copy-Item "target/x86_64-pc-windows-msvc/release/ace-gui.exe" $portable
           Copy-Item "target/x86_64-pc-windows-msvc/release/ace.exe" $portable
           Copy-Item "README.md" $portable
-          Compress-Archive -Path "$portable/*" -DestinationPath "artifacts/ACE-Portable-1.0.0-win-x64.zip" -Force
-          Copy-Item "dist/ACE-Setup-1.0.0.exe" "artifacts/"
-          Get-FileHash "artifacts/ACE-Setup-1.0.0.exe","artifacts/ACE-Portable-1.0.0-win-x64.zip" -Algorithm SHA256 |
+          Compress-Archive -Path "$portable/*" -DestinationPath "release-assets/ACE-Portable-1.0.0-win-x64.zip" -Force
+          Copy-Item "dist/ACE-Setup-1.0.0.exe" "release-assets/"
+          Get-FileHash "release-assets/ACE-Setup-1.0.0.exe","release-assets/ACE-Portable-1.0.0-win-x64.zip" -Algorithm SHA256 |
             ForEach-Object { "$($_.Hash) *$([System.IO.Path]::GetFileName($_.Path))" } |
-            Set-Content "artifacts/SHA256SUMS.txt"
+            Set-Content "release-assets/SHA256SUMS.txt"
+
+      - name: Publish screenshot for inline chat delivery
+        id: publish-screenshot
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const branch = 'ace-gui-screenshots';
+            const image = fs.readFileSync('artifacts/ACE-GUI-Screenshot.png');
+            const blob = await github.rest.git.createBlob({
+              owner, repo, content: image.toString('base64'), encoding: 'base64'
+            });
+
+            let published = false;
+            let lastError;
+            for (let attempt = 0; attempt < 4 && !published; attempt++) {
+              let parentSha = null;
+              try {
+                const current = await github.rest.git.getRef({ owner, repo, ref: `heads/${branch}` });
+                parentSha = current.data.object.sha;
+              } catch (error) {
+                if (error.status !== 404) throw error;
+              }
+
+              const tree = await github.rest.git.createTree({
+                owner, repo,
+                tree: [{
+                  path: 'ACE-GUI-Screenshot.png',
+                  mode: '100644',
+                  type: 'blob',
+                  sha: blob.data.sha
+                }]
+              });
+              const commit = await github.rest.git.createCommit({
+                owner, repo,
+                message: `ci: publish ACE GUI screenshot (run ${context.runId})`,
+                tree: tree.data.sha,
+                parents: parentSha ? [parentSha] : []
+              });
+
+              try {
+                if (parentSha) {
+                  await github.rest.git.updateRef({
+                    owner, repo, ref: `heads/${branch}`,
+                    sha: commit.data.sha, force: false
+                  });
+                } else {
+                  await github.rest.git.createRef({
+                    owner, repo, ref: `refs/heads/${branch}`,
+                    sha: commit.data.sha
+                  });
+                }
+                published = true;
+              } catch (error) {
+                lastError = error;
+                if (![409, 422].includes(error.status)) throw error;
+              }
+            }
+            if (!published) throw new Error(`Could not publish screenshot after safe retries: ${lastError}`);
+
+            const url = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/ACE-GUI-Screenshot.png?run=${context.runId}`;
+            core.setOutput('url', url);
+            await core.summary
+              .addHeading('ACE GUI screenshot')
+              .addRaw(`<img src="${url}" alt="ACE GUI screenshot captured from the running Windows app" width="920" />`)
+              .addBreak()
+              .addLink('Open the original PNG', url)
+              .write();
 
       - name: Upload Windows release assets
         uses: actions/upload-artifact@v4
         with:
           name: ACE-Windows-x64
-          path: artifacts/*
+          path: release-assets/*
+          if-no-files-found: error
+
+      - name: Upload standalone GUI screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: ACE-GUI-Screenshot
+          path: artifacts/ACE-GUI-Screenshot.png
           if-no-files-found: error
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/*
+          files: release-assets/*
           generate_release_notes: true
