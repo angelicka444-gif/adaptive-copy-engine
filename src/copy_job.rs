@@ -1155,7 +1155,11 @@ mod tests {
         let opened = open_absolute_dir_no_follow(&child).expect("open child capability");
         let error = fs::rename(&child, &moved)
             .expect_err("an opened capability directory must deny delete/rename sharing");
-        assert_eq!(error.raw_os_error(), Some(32), "expected ERROR_SHARING_VIOLATION");
+        assert_eq!(
+            error.raw_os_error(),
+            Some(32),
+            "expected ERROR_SHARING_VIOLATION"
+        );
 
         drop(opened);
         fs::rename(&child, &moved).expect("rename should succeed after capability is dropped");
