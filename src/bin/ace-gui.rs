@@ -694,6 +694,26 @@ fn apply_visual_style(ctx: &egui::Context) {
 }
 
 fn main() -> eframe::Result {
+    #[cfg(windows)]
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "--probe-clipboard") {
+        match read_file_drop_clipboard() {
+            Ok(paths) if !paths.is_empty() => {
+                for path in paths {
+                    println!("{}", path.display());
+                }
+                return Ok(());
+            }
+            Ok(_) => {
+                eprintln!("CF_HDROP clipboard contains no paths");
+                std::process::exit(3);
+            }
+            Err(error) => {
+                eprintln!("Cannot read CF_HDROP clipboard: {error}");
+                std::process::exit(4);
+            }
+        }
+    }
+
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([920.0, 640.0])
