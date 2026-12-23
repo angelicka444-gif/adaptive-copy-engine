@@ -450,6 +450,63 @@ jobs:
             ForEach-Object { "$($_.Hash) *$([System.IO.Path]::GetFileName($_.Path))" } |
             Set-Content "release-assets/SHA256SUMS.txt"
 
+      - name: Commit temporary release files to repository branch
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/work/v1.0-copy-core'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const branch = 'temporary-release-files';
+            const files = [
+              'ACE-Setup-1.0.0.exe',
+              'ACE-Portable-1.0.0-win-x64.zip',
+              'SHA256SUMS.txt'
+            ];
+            const entries = [];
+            for (const name of files) {
+              const content = fs.readFileSync(`release-assets/${name}`);
+              const blob = await github.rest.git.createBlob({
+                owner, repo, content: content.toString('base64'), encoding: 'base64'
+              });
+              entries.push({ path: `release/${name}`, mode: '100644', type: 'blob', sha: blob.data.sha });
+            }
+
+            let parentSha = context.sha;
+            let baseTreeSha;
+            try {
+              const current = await github.rest.git.getRef({ owner, repo, ref: `heads/${branch}` });
+              parentSha = current.data.object.sha;
+            } catch (error) {
+              if (error.status !== 404) throw error;
+            }
+            const parent = await github.rest.git.getCommit({ owner, repo, commit_sha: parentSha });
+            baseTreeSha = parent.data.tree.sha;
+            const tree = await github.rest.git.createTree({
+              owner, repo, base_tree: baseTreeSha, tree: entries
+            });
+            const commit = await github.rest.git.createCommit({
+              owner, repo,
+              message: `build(release): publish temporary Windows v1.0.0 files (run ${context.runId})`,
+              tree: tree.data.sha,
+              parents: [parentSha]
+            });
+
+            try {
+              await github.rest.git.getRef({ owner, repo, ref: `heads/${branch}` });
+              await github.rest.git.updateRef({
+                owner, repo, ref: `heads/${branch}`,
+                sha: commit.data.sha, force: false
+              });
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              await github.rest.git.createRef({
+                owner, repo, ref: `refs/heads/${branch}`, sha: commit.data.sha
+              });
+            }
+            core.notice(`Temporary release files committed to ${branch}: ${commit.data.sha}`);
+
       - name: Upload Windows release assets
         uses: actions/upload-artifact@v4
         with:
