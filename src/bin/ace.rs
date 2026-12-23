@@ -167,8 +167,8 @@ fn main() {
         Err(error) => {
             if error.kind() == io::ErrorKind::Interrupted {
                 eprintln!(
-            "Copy cancelled. Completed files are preserved; the active temporary file is cleaned up."
-        );
+                    "Copy cancelled. Completed files are preserved; the active temporary file is cleaned up."
+                );
                 process::exit(130);
             }
             eprintln!("Copy failed ({}): {}", source.display(), error);
