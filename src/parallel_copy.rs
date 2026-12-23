@@ -176,8 +176,11 @@ fn execution_worker_count(plan: &CopyPlan, task_count: usize) -> usize {
     };
     let io_limit = plan.io_queue_depth.max(1);
     let memory_limit = (plan.total_buffer_budget_bytes / MIN_WORKER_BUFFER_BYTES).max(1);
-    usize::try_from(requested.max(1).min(io_limit).min(memory_limit))
-        .unwrap_or(1)
+    let planned_workers = u64::from(requested.max(1))
+        .min(u64::from(io_limit))
+        .min(memory_limit);
+    usize::try_from(planned_workers)
+        .unwrap_or(usize::MAX)
         .min(task_count)
         .max(1)
 }
