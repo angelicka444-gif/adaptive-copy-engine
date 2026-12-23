@@ -97,12 +97,7 @@ struct TreeCollector<'a> {
 }
 
 impl TreeCollector<'_> {
-    fn collect_node(
-        &mut self,
-        source: &Path,
-        destination: &Path,
-        depth: usize,
-    ) -> io::Result<()> {
+    fn collect_node(&mut self, source: &Path, destination: &Path, depth: usize) -> io::Result<()> {
         if self.cancelled.load(Ordering::Acquire) {
             return Err(io::Error::new(io::ErrorKind::Interrupted, "copy cancelled"));
         }
