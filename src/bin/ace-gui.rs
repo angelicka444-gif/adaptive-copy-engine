@@ -1,3 +1,5 @@
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+
 use std::path::PathBuf;
 #[cfg(windows)]
 use std::process::Command;
@@ -30,7 +32,9 @@ enum WorkerEvent {
     },
     Plan(CopyExecutionPlan),
     Executor(CopyExecutionState),
-    Summary { description: String },
+    Summary {
+        description: String,
+    },
     Cancelled,
     Finished,
 }
@@ -114,12 +118,7 @@ fn registry_value(key: &str, value: &str) -> Option<String> {
 
 #[cfg(windows)]
 fn registry_default(key: &str) -> Option<String> {
-    run_registry_command(&[
-        "query".to_owned(),
-        key.to_owned(),
-        "/ve".to_owned(),
-    ])
-    .ok()
+    run_registry_command(&["query".to_owned(), key.to_owned(), "/ve".to_owned()]).ok()
 }
 
 #[cfg(windows)]
@@ -127,31 +126,28 @@ fn registry_key_exists(key: &str) -> bool {
     run_registry_command(&["query".to_owned(), key.to_owned()]).is_ok()
 }
 
-#[cfg(windows)]
-fn is_ace_registry_entry(key: &str, expected_command: &str, executable: &str) -> bool {
-    if registry_value(key, "ACE.Owner")
-        .is_some_and(|text| text.contains(ACE_REGISTRY_OWNER))
-    {
-        return true;
-    }
-
-    let command_key = format!("{key}\\command");
-    registry_default(&command_key).is_some_and(|text| {
-        text.to_lowercase().contains(&executable.to_lowercase())
-            && text.to_lowercase().contains(&expected_command.to_lowercase())
-    })
+fn is_ace_registry_command_text(text: &str, expected_command: &str) -> bool {
+    let normalized = text.to_lowercase();
+    normalized.contains("ace-gui.exe")
+        && normalized.contains(&expected_command.to_lowercase())
 }
 
 #[cfg(windows)]
-fn is_ace_registry_active(key: &str, expected_command: &str, executable: &str) -> bool {
-    if !is_ace_registry_entry(key, expected_command, executable) {
-        return false;
-    }
+fn is_ace_registry_command(key: &str, expected_command: &str) -> bool {
     let command_key = format!("{key}\\command");
-    registry_default(&command_key).is_some_and(|text| {
-        text.to_lowercase().contains(&executable.to_lowercase())
-            && text.to_lowercase().contains(&expected_command.to_lowercase())
-    })
+    registry_default(&command_key)
+        .is_some_and(|text| is_ace_registry_command_text(&text, expected_command))
+}
+
+#[cfg(windows)]
+fn is_ace_registry_entry(key: &str, expected_command: &str, _executable: &str) -> bool {
+    registry_value(key, "ACE.Owner").is_some_and(|text| text.contains(ACE_REGISTRY_OWNER))
+        || is_ace_registry_command(key, expected_command)
+}
+
+#[cfg(windows)]
+fn is_ace_registry_active(key: &str, expected_command: &str, _executable: &str) -> bool {
+    is_ace_registry_command(key, expected_command)
 }
 
 #[cfg(windows)]
@@ -252,15 +248,21 @@ fn remove_explorer_integration() -> Result<(), String> {
         .to_string();
 
     for (key, expected_command, _) in explorer_registry_keys() {
-        if !registry_key_exists(key)
-            || !is_ace_registry_entry(key, expected_command, &executable)
-        {
+        if !registry_key_exists(key) || !is_ace_registry_entry(key, expected_command, &executable) {
             continue;
         }
 
-        // Delete only ACE values and its exact command value; preserve other
-        // shell entries and any unrelated values/subkeys under these registry keys.
-        for name in ["MUIVerb", "Icon", "MultiSelectModel", "ACE.Owner"] {
+        let command_key = format!("{key}\\command");
+        let command_is_ace = is_ace_registry_command(key, expected_command);
+        let command_is_foreign = registry_default(&command_key).is_some() && !command_is_ace;
+        if command_is_foreign {
+            continue;
+        }
+
+        // Remove only ACE's values. Keep ACE.Owner as a durable ownership marker:
+        // it allows a later reinstall to reuse the inert key without claiming a
+        // pre-existing third-party shell key.
+        for name in ["MUIVerb", "Icon", "MultiSelectModel"] {
             if registry_value(key, name).is_some() {
                 run_registry_command(&[
                     "delete".to_owned(),
@@ -272,11 +274,7 @@ fn remove_explorer_integration() -> Result<(), String> {
             }
         }
 
-        let command_key = format!("{key}\\command");
-        if registry_default(&command_key).is_some_and(|text| {
-            text.to_lowercase().contains(&executable.to_lowercase())
-                && text.to_lowercase().contains(&expected_command.to_lowercase())
-        }) {
+        if command_is_ace {
             run_registry_command(&[
                 "delete".to_owned(),
                 command_key,
@@ -375,7 +373,8 @@ impl AceApp {
         }
         #[cfg(not(windows))]
         {
-            self.integration_status = "Управление интеграцией доступно только в Windows.".to_owned();
+            self.integration_status =
+                "Управление интеграцией доступно только в Windows.".to_owned();
         }
     }
 
@@ -608,7 +607,7 @@ impl eframe::App for AceApp {
                                 .color(egui::Color32::WHITE),
                         );
                         ui.label(
-                            egui::RichText::new("Adaptive Copy Engine  /  Копирование файлов")
+                            egui::RichText::new(format!("Adaptive Copy Engine  /  Копирование файлов  ·  v{}", env!("CARGO_PKG_VERSION")))
                                 .size(12.5)
                                 .color(muted),
                         );
@@ -1018,13 +1017,27 @@ fn plan_rationale(plan: &adaptive_copy_engine::strategy::CopyPlan) -> &'static s
     use adaptive_copy_engine::strategy::TransferStrategy as S;
     match plan.strategy {
         S::NoOp => "Файлы для копирования не найдены.",
-        S::SameSpindleStaged => "Источник и назначение используют один физический HDD. Последовательная очередь снижает конкуренцию за перемещение головок.",
-        S::SameDeviceBounded => "Источник и назначение находятся на одном физическом устройстве. Неглубокая очередь ограничивает конкуренцию за I/O.",
-        S::IndependentReadWrite => "Устройства чтения и записи определены как разные HDD. Выбрано ограниченное перекрытие чтения и записи.",
-        S::AsyncPipeline => "Для SSD выбран ограниченный I/O-конвейер. Это решение планировщика, а не гарантия ускорения.",
-        S::NetworkBounded => "Обнаружен сетевой endpoint. Параллельность ограничена для более предсказуемой нагрузки.",
-        S::MetadataBounded => "В предварительном обходе преобладают мелкие файлы. План ограничивает метаданные и количество параллельных операций.",
-        S::ConservativeSingleQueue => "Тип и физическая топология накопителей неизвестны. Применена одна ограниченная очередь без предположений о дисках.",
+        S::SameSpindleStaged => {
+            "Источник и назначение используют один физический HDD. Последовательная очередь снижает конкуренцию за перемещение головок."
+        }
+        S::SameDeviceBounded => {
+            "Источник и назначение находятся на одном физическом устройстве. Неглубокая очередь ограничивает конкуренцию за I/O."
+        }
+        S::IndependentReadWrite => {
+            "Устройства чтения и записи определены как разные HDD. Выбрано ограниченное перекрытие чтения и записи."
+        }
+        S::AsyncPipeline => {
+            "Для SSD выбран ограниченный I/O-конвейер. Это решение планировщика, а не гарантия ускорения."
+        }
+        S::NetworkBounded => {
+            "Обнаружен сетевой endpoint. Параллельность ограничена для более предсказуемой нагрузки."
+        }
+        S::MetadataBounded => {
+            "В предварительном обходе преобладают мелкие файлы. План ограничивает метаданные и количество параллельных операций."
+        }
+        S::ConservativeSingleQueue => {
+            "Тип и физическая топология накопителей неизвестны. Применена одна ограниченная очередь без предположений о дисках."
+        }
     }
 }
 
@@ -1078,6 +1091,33 @@ fn apply_visual_style(ctx: &egui::Context) {
 }
 
 fn main() -> eframe::Result {
+    #[cfg(windows)]
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--integration-self-test")
+    {
+        let result = (|| -> Result<(), String> {
+            install_explorer_integration()?;
+            if explorer_integration_count() != 3 {
+                return Err("integration install did not activate all three Explorer verbs".to_owned());
+            }
+            remove_explorer_integration()?;
+            if explorer_integration_count() != 0 {
+                return Err("integration removal left an active Explorer verb".to_owned());
+            }
+            install_explorer_integration()?;
+            if explorer_integration_count() != 3 {
+                return Err("integration reinstall did not reactivate all three Explorer verbs".to_owned());
+            }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            eprintln!("{error}");
+            std::process::exit(10);
+        }
+        return Ok(());
+    }
+
     #[cfg(windows)]
     if std::env::args_os()
         .nth(1)
@@ -1136,4 +1176,34 @@ fn main() -> eframe::Result {
             Ok(Box::new(initial_app))
         }),
     )
+}
+
+
+#[cfg(test)]
+mod registry_command_tests {
+    use super::is_ace_registry_command_text;
+
+    #[test]
+    fn recognizes_ace_file_and_folder_commands() {
+        assert!(is_ace_registry_command_text(
+            r#""C:\Program Files\ACE\ace-gui.exe" --from-explorer %*"#,
+            "--from-explorer %*"
+        ));
+        assert!(is_ace_registry_command_text(
+            r#""C:\Program Files\ACE\ace-gui.exe" --paste-here %V"#,
+            "--paste-here %V"
+        ));
+    }
+
+    #[test]
+    fn rejects_foreign_and_malformed_commands() {
+        assert!(!is_ace_registry_command_text(
+            r#""C:\Other\not-ace.exe" --from-explorer %*"#,
+            "--from-explorer %*"
+        ));
+        assert!(!is_ace_registry_command_text(
+            r#""C:\Program Files\ACE\ace-gui.exe" --paste-here %V"#,
+            "--from-explorer %*"
+        ));
+    }
 }

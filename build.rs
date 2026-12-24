@@ -5,17 +5,17 @@ fn main() {
         return;
     }
 
-    // The GUI is a Windows-subsystem application: launching it from Explorer or Start
-    // must never create/attach a visible console. The separate ace CLI keeps the
-    // default console subsystem because this linker argument is scoped to ace-gui.
-    println!("cargo:rustc-link-arg-bin=ace-gui=/SUBSYSTEM:WINDOWS");
-
+    let version = std::env::var("CARGO_PKG_VERSION")
+        .expect("Cargo must provide the package version");
+    let file_version = format!("{version}.0");
     let mut resources = winresource::WindowsResource::new();
     resources
         .set_icon("assets/ace.ico")
         .set("FileDescription", "ACE — Adaptive Copy Engine")
         .set("ProductName", "ACE — Adaptive Copy Engine")
-        .set("OriginalFilename", "ace-gui.exe");
+        .set("OriginalFilename", "ace-gui.exe")
+        .set("FileVersion", &file_version)
+        .set("ProductVersion", &file_version);
     resources
         .compile()
         .expect("failed to embed the ACE Windows icon resource");

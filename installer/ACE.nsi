@@ -2,7 +2,7 @@ Unicode true
 !include "MUI2.nsh"
 
 !ifndef PRODUCT_VERSION
-  !define PRODUCT_VERSION "1.0.0"
+  !error "PRODUCT_VERSION must be provided from Cargo.toml"
 !endif
 
 Name "ACE — Adaptive Copy Engine"

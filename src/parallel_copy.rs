@@ -38,7 +38,6 @@ pub struct CopyBatchReport {
     pub outcomes: Vec<FileCopyOutcome>,
 }
 
-
 /// Immutable snapshot of the real plan selected immediately before file workers start.
 #[derive(Clone, Debug)]
 pub struct CopyExecutionPlan {
@@ -295,13 +294,7 @@ where
         physical_id: String::new(),
     };
     let host = host_resources();
-    let plan = StrategyPlanner::build(
-        &unknown_device,
-        &unknown_device,
-        workload,
-        host,
-        limits,
-    );
+    let plan = StrategyPlanner::build(&unknown_device, &unknown_device, workload, host, limits);
     if !plan.input_valid {
         return Err(invalid_input(
             "StrategyPlanner rejected inconsistent workload data",
@@ -342,6 +335,7 @@ where
         mpsc::channel::<(PathBuf, Result<u64, (io::ErrorKind, String)>)>();
     let active_workers = AtomicUsize::new(0);
     let queued_tasks = AtomicUsize::new(0);
+    let queue_state_lock = Mutex::new(());
     notify_execution_state(
         &on_state,
         &active_workers,
@@ -358,6 +352,7 @@ where
             let on_state = &on_state;
             let active_workers_ref = &active_workers;
             let queued_tasks_ref = &queued_tasks;
+            let queue_state_lock_ref = &queue_state_lock;
 
             scope.spawn(move || {
                 loop {
@@ -371,8 +366,13 @@ where
                         break;
                     };
 
-                    queued_tasks.fetch_sub(1, Ordering::AcqRel);
-                    active_workers.fetch_add(1, Ordering::AcqRel);
+                    {
+                        let _state_guard = queue_state_lock_ref
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner());
+                        queued_tasks_ref.fetch_sub(1, Ordering::AcqRel);
+                        active_workers_ref.fetch_add(1, Ordering::AcqRel);
+                    }
                     notify_execution_state(
                         on_state,
                         active_workers_ref,
@@ -395,7 +395,7 @@ where
                         .map_err(|error| (error.kind(), error.to_string()))
                     };
                     let _ = result_sender.send((task.source, result));
-                    active_workers.fetch_sub(1, Ordering::AcqRel);
+                    active_workers_ref.fetch_sub(1, Ordering::AcqRel);
                     notify_execution_state(
                         on_state,
                         active_workers_ref,
@@ -412,7 +412,18 @@ where
             if cancelled.load(Ordering::Acquire) {
                 break;
             }
-            queued_tasks.fetch_add(1, Ordering::AcqRel);
+            let sent = {
+                let _state_guard = queue_state_lock
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                match task_sender.send(task) {
+                    Ok(()) => {
+                        queued_tasks.fetch_add(1, Ordering::AcqRel);
+                        true
+                    }
+                    Err(_) => false,
+                }
+            };
             notify_execution_state(
                 &on_state,
                 &active_workers,
@@ -420,15 +431,7 @@ where
                 workers_used,
                 queue_capacity,
             );
-            if task_sender.send(task).is_err() {
-                queued_tasks.fetch_sub(1, Ordering::AcqRel);
-                notify_execution_state(
-                    &on_state,
-                    &active_workers,
-                    &queued_tasks,
-                    workers_used,
-                    queue_capacity,
-                );
+            if !sent {
                 break;
             }
         }
@@ -540,6 +543,48 @@ mod tests {
                 fs::read(destination.join("source/nested").join(&name)).expect("read copied file")
             );
         }
+    }
+
+    #[test]
+    fn observer_reports_plan_live_workers_and_bounded_queue_state() {
+        let temp = TestDir::new();
+        let source = temp.path().join("source");
+        let destination = temp.path().join("destination");
+        fs::create_dir_all(&source).expect("create source");
+        fs::create_dir(&destination).expect("create destination");
+        for index in 0..64 {
+            fs::write(
+                source.join(format!("{index:03}.txt")),
+                vec![index as u8; 128 * 1024],
+            )
+            .expect("write source file");
+        }
+
+        let plans = Mutex::new(Vec::new());
+        let states = Mutex::new(Vec::new());
+        let report = copy_paths_parallel_with_observer(
+            std::slice::from_ref(&source),
+            &destination,
+            &AtomicBool::new(false),
+            |_, _, _| {},
+            |plan| plans.lock().expect("lock plans").push(plan.clone()),
+            |state| states.lock().expect("lock states").push(state),
+        )
+        .expect("parallel copy with observer");
+
+        let plans = plans.into_inner().expect("take plans");
+        let states = states.into_inner().expect("take states");
+        assert_eq!(plans.len(), 1);
+        assert_eq!(plans[0].file_count, 64);
+        assert_eq!(plans[0].planned_workers, report.workers_used as usize);
+        assert!(plans[0].per_worker_buffer_bytes > 0);
+        assert_eq!(report.files_copied, 64);
+        assert!(states.iter().any(|state| state.active_workers > 0));
+        assert!(states
+            .iter()
+            .all(|state| state.queued_tasks <= state.queue_capacity));
+        assert_eq!(states.last().map(|state| state.active_workers), Some(0));
+        assert_eq!(states.last().map(|state| state.queued_tasks), Some(0));
     }
 
     #[test]
