@@ -93,3 +93,10 @@
 ## Публикация бинарников
 
 Workflow настроен на сборку и временную публикацию без проверок по указанию владельца. До подтверждения завершения workflow и обновления файлов в `temporary-release-files` бинарная публикация имеет статус **ожидается**. Пакет, если workflow завершится успешно, будет непроверенным. Полноценный GitHub Release/tag не создан.
+
+
+## QA / version status update — 2026-12-24
+
+Единый источник версии продукта — Cargo.toml = `1.0.1`; правила описаны в [VERSIONING.md](VERSIONING.md). Полная Windows QA workflow восстановлена: fmt, Clippy, tests, PE icon/subsystem/version audit, GUI launch, NSIS install/uninstall, Explorer registry lifecycle, Shell COM verbs, CF_HDROP file-backed probes and CLI cancellation.
+
+REQ-017…REQ-021 остаются в статусе **QA pending** до окончания Actions на точном HEAD и появления актуальных installer/portable assets. Старые бинарники 1.0.0 не содержат исправлений от 24 декабря и не должны считаться результатом текущей работы.
