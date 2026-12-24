@@ -322,6 +322,22 @@ jobs:
         shell: pwsh
         run: |
           $setup = Join-Path $PWD "dist/ACE-Setup-$env:ACE_VERSION.exe"
+          # A third-party shell handler must block setup without being overwritten.
+          $foreignKey = "HKCU:\Software\Classes\Directory\Background\shell\ACE.Paste"
+          $foreignCommandKey = Join-Path $foreignKey "command"
+          New-Item -Path $foreignCommandKey -Force | Out-Null
+          New-ItemProperty -Path $foreignKey -Name "MUIVerb" -Value "Foreign QA Handler" -PropertyType String -Force | Out-Null
+          $foreignCommand = '"' + $env:SystemRoot + '\System32\notepad.exe" %V'
+          Set-Item -Path $foreignCommandKey -Value $foreignCommand
+          $blockedInstall = Start-Process -FilePath $setup -ArgumentList "/S" -PassThru -Wait
+          if ($blockedInstall.ExitCode -eq 0) { throw "Setup accepted a foreign Explorer registration" }
+          $afterBlockedCommand = (Get-Item -LiteralPath $foreignCommandKey).GetValue("")
+          if ($afterBlockedCommand -ne $foreignCommand) { throw "Setup overwrote a foreign Explorer command" }
+          if (Test-Path (Join-Path $env:LOCALAPPDATA "Programs/ACE")) {
+            throw "Setup partially installed ACE after detecting a foreign shell handler"
+          }
+          Remove-Item -LiteralPath $foreignKey -Recurse -Force
+
           Start-Process -FilePath $setup -ArgumentList "/S" -Wait
           $installDir = Join-Path $env:LOCALAPPDATA "Programs/ACE"
           if (!(Test-Path (Join-Path $installDir "ace-gui.exe"))) { throw "GUI binary was not installed" }
@@ -537,11 +553,33 @@ jobs:
 
           Remove-Item -LiteralPath $testRoot -Recurse -Force
 
+          # Preserve unrelated data placed under an ACE-owned shell key.
+          $foreignChild = "$($keys[0])\ThirdPartySentinel"
+          New-Item -LiteralPath $foreignChild -Force | Out-Null
+          New-ItemProperty -LiteralPath $keys[0] -Name "ThirdPartyValue" -Value "preserve" -PropertyType String -Force | Out-Null
+          New-ItemProperty -LiteralPath $foreignChild -Name "Marker" -Value "preserve" -PropertyType String -Force | Out-Null
+
           $uninstaller = Join-Path $installDir "uninstall.exe"
           Start-Process -FilePath $uninstaller -ArgumentList "/S" -Wait
-          foreach ($key in $keys) {
-            if (Test-Path -LiteralPath $key) { throw "Explorer key remained after uninstall: $key" }
+          if (!(Test-Path -LiteralPath $keys[0])) { throw "Uninstaller removed a key containing third-party data" }
+          if ((Get-Item -LiteralPath $keys[0]).GetValue("ThirdPartyValue") -ne "preserve") {
+            throw "Uninstaller removed a third-party registry value"
           }
+          if ((Get-Item -LiteralPath $foreignChild).GetValue("Marker") -ne "preserve") {
+            throw "Uninstaller removed a third-party registry subkey"
+          }
+          foreach ($name in @("ACE.Owner", "MUIVerb", "Icon", "MultiSelectModel")) {
+            if ((Get-Item -LiteralPath $keys[0]).GetValue($name) -ne $null) {
+              throw "ACE registry value remained after uninstall: $name"
+            }
+          }
+          foreach ($key in @($keys[1], $keys[2])) {
+            if (Test-Path -LiteralPath $key) { throw "Empty ACE Explorer key remained after uninstall: $key" }
+          }
+          if (Test-Path -LiteralPath "$($keys[0])\command") {
+            throw "ACE command subkey remained after uninstall"
+          }
+          Remove-Item -LiteralPath $keys[0] -Recurse -Force
           if (Test-Path $installDir) { throw "Install directory remained after uninstall" }
 
       - name: Prepare portable ZIP and checksums

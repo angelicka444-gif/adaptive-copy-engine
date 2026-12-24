@@ -132,6 +132,18 @@ fn is_ace_registry_command_text(text: &str, expected_command: &str) -> bool {
     normalized.contains("ace-gui.exe") && normalized.contains(&expected_command.to_lowercase())
 }
 
+#[cfg(any(windows, test))]
+fn registry_command_targets_executable(
+    text: &str,
+    expected_command: &str,
+    executable: &str,
+) -> bool {
+    let normalized = text.to_lowercase().replace('/', "\\");
+    let expected_executable = executable.to_lowercase().replace('/', "\\");
+    normalized.contains(&expected_executable)
+        && normalized.contains(&expected_command.to_lowercase())
+}
+
 #[cfg(windows)]
 fn is_ace_registry_command(key: &str, expected_command: &str) -> bool {
     let command_key = format!("{key}\\command");
@@ -146,8 +158,11 @@ fn is_ace_registry_entry(key: &str, expected_command: &str, _executable: &str) -
 }
 
 #[cfg(windows)]
-fn is_ace_registry_active(key: &str, expected_command: &str, _executable: &str) -> bool {
-    is_ace_registry_command(key, expected_command)
+fn is_ace_registry_active(key: &str, expected_command: &str, executable: &str) -> bool {
+    let command_key = format!("{key}\\command");
+    registry_default(&command_key).is_some_and(|text| {
+        registry_command_targets_executable(&text, expected_command, executable)
+    })
 }
 
 #[cfg(windows)]
@@ -1236,7 +1251,7 @@ fn main() -> eframe::Result {
 
 #[cfg(test)]
 mod registry_command_tests {
-    use super::is_ace_registry_command_text;
+    use super::{is_ace_registry_command_text, registry_command_targets_executable};
 
     #[test]
     fn recognizes_ace_file_and_folder_commands() {
@@ -1259,6 +1274,23 @@ mod registry_command_tests {
         assert!(!is_ace_registry_command_text(
             r#""C:\Program Files\ACE\ace-gui.exe" --paste-here %V"#,
             "--from-explorer %*"
+        ));
+    }
+
+    #[test]
+    fn active_integration_requires_the_current_executable_path() {
+        let current = r#""C:\Users\runner\Programs\ACE\ace-gui.exe" --from-explorer %*"#;
+        let old_install = r#""C:\Old\ACE\ace-gui.exe" --from-explorer %*"#;
+        let expected = r#"C:\Users\runner\Programs\ACE\ace-gui.exe"#;
+        assert!(registry_command_targets_executable(
+            current,
+            "--from-explorer %*",
+            expected
+        ));
+        assert!(!registry_command_targets_executable(
+            old_install,
+            "--from-explorer %*",
+            expected
         ));
     }
 }

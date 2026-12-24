@@ -33,8 +33,100 @@ ShowUnInstDetails show
 
 !insertmacro MUI_LANGUAGE "Russian"
 
+!macro PreflightAceShellKey KEY
+  !define ACE_PREFLIGHT_UID ${__LINE__}
+  ReadRegStr $0 HKCU "${KEY}" "ACE.Owner"
+  StrCmp $0 "Adaptive Copy Engine" ace_preflight_owned_${ACE_PREFLIGHT_UID}
+
+  ReadRegStr $0 HKCU "${KEY}" "MUIVerb"
+  StrCmp $0 "" ace_preflight_icon_${ACE_PREFLIGHT_UID}
+  Goto ace_preflight_conflict_${ACE_PREFLIGHT_UID}
+  ace_preflight_icon_${ACE_PREFLIGHT_UID}:
+
+  ReadRegStr $0 HKCU "${KEY}" "Icon"
+  StrCmp $0 "" ace_preflight_multi_${ACE_PREFLIGHT_UID}
+  Goto ace_preflight_conflict_${ACE_PREFLIGHT_UID}
+  ace_preflight_multi_${ACE_PREFLIGHT_UID}:
+
+  ReadRegStr $0 HKCU "${KEY}" "MultiSelectModel"
+  StrCmp $0 "" ace_preflight_default_${ACE_PREFLIGHT_UID}
+  Goto ace_preflight_conflict_${ACE_PREFLIGHT_UID}
+  ace_preflight_default_${ACE_PREFLIGHT_UID}:
+
+  ReadRegStr $0 HKCU "${KEY}" ""
+  StrCmp $0 "" ace_preflight_command_${ACE_PREFLIGHT_UID}
+  Goto ace_preflight_conflict_${ACE_PREFLIGHT_UID}
+  ace_preflight_command_${ACE_PREFLIGHT_UID}:
+
+  ReadRegStr $0 HKCU "${KEY}\\command" ""
+  StrCmp $0 "" ace_preflight_delegate_${ACE_PREFLIGHT_UID}
+  Goto ace_preflight_conflict_${ACE_PREFLIGHT_UID}
+  ace_preflight_delegate_${ACE_PREFLIGHT_UID}:
+
+  ReadRegStr $0 HKCU "${KEY}\\command" "DelegateExecute"
+  StrCmp $0 "" ace_preflight_free_${ACE_PREFLIGHT_UID}
+  Goto ace_preflight_conflict_${ACE_PREFLIGHT_UID}
+
+  ace_preflight_owned_${ACE_PREFLIGHT_UID}:
+  ; An ACE-owned key may be reinstalled only when empty or still pointing to
+  ; this exact install path. Never replace a foreign command that appeared later.
+  ReadRegStr $0 HKCU "${KEY}\\command" ""
+  StrCmp $0 "" ace_preflight_free_${ACE_PREFLIGHT_UID}
+  StrCmp $0 "$\\"$INSTDIR\\ace-gui.exe$\\" --from-explorer %*" ace_preflight_free_${ACE_PREFLIGHT_UID}
+  StrCmp $0 "$\\"$INSTDIR\\ace-gui.exe$\\" --paste-here %V" ace_preflight_free_${ACE_PREFLIGHT_UID}
+  Goto ace_preflight_conflict_${ACE_PREFLIGHT_UID}
+
+  ace_preflight_conflict_${ACE_PREFLIGHT_UID}:
+  IfSilent ace_preflight_abort_${ACE_PREFLIGHT_UID}
+  MessageBox MB_ICONSTOP|MB_OK "Команда Проводника уже зарегистрирована другой программой. ACE не будет её перезаписывать."
+  ace_preflight_abort_${ACE_PREFLIGHT_UID}:
+  Abort "Explorer registration is owned by another application."
+
+  ace_preflight_free_${ACE_PREFLIGHT_UID}:
+  !undef ACE_PREFLIGHT_UID
+!macroend
+
+!macro UnregisterAceShellKey KEY LABEL COMMAND
+  !define ACE_UNREGISTER_UID ${__LINE__}
+  ReadRegStr $0 HKCU "${KEY}" "ACE.Owner"
+  StrCmp $0 "Adaptive Copy Engine" ace_unreg_owned_${ACE_UNREGISTER_UID}
+  Goto ace_unreg_done_${ACE_UNREGISTER_UID}
+  ace_unreg_owned_${ACE_UNREGISTER_UID}:
+
+  ReadRegStr $0 HKCU "${KEY}" "MUIVerb"
+  StrCmp $0 "${LABEL}" 0 ace_unreg_icon_${ACE_UNREGISTER_UID}
+  DeleteRegValue HKCU "${KEY}" "MUIVerb"
+  ace_unreg_icon_${ACE_UNREGISTER_UID}:
+
+  ReadRegStr $0 HKCU "${KEY}" "Icon"
+  StrCmp $0 "$INSTDIR\\ace-gui.exe" 0 ace_unreg_multi_${ACE_UNREGISTER_UID}
+  DeleteRegValue HKCU "${KEY}" "Icon"
+  ace_unreg_multi_${ACE_UNREGISTER_UID}:
+
+  ReadRegStr $0 HKCU "${KEY}" "MultiSelectModel"
+  StrCmp $0 "Player" 0 ace_unreg_command_${ACE_UNREGISTER_UID}
+  DeleteRegValue HKCU "${KEY}" "MultiSelectModel"
+  ace_unreg_command_${ACE_UNREGISTER_UID}:
+
+  ReadRegStr $0 HKCU "${KEY}\\command" ""
+  StrCmp $0 "$\\"$INSTDIR\\ace-gui.exe$\\" ${COMMAND}" 0 ace_unreg_owner_${ACE_UNREGISTER_UID}
+  DeleteRegValue HKCU "${KEY}\\command" ""
+  ace_unreg_owner_${ACE_UNREGISTER_UID}:
+
+  DeleteRegValue HKCU "${KEY}" "ACE.Owner"
+  ; /ifempty never deletes third-party values or child registry keys.
+  DeleteRegKey /ifempty HKCU "${KEY}\\command"
+  DeleteRegKey /ifempty HKCU "${KEY}"
+  ace_unreg_done_${ACE_UNREGISTER_UID}:
+  !undef ACE_UNREGISTER_UID
+!macroend
+
+
 Section "ACE" SEC_MAIN
   SetShellVarContext current
+  !insertmacro PreflightAceShellKey "Software\\Classes\\*\\shell\\ACE.Copy"
+  !insertmacro PreflightAceShellKey "Software\\Classes\\Directory\\shell\\ACE.Copy"
+  !insertmacro PreflightAceShellKey "Software\\Classes\\Directory\\Background\\shell\\ACE.Paste"
   SetOutPath "$INSTDIR"
   File "..\target\x86_64-pc-windows-msvc\release\ace-gui.exe"
   File "..\target\x86_64-pc-windows-msvc\release\ace.exe"
@@ -78,15 +170,9 @@ SectionEnd
 
 Section "Uninstall"
   SetShellVarContext current
-  ReadRegStr $0 HKCU "Software\Classes\*\shell\ACE.Copy" "ACE.Owner"
-  StrCmp $0 "Adaptive Copy Engine" 0 +2
-  DeleteRegKey HKCU "Software\Classes\*\shell\ACE.Copy"
-  ReadRegStr $0 HKCU "Software\Classes\Directory\shell\ACE.Copy" "ACE.Owner"
-  StrCmp $0 "Adaptive Copy Engine" 0 +2
-  DeleteRegKey HKCU "Software\Classes\Directory\shell\ACE.Copy"
-  ReadRegStr $0 HKCU "Software\Classes\Directory\Background\shell\ACE.Paste" "ACE.Owner"
-  StrCmp $0 "Adaptive Copy Engine" 0 +2
-  DeleteRegKey HKCU "Software\Classes\Directory\Background\shell\ACE.Paste"
+  !insertmacro UnregisterAceShellKey "Software\Classes\*\shell\ACE.Copy" "Копировать с помощью ACE" "--from-explorer %*"
+  !insertmacro UnregisterAceShellKey "Software\Classes\Directory\shell\ACE.Copy" "Копировать с помощью ACE" "--from-explorer %*"
+  !insertmacro UnregisterAceShellKey "Software\Classes\Directory\Background\shell\ACE.Paste" "Вставить с помощью ACE" "--paste-here %V"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ACE"
   DeleteRegKey HKCU "Software\ACE"
 
