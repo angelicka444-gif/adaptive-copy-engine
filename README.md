@@ -80,3 +80,8 @@ Windows EXE загружаются отдельным artifact сразу пос
 ## Скорость CI и повторное использование workflow
 
 Для Windows-сборки используется один постоянный файл `.github/workflows/desktop-package.yml`; новые копии workflow для отдельных запусков не создаются. GitHub Actions запускает его повторно на новых событиях, а `Swatinem/rust-cache@v2` восстанавливает Cargo registry, git dependencies и build cache (`target/`). Это позволяет Cargo переиспользовать совместимые результаты между эфемерными hosted runners. Полная пересборка всё ещё возможна при несовместимом кэше или изменении зависимых crates/toolchain. Время подготовки CI, проверок, компиляции и загрузки EXE учитывается отдельно. Правило обязательно для агентов: [AGENTS.md](AGENTS.md) и [docs/RELEASE_PIPELINE_POLICY.md](docs/RELEASE_PIPELINE_POLICY.md).
+
+
+## Разделение выдачи бинарников и QA
+
+Сразу после успешной Windows x64 компиляции workflow загружает `ace-gui.exe` и `ace.exe` отдельным artifact `ACE-Windows-x64-Binaries-QA-PENDING-<SHA>` с явным `BUILD-STATUS.txt`. Этот artifact означает только «собран»: он не является официальным релизом и не считается прошедшим полный QA. Clippy, Rust tests, PE audit и GUI screenshot запускаются после загрузки и не могут лишить пользователя уже собранных EXE. Portable ZIP публикуется только при успешных fmt, Clippy, tests, build и PE audit. Setup попадает в официальный релиз только после успешного installer/Explorer smoke-test. Реальные результаты каждого run смотреть в RELEASE-QA.txt и Actions; подробности — [docs/RELEASE_PIPELINE_POLICY.md](docs/RELEASE_PIPELINE_POLICY.md).

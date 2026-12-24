@@ -1,65 +1,45 @@
 # Политика быстрой и отказоустойчивой публикации Windows-пакетов ACE
 
-Эта политика обязательна для всех ИИ-агентов, разработчиков и CI workflows. Она имеет приоритет над прежними схемами, в которых одна длинная последовательность проверок блокировала выдачу уже собранного бинарного файла.
+Эта политика обязательна для всех агентов, разработчиков и CI workflows. Цель — сохранить собранные EXE независимо от результатов последующего QA, не выдавая непроверенный бинарник за официальный релиз.
 
-## 1. Немедленная выдача результата сборки
+## 1. Немедленная выдача EXE с честной маркировкой
 
-- Сразу после успешного `cargo build --release --bins --target x86_64-pc-windows-msvc` загрузить `ace-gui.exe` и `ace.exe` отдельным GitHub Actions artifact.
-- Загрузка бинарников не должна зависеть от PE audit, GUI screenshot, NSIS, Explorer integration или installer smoke tests.
-- Сохранить артефакт с SHA коммита в имени, сроком хранения не менее 30 дней.
-- Отдельно проверять наличие файлов, размер и SHA-256. Не заявлять, что артефакт доступен, пока upload step не завершился успешно.
+- Сразу после успешного `cargo build --release --bins --target x86_64-pc-windows-msvc` следующим GitHub Actions step загрузить `ace-gui.exe` и `ace.exe отдельным artifact.
+- Artifact называется `ACE-Windows-x64-Binaries-QA-PENDING-<commit-sha>` и содержит `BUILD-STATUS.txt`: build успешен, полный QA на момент загрузки ещё не завершён, артефакт не является официальным релизом.
+- Загрузка не зависит от Clippy, Rust tests, PE audit, GUI screenshot, NSIS, Explorer integration или installer smoke.
+- Срок хранения — не менее 30 дней. Факт доступности подтверждать только после успешного upload step.
 
-## 2. Независимые этапы проверки
+## 2. Независимые проверки после загрузки
 
-- Форматирование, Clippy, Rust tests и Windows build остаются обязательными quality gates для полного официального релиза.
-- PE audit, GUI screenshot, сборка Setup, установка/удаление, Explorer registry lifecycle и smoke tests — отдельные этапы, каждый со своим результатом.
-- Длительные runtime-проверки не должны удерживать уже загруженный EXE.
-- У smoke-test должен быть ограниченный timeout. Никаких бесконечных ожиданий и повторов без верхнего лимита.
-- Сбой одного optional/package-runtime этапа не должен удалять ранее загруженные артефакты и не должен мешать публикации заведомо пригодного portable ZIP, если обязательные для него проверки прошли.
+- После загрузки EXE запускать форматирование, Clippy и Rust tests отдельными steps с `if: always()` и `continue-on-error: true`. Ошибка одного не отменяет запуск остальных и не удаляет бинарный artifact.
+- PE audit, GUI screenshot и installer/Explorer smoke также запускать независимо от Clippy/tests и друг от друга, насколько позволяют их собственные prerequisites. Для них использовать явные step IDs и ограниченные timeout там, где есть ожидание внешнего процесса.
+- PE audit и screenshot требуют успешной сборки EXE; installer smoke требует успешной сборки Setup. Это зависимости по входным данным, а не зависимость от результатов Clippy/tests.
+- Итоги всех проверок обязательно сохранять отдельно в QA report/artifact и логах workflow.
 
-## 3. Условия публикации
+## 3. Условия portable и official release
 
-- Portable package может публиковаться независимо от результата installer smoke-test, если portable binaries собраны и прошли применимые проверки.
-- Setup EXE включается в официальный релиз только если installer smoke-test завершился успешно.
-- Если installer smoke-test упал или был отменён: опубликовать portable ZIP и его SHA-256; Setup EXE не помечать как проверенный и не включать в официальный релиз. Сохранить Setup как отдельный диагностический artifact, если он собран.
-- Нельзя обходить провал unit tests, Clippy, PE integrity или обязательных проверок самого portable binary под видом независимости smoke-test.
-- Если smoke-test падает, зафиксировать точный failing step/log, продолжить публикацию допустимых артефактов и исправить причину отдельным проходом.
+- Отдельный EXE artifact сохраняется даже при ошибке Clippy, тестов, PE audit, screenshot или installer smoke. Он остаётся **собранным, но не полностью QA-проверенным**.
+- Portable ZIP разрешено формировать и публиковать только при успешных обязательных проверках portable-пакета: форматирование, Clippy, Rust tests, Windows build и PE audit обоих бинарников. GUI screenshot и installer smoke не являются обязательными проверками portable ZIP.
+- Если любой mandatory portable check завершился failure/skipped/cancelled, portable ZIP и официальный GitHub Release не публиковать. Уже загруженный EXE artifact оставить доступным с маркировкой QA pending.
+- Setup EXE включать в официальный GitHub Release только если Setup build и полный installer/Explorer smoke-test завершились успешно. При провале/пропуске smoke Setup не включать в Release; если он собран, сохранить его как диагностический artifact.
+- Не называть отдельный EXE artifact «релизом», «проверенной сборкой» или «прошедшим QA».
 
-## 4. Требования к CI workflow
+## 4. Требования к workflow
 
-- Сразу после Windows build — отдельный `actions/upload-artifact@v4` для `ace-gui.exe` и `ace.exe`.
-- Smoke step должен иметь стабильный `id`, явный timeout и `continue-on-error: true`, чтобы его результат можно было обработать дальше без остановки workflow.
-- Packaging step обязан условно добавлять Setup только при `steps.<smoke-id>.outcome == 'success'`; иначе формировать portable-only package и корректный checksum manifest.
-- Итоговая публикация должна различать: portable опубликован; installer smoke passed/failed/skipped; Setup опубликован/не опубликован.
-- Workflow должен оставлять screenshot и диагностические логи как отдельные artifacts, даже если последующий smoke-test завершается ошибкой.
-- Не использовать один общий job status как единственный критерий, когда нужно безопасно опубликовать независимый portable результат.
+- Канонический workflow: `.github/workflows/desktop-package.yml`; не создавать дублирующие workflow.
+- Порядок: checkout/toolchain/cache/version → Windows build → немедленный upload двух EXE + BUILD-STATUS → независимые fmt/Clippy/tests → независимые PE audit и GUI screenshot → NSIS/Setup → installer smoke → условная подготовка portable/release assets.
+- Все QA steps после build должны использовать `if: always()` с явной проверкой необходимых входных step outcomes. Не полагаться на default skip-after-failure.
+- Clippy/tests/PE audit/screenshot/smoke могут завершиться ошибкой без потери бинарного artifact. Их outcome должен остаться видимым.
+- Portable preparation gate обязан проверять каждый mandatory portable check. Setup включать только при `setup_build == success` и `installer_smoke == success`.
+- RELEASE-QA.txt обязан отражать реальные outcomes для build, upload, fmt, Clippy, tests, PE audit, screenshot, Setup build и smoke.
 
 ## 5. Отчёт и документация
 
-Каждый агент обязан после изменения workflow:
-1. обновить этот документ, `AGENTS.md`, `README.md`, `RELEASES.md` и `CURRENT_STATE.md` в том же рабочем срезе;
-2. записать точный commit SHA, workflow run URL, artifact names, test outcomes;
-3. отдельно указать факт сборки, факт загрузки artifact и факт создания GitHub Release — это три разных события;
-4. никогда не говорить «сборка идёт», «релиз опубликован» или «smoke прошёл» без проверки фактического статуса GitHub Actions;
-5. не заставлять владельца вручную скачивать/проверять промежуточные файлы, если агент может проверить их через GitHub API.
+После изменения workflow обновить этот документ, `AGENTS.md`, `README.md`, `RELEASES.md` и `CURRENT_STATE.md` в одном commit. В отчёте отдельно указывать commit SHA, workflow run, факт build, upload, outcomes QA, portable publication и GitHub Release. Не заявлять результат до проверки GitHub Actions и artifact/release API.
 
-## 6. Скорость
+## 6. Скорость и кэш
 
-Не запускать повторно долгую полную сборку ради проверки только установщика, если артефакт бинарников уже существует и исходный SHA не изменился. Для повторной диагностики использовать отдельный ограниченный job/workflow, который скачивает сохранённые artifacts или собирает только нужный установщик. Повторный запуск полного pipeline допустим, когда изменились исходники или общая конфигурация сборки.
-
-
-## Реализация в текущем workflow
-
-`.github/workflows/desktop-package.yml` реализует политику: upload EXE сразу после build; smoke с timeout и continue-on-error; portable-only package при smoke failure; Setup добавляется в release assets только при smoke success; RELEASE-QA.txt фиксирует статусы. Обязательные fmt/Clippy/tests/build/PE audit остаются gate для portable.
-
-
-## 7. Один постоянный workflow и повторное использование сборочного кэша
-
-- Не создавать новый workflow-файл для каждого запуска, изменения или релиза. Поддерживать один канонический Windows package workflow: `.github/workflows/desktop-package.yml`. Повторный запуск выполняется событием push в `main`, тегом или `workflow_dispatch`.
-- Не копировать workflow под новыми именами ради повторной сборки или диагностики. Отдельный workflow допустим только для действительно независимого процесса с отдельной ответственностью; сначала проверить, нельзя ли выразить его job/step в существующем workflow.
-- GitHub-hosted runner — временная виртуальная машина: её локальный диск и `target/` не переживают завершение job. Поэтому постоянство workflow само по себе не сохраняет сборочные файлы.
-- Использовать кэш Cargo для registry, git dependencies и `target/` через `Swatinem/rust-cache@v2`, с устойчивым shared key для Windows/MSVC. После изменения исходников Cargo должен переиспользовать неизменившиеся зависимости и результаты инкрементальной компиляции, когда fingerprint/build graph это допускают.
-- Кэш — ускоритель, а не гарантия: смена toolchain, target, Cargo.lock, флагов, зависимостей или несовместимый cache key может вызвать полную пересборку. Нельзя обещать компиляцию только изменённых строк: Cargo пересобирает затронутые crates и их зависимые единицы.
-- Сохранять немедленную загрузку EXE сразу после build. Не запускать вторую полную сборку только ради installer smoke, если бинарники того же commit уже загружены и пригодны для повторного использования.
-- В отчёте различать время подготовки runner/toolchain, проверки Clippy/tests, собственно Cargo build и upload artifact. Не называть всю длительность workflow временем компиляции.
-- Перед добавлением нового workflow-файла агент обязан проверить существующий канонический workflow и обосновать, почему новый файл действительно необходим. По умолчанию — переиспользовать существующий.
+- Использовать `Swatinem/rust-cache@v2` с устойчивым Windows/MSVC shared key и cache-target.
+- Hosted runner эфемерен; кэш не гарантирует, что toolchain setup или полная пересборка исчезнут.
+- Не повторять Cargo build ради smoke, если доступен artifact того же SHA.
+- Время runner/toolchain, quality checks, build и artifact upload анализировать раздельно.

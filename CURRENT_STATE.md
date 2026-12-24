@@ -141,3 +141,16 @@ Rust-коммиты существовали на remote branch `rust/strategy-p
 - Политика внесена в `AGENTS.md`, `README.md`, `RELEASES.md` и `docs/RELEASE_PIPELINE_POLICY.md`.
 - GitHub-hosted runner всё равно создаётся заново; cache action восстанавливает сохранённые данные. Это ускоряет повторные сборки, но не гарантирует инкрементальную компиляцию при любых изменениях.
 - Фактическое ускорение и cache hit/miss должны быть подтверждены новым Actions run; до его завершения нельзя заявлять, что кэш уже дал выигрыш во времени.
+
+
+## Исправление независимой выдачи EXE и QA — 2026-12-24
+
+В workflow `.github/workflows/desktop-package.yml` внесено следующее изменение (commit фиксируется в следующей записи после публикации):
+- Сразу после успешного Cargo Windows build отдельным artifact загружаются `ace-gui.exe`, `ace.exe` и `BUILD-STATUS.txt`; имя содержит `QA-PENDING` и SHA коммита.
+- Только после upload запускаются fmt, Clippy и Rust tests. Каждый gate запускается независимо; его failure не отменяет и не удаляет уже загруженный artifact.
+- PE audit и GUI screenshot запускаются независимо от Clippy/tests; Setup build и installer smoke используют только собственные build prerequisites.
+- Portable ZIP допускается только при успешных fmt, Clippy, Rust tests, Windows build и PE audit.
+- Setup включается в официальный GitHub Release только при успешном installer/Explorer smoke-test.
+- QA pending EXE нельзя называть официальным релизом или проверенной сборкой.
+
+До завершения exact-commit Actions run статусы проверок и факт публикации portable/Setup остаются **pending**. Не считать сам commit доказательством успешной сборки.

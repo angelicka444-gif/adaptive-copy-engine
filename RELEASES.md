@@ -31,3 +31,13 @@ Portable binary artifact загружается сразу после Windows Ru
 ## CI: единый workflow и кэширование сборки
 
 Windows release pipeline поддерживает один канонический workflow `.github/workflows/desktop-package.yml`. Повторные сборки используют этот же workflow; дублирующие workflow-файлы не создаются. Cargo registry, git dependencies и `target/` кэшируются через `Swatinem/rust-cache@v2` с общим Windows/MSVC ключом. Hosted runner остаётся временным, поэтому cache restore не гарантирует отсутствие полной пересборки. При каждом релизе время setup, проверок, собственно Cargo build и artifact upload должно оцениваться раздельно.
+
+
+## Обязательные правила доставки — обновлено 2026-12-24
+
+- Два EXE загружаются сразу после сборки отдельным артефактом с маркировкой **QA PENDING** и BUILD-STATUS.txt. Это не официальный релиз.
+- Clippy и Rust tests выполняются после upload и независимо друг от друга; их ошибка не удаляет EXE artifact.
+- PE audit и GUI screenshot запускаются независимо от Clippy/tests; installer smoke — независимо от них при успешной сборке Setup.
+- Portable ZIP и portable release публикуются только при успешных fmt, Clippy, Rust tests, Windows build и PE audit.
+- Setup включается в официальный релиз только после успешного installer/Explorer smoke-test.
+- Если quality gate падает, EXE остаются доступны как собранные, но не полностью QA-проверенные; официальный portable релиз не создаётся.

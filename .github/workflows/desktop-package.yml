@@ -84,36 +84,58 @@ jobs:
           Write-Host "Canonical ACE version: $version"
 
 
+      - name: Build Windows x64 binaries
+        id: build_windows
+        shell: pwsh
+        run: |
+          cargo build --release --bins --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw "Cargo Windows build failed with exit code $LASTEXITCODE" }
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          @(
+            "Commit: $env:GITHUB_SHA",
+            "Windows x64 build: PASS",
+            "Full QA: PENDING at upload time",
+            "Status: BUILT, NOT FULLY QA-VERIFIED; this artifact is not an official release."
+          ) | Set-Content -LiteralPath "artifacts/BUILD-STATUS.txt" -Encoding UTF8
+
+      # This is the first step after successful compilation. QA is deliberately
+      # scheduled afterwards, so Clippy/tests cannot erase or prevent this artifact.
+      - name: Upload freshly built Windows binaries immediately (QA pending)
+        id: upload_binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: ACE-Windows-x64-Binaries-QA-PENDING-${{ github.sha }}
+          path: |
+            target/x86_64-pc-windows-msvc/release/ace-gui.exe
+            target/x86_64-pc-windows-msvc/release/ace.exe
+            artifacts/BUILD-STATUS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      # Independent quality gates: each runs even if another check fails.
+      # They gate the official portable package, never the already uploaded EXEs.
       - name: Check formatting
         id: format
+        if: always()
+        continue-on-error: true
         run: cargo fmt --all -- --check
 
       - name: Run Clippy
         id: clippy
+        if: always()
+        continue-on-error: true
         run: cargo clippy --all-targets --all-features -- -D warnings
 
       - name: Run tests
         id: rust_tests
+        if: always()
+        continue-on-error: true
         run: cargo test --all-targets
-
-      - name: Build Windows x64 binaries
-        id: build_windows
-        run: cargo build --release --bins --target x86_64-pc-windows-msvc
-
-      # This upload is intentionally the first operation after compilation.
-      # Installer, Explorer, screenshot and smoke-test failures cannot hide the EXEs.
-      - name: Upload freshly built Windows binaries immediately
-        uses: actions/upload-artifact@v4
-        with:
-          name: ACE-Windows-x64-Binaries-${{ github.sha }}
-          path: |
-            target/x86_64-pc-windows-msvc/release/ace-gui.exe
-            target/x86_64-pc-windows-msvc/release/ace.exe
-          if-no-files-found: error
-          retention-days: 30
 
       - name: Verify Windows executable resources and subsystems
         id: pe_audit
+        if: always() && steps.build_windows.outcome == 'success'
+        continue-on-error: true
         shell: pwsh
         run: |
           Add-Type @'
@@ -166,6 +188,9 @@ jobs:
           Write-Host "PASS: GUI icon resource, GUI/CUI subsystems, FileVersion $expectedFileVersion, CLI $reported"
 
       - name: Capture real GUI screenshot
+        id: gui_screenshot
+        if: always() && steps.build_windows.outcome == 'success'
+        continue-on-error: true
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Drawing
@@ -253,6 +278,7 @@ jobs:
             finally { $image.Dispose() }
           } finally { if (!$proc.HasExited) { Stop-Process -Id $proc.Id -Force } }
       - name: Upload standalone GUI screenshot
+        if: always() && steps.gui_screenshot.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: ACE-GUI-Screenshot
@@ -260,12 +286,16 @@ jobs:
           if-no-files-found: error
 
       - name: Install NSIS 3.13
+        id: nsis_install
+        if: always() && steps.build_windows.outcome == 'success'
+        continue-on-error: true
         uses: nsis-dev/setup-nsis@v1
         with:
           version: "3.13"
 
       - name: Build Setup EXE
         id: setup_build
+        if: always() && steps.build_windows.outcome == 'success' && steps.nsis_install.outcome == 'success'
         continue-on-error: true
         shell: pwsh
         run: |
@@ -630,6 +660,11 @@ jobs:
         env:
           INSTALLER_SMOKE_OUTCOME: ${{ steps.installer_smoke.outcome }}
           SETUP_BUILD_OUTCOME: ${{ steps.setup_build.outcome }}
+          FORMAT_OUTCOME: ${{ steps.format.outcome }}
+          CLIPPY_OUTCOME: ${{ steps.clippy.outcome }}
+          RUST_TESTS_OUTCOME: ${{ steps.rust_tests.outcome }}
+          PE_AUDIT_OUTCOME: ${{ steps.pe_audit.outcome }}
+          GUI_SCREENSHOT_OUTCOME: ${{ steps.gui_screenshot.outcome }}
         run: |
           $version = $env:ACE_VERSION
           $portableName = "ACE-Portable-$version-win-x64.zip"
@@ -659,11 +694,17 @@ jobs:
           $qaSummary = @(
             "Commit: $env:GITHUB_SHA",
             "Windows build: passed",
-            "PE audit: passed",
+            "Formatting: $env:FORMAT_OUTCOME",
+            "Clippy: $env:CLIPPY_OUTCOME",
+            "Rust tests: $env:RUST_TESTS_OUTCOME",
+            "PE audit: $env:PE_AUDIT_OUTCOME",
+            "GUI screenshot: $env:GUI_SCREENSHOT_OUTCOME",
             "Installer build: $env:SETUP_BUILD_OUTCOME",
             "Installer smoke: $env:INSTALLER_SMOKE_OUTCOME",
             "Setup included in release: $includeSetup",
-            "Portable package: included"
+            "Portable package: included only because mandatory portable QA passed",
+            "Binary artifact: uploaded before QA; see ACE-Windows-x64-Binaries-QA-PENDING artifact",
+            "EXE status: built successfully; not a fully QA-verified release by itself"
           )
           [System.IO.File]::WriteAllLines((Join-Path $PWD "release-assets/RELEASE-QA.txt"), $qaSummary, [System.Text.Encoding]::UTF8)
 
