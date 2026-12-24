@@ -95,10 +95,19 @@ impl HotkeyRuntime {
         let (event_tx, event_rx) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
         let thread_stop = Arc::clone(&stop);
-        let thread = thread::Builder::new()
+        let fallback_events = event_tx.clone();
+        let thread = match thread::Builder::new()
             .name("ace-global-hotkeys".to_owned())
             .spawn(move || hotkey_thread(settings, command_rx, event_tx, thread_stop))
-            .ok();
+        {
+            Ok(thread) => Some(thread),
+            Err(error) => {
+                let _ = fallback_events.send(HotkeyEvent::Status(format!(
+                    "Не удалось запустить поток горячих клавиш: {error}"
+                )));
+                None
+            }
+        };
         Self { command_tx, event_rx, stop, thread }
     }
 
@@ -164,7 +173,10 @@ fn hotkey_thread(
             let copy = virtual_key(&current.copy_key);
             let paste = virtual_key(&current.paste_key);
             if copy.is_some() && copy == paste {
-                failures.push("Alt+C и Alt+V не могут использовать одну клавишу.".to_owned());
+                failures.push(format!(
+                    "Alt+{} и Alt+{} не могут использовать одну клавишу.",
+                    current.copy_key, current.paste_key
+                ));
             } else {
                 add(3, 0x0001, copy, &format!("Alt+{}", current.copy_key));
                 add(4, 0x0001, paste, &format!("Alt+{}", current.paste_key));
@@ -194,7 +206,26 @@ fn hotkey_thread(
                 let id = message.wParam as i32;
                 match id {
                     1 | 3 => {
+                        // Temporarily release Ctrl+C so the forwarded keystroke reaches Explorer
+                        // instead of recursively producing another WM_HOTKEY.
+                        let ctrl_was_registered = registered.contains(&1);
+                        if ctrl_was_registered {
+                            unsafe { UnregisterHotKey(std::ptr::null_mut(), 1); }
+                            registered.retain(|registered_id| *registered_id != 1);
+                        }
                         let result = capture_explorer_selection();
+                        if ctrl_was_registered {
+                            let restored = unsafe {
+                                RegisterHotKey(std::ptr::null_mut(), 1, 0x0002 | 0x4000, 0x43)
+                            };
+                            if restored != 0 {
+                                registered.push(1);
+                            } else {
+                                let _ = events.send(HotkeyEvent::Status(
+                                    "Ctrl+C не удалось повторно зарегистрировать после передачи команды Проводнику.".to_owned()
+                                ));
+                            }
+                        }
                         let _ = events.send(HotkeyEvent::CopyResult(result));
                     }
                     2 | 4 => {
@@ -227,6 +258,7 @@ fn hotkey_thread(
 
 #[cfg(windows)]
 fn capture_explorer_selection() -> Result<Vec<PathBuf>, String> {
+    use windows_sys::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard};
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow};
     let hwnd = unsafe { GetForegroundWindow() };
     if hwnd.is_null() {
@@ -237,6 +269,16 @@ fn capture_explorer_selection() -> Result<Vec<PathBuf>, String> {
     let class = String::from_utf16_lossy(&class_name[..length.max(0) as usize]);
     if !matches!(class.as_str(), "CabinetWClass" | "ExploreWClass" | "Progman" | "WorkerW") {
         return Err("Ctrl+C перехвачен, но активное окно не является Проводником.".to_owned());
+    }
+
+    // Clear the previous CF_HDROP payload so a no-selection Ctrl+C cannot reuse stale paths.
+    if unsafe { OpenClipboard(std::ptr::null_mut()) } == 0 {
+        return Err("Не удалось открыть буфер обмена перед чтением выделения.".to_owned());
+    }
+    let cleared = unsafe { EmptyClipboard() } != 0;
+    unsafe { CloseClipboard(); }
+    if !cleared {
+        return Err("Не удалось очистить старое содержимое буфера обмена.".to_owned());
     }
 
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::keybd_event;
