@@ -61,3 +61,8 @@ Rust-коммиты существовали на remote branch `rust/strategy-p
 
 
 Последнее изменение кода после фиксации документации: `2fa56b9f53f3ee4474be99327dfc41d45b6b407b` — повторная установка Explorer integration после её удаления разрешает повторно использовать оставленные пустые ключи реестра.
+
+
+### Упаковка без проверок по распоряжению владельца
+
+Последний code/workflow commit: `3c391a27e6b5d7b66b951cfc6bc1e687c150b9e6`. Windows package workflow настроен только на сборку binaries + NSIS Setup + portable ZIP + SHA-256 и запись артефактов в `temporary-release-files`. Форматирование, Clippy, unit tests, проверки PE icon, GUI screenshot, installer smoke и Explorer tests удалены из этого packaging workflow. Результат — непроверенный пакет. Выполнение и публикация артефактов не подтверждены; обычный GitHub Release/tag не создавался.
