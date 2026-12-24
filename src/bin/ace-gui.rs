@@ -1,4 +1,4 @@
-#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+#![cfg_attr(all(target_os = "windows", not(test)), windows_subsystem = "windows")]
 
 use std::path::PathBuf;
 #[cfg(windows)]
@@ -172,21 +172,24 @@ fn install_explorer_integration() -> Result<(), String> {
         .display()
         .to_string();
 
-    // Preflight all keys: do not overwrite a foreign handler if a name collides.
+    // Preflight all keys before writing anything. A durable ACE.Owner marker
+    // permits reinstall, but a foreign command that appeared later is never replaced.
     for (key, command, _) in explorer_registry_keys() {
-        if registry_key_exists(key) && !is_ace_registry_entry(key, command, &executable) {
-            let command_key = format!("{key}\\command");
-            let has_ace_values = ["MUIVerb", "Icon", "MultiSelectModel", "ACE.Owner"]
-                .iter()
-                .any(|name| registry_value(key, name).is_some());
-            let has_command = registry_default(&command_key).is_some();
-            // Removal leaves inert parent keys rather than recursively deleting
-            // registry subtrees. Reuse such an inert stub on the next install.
-            if has_ace_values || has_command {
-                return Err(format!(
-                    "Ключ {key} уже существует и не принадлежит ACE. Он не был изменён."
-                ));
-            }
+        if !registry_key_exists(key) {
+            continue;
+        }
+        let owner_marked = registry_value(key, "ACE.Owner")
+            .is_some_and(|text| text.contains(ACE_REGISTRY_OWNER));
+        let command_key = format!("{key}\\command");
+        let existing_command = registry_default(&command_key);
+        let command_is_ace = existing_command
+            .as_ref()
+            .is_some_and(|text| is_ace_registry_command_text(text, command));
+        let command_is_foreign = existing_command.is_some() && !command_is_ace;
+        if command_is_foreign || (!owner_marked && !command_is_ace) {
+            return Err(format!(
+                "Ключ {key} уже существует и не принадлежит ACE. Он не был изменён."
+            ));
         }
     }
 
@@ -304,7 +307,7 @@ fn app_from_command_line() -> AceApp {
                 app.status = "Выберите папку назначения и нажмите «Начать копирование».".to_owned();
             }
         }
-        "--paste-here" | "--probe-paste-here" => {
+        "--paste-here" | "--probe-paste-here" | "--probe-paste-here-to" => {
             let Some(destination) = args.next() else {
                 app.status = "Проводник не передал папку назначения.".to_owned();
                 return app;
@@ -1121,6 +1124,31 @@ fn main() -> eframe::Result {
     #[cfg(windows)]
     if std::env::args_os()
         .nth(1)
+        .is_some_and(|arg| arg == "--probe-clipboard-to")
+    {
+        let Some(output_path) = std::env::args_os().nth(2) else {
+            std::process::exit(6);
+        };
+        match read_file_drop_clipboard() {
+            Ok(paths) if !paths.is_empty() => {
+                let content = paths
+                    .iter()
+                    .map(|path| path.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                if std::fs::write(output_path, content).is_err() {
+                    std::process::exit(7);
+                }
+                return Ok(());
+            }
+            Ok(_) => std::process::exit(3),
+            Err(_) => std::process::exit(4),
+        }
+    }
+
+    #[cfg(windows)]
+    if std::env::args_os()
+        .nth(1)
         .is_some_and(|arg| arg == "--probe-clipboard")
     {
         match read_file_drop_clipboard() {
@@ -1139,6 +1167,26 @@ fn main() -> eframe::Result {
                 std::process::exit(4);
             }
         }
+    }
+
+    #[cfg(windows)]
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--probe-paste-here-to")
+    {
+        let app = app_from_command_line();
+        let Some(output_path) = std::env::args_os().nth(3) else {
+            std::process::exit(6);
+        };
+        if app.files.is_empty() || app.destination_dir.is_empty() {
+            std::process::exit(5);
+        }
+        let mut lines = vec![format!("destination={}", app.destination_dir)];
+        lines.extend(app.files.iter().map(|path| format!("source={}", path.display())));
+        if std::fs::write(output_path, lines.join("\n")).is_err() {
+            std::process::exit(7);
+        }
+        return Ok(());
     }
 
     #[cfg(windows)]
