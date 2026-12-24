@@ -12,6 +12,8 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - "src/**"
+      - "assets/**"
+      - "build.rs"
       - "installer/**"
       - ".github/workflows/desktop-package.yml"
       - "README.md"
@@ -21,6 +23,8 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - "src/**"
+      - "assets/**"
+      - "build.rs"
       - "installer/**"
       - ".github/workflows/desktop-package.yml"
       - "README.md"
@@ -53,6 +57,35 @@ jobs:
 
       - name: Build Windows x64 binaries
         run: cargo build --release --bins --target x86_64-pc-windows-msvc
+
+
+      - name: Verify embedded Windows icon resource
+        shell: pwsh
+        run: |
+          Add-Type @'
+          using System;
+          using System.ComponentModel;
+          using System.Runtime.InteropServices;
+          public static class AceExecutableResources {
+            [DllImport("kernel32.dll", EntryPoint="LoadLibraryExW", CharSet=CharSet.Unicode, SetLastError=true)]
+            static extern IntPtr LoadLibraryEx(string fileName, IntPtr file, uint flags);
+            [DllImport("kernel32.dll", EntryPoint="FindResourceW", CharSet=CharSet.Unicode, SetLastError=true)]
+            static extern IntPtr FindResource(IntPtr module, IntPtr name, IntPtr type);
+            [DllImport("kernel32.dll", SetLastError=true)] static extern bool FreeLibrary(IntPtr module);
+            public static bool HasGroupIcon(string path) {
+              IntPtr module = LoadLibraryEx(path, IntPtr.Zero, 0x00000002);
+              if (module == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+              try { return FindResource(module, new IntPtr(1), new IntPtr(14)) != IntPtr.Zero; }
+              finally { FreeLibrary(module); }
+            }
+          }
+          '@
+          $gui = Join-Path $PWD "target/x86_64-pc-windows-msvc/release/ace-gui.exe"
+          if (!(Test-Path $gui)) { throw "GUI executable missing: $gui" }
+          if (![AceExecutableResources]::HasGroupIcon($gui)) {
+            throw "ace-gui.exe does not contain RT_GROUP_ICON resource ID 1"
+          }
+          Write-Host "PASS: embedded icon group found in ace-gui.exe"
 
       - name: Capture real GUI screenshot
         shell: pwsh
