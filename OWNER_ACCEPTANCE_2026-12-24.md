@@ -130,3 +130,8 @@ The Windows smoke test showed the GUI did not detect the ACE ownership marker on
 ## 2026-12-24 — Formatting follow-up
 
 The direct Win32 registry query change required rustfmt-only layout adjustments. No behavior changed in this follow-up. REQ-021 remains QA pending until the next complete Windows workflow passes.
+
+
+## 2026-12-24 — Emergency EXE delivery path
+
+Windows packaging now uploads GUI EXE, CLI EXE and NSIS Setup EXE with build SHA and checksums as a separate artifact immediately after Setup is created, before Explorer smoke. This prevents a later shell integration probe failure from discarding already-built executables. The artifact is explicitly not an official release. The UTF-16 registry decoder also uses `as_chunks::<2>()` to satisfy the active Windows Clippy toolchain.

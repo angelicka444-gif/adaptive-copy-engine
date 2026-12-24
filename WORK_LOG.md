@@ -331,3 +331,10 @@
 ## 2026-12-24 — Format Win32 registry query implementation
 
 - Applied the exact rustfmt layout requested by the first Windows CI run after introducing direct Win32 registry reads. No behavior changes in this formatting-only correction.
+
+
+## 2026-12-24 — Windows Clippy fix and early EXE delivery
+
+- Fixed Clippy's `chunks_exact_to_as_chunks` error in the UTF-16 registry value decoder by using slice `as_chunks::<2>()`; behavior is unchanged.
+- Added an emergency Windows binary bundle step after NSIS Setup generation and before Explorer smoke. When GUI, CLI and Setup exist, CI packages all three executables plus version/build commit metadata and SHA-256 checksums, then uploads the bundle as a workflow artifact before running long integration probes.
+- This artifact is a direct delivery path for the Windows binaries; it is not an official GitHub Release and does not override QA status.

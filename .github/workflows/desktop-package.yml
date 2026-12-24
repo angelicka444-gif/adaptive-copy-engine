@@ -248,6 +248,35 @@ jobs:
           $setupName = "ACE-Setup-$env:ACE_VERSION.exe"
           if (!(Test-Path "dist/$setupName")) { throw "Setup EXE was not created: $setupName" }
 
+      - name: Prepare emergency Windows binary bundle
+        if: always()
+        shell: pwsh
+        run: |
+          $version = $env:ACE_VERSION
+          $gui = "target/x86_64-pc-windows-msvc/release/ace-gui.exe"
+          $cli = "target/x86_64-pc-windows-msvc/release/ace.exe"
+          $setup = "dist/ACE-Setup-$version.exe"
+          if (!(Test-Path $gui) -or !(Test-Path $cli) -or !(Test-Path $setup)) {
+            throw "Cannot publish emergency bundle: GUI/CLI/Setup output is missing"
+          }
+          $bundle = "emergency-release/ACE-$version-win-x64"
+          New-Item -ItemType Directory -Force $bundle | Out-Null
+          Copy-Item $gui, $cli, $setup $bundle
+          Copy-Item README.md, CHANGELOG.md, VERSIONING.md $bundle
+          Set-Content -LiteralPath (Join-Path $bundle "BUILD-COMMIT.txt") -Value $env:GITHUB_SHA -Encoding ascii
+          $hashLines = Get-FileHash "$bundle/ace-gui.exe","$bundle/ace.exe","$bundle/ACE-Setup-$version.exe" -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash) *$([System.IO.Path]::GetFileName($_.Path))" }
+          [System.IO.File]::WriteAllLines((Join-Path $bundle "SHA256SUMS.txt"), $hashLines, [System.Text.Encoding]::ASCII)
+
+      - name: Upload emergency Windows EXE bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ACE-Windows-x64-EXE-${{ github.sha }}
+          path: emergency-release/*
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Smoke-test installer and Explorer registration
         timeout-minutes: 10
         shell: pwsh
