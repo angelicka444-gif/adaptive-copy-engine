@@ -424,22 +424,26 @@ where
                 break;
             }
 
-            let mut pending_task = task;
+            let mut pending_task = Some(task);
             loop {
                 // try_send is deliberately non-blocking while the state mutex is
                 // held. A blocking send here can deadlock: workers need this same
-                // mutex to decrement queued_tasks after receiving from a full queue.
+                // mutex to dequeue and update the worker counters.
                 let sent = {
                     let _state_guard = queue_state_lock
                         .lock()
                         .unwrap_or_else(|poisoned| poisoned.into_inner());
-                    match task_sender.try_send(pending_task) {
+                    match task_sender.try_send(
+                        pending_task
+                            .take()
+                            .expect("pending task is restored after a full queue"),
+                    ) {
                         Ok(()) => {
                             queued_tasks.fetch_add(1, Ordering::AcqRel);
                             Some(true)
                         }
                         Err(mpsc::TrySendError::Full(task)) => {
-                            pending_task = task;
+                            pending_task = Some(task);
                             Some(false)
                         }
                         Err(mpsc::TrySendError::Disconnected(_)) => None,
