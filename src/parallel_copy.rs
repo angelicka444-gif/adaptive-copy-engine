@@ -6,7 +6,7 @@ use crate::strategy::{
 use std::fs::{self, Metadata};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 
@@ -36,6 +36,45 @@ pub struct CopyBatchReport {
     pub bytes_copied: u64,
     pub cancelled: bool,
     pub outcomes: Vec<FileCopyOutcome>,
+}
+
+
+/// Immutable snapshot of the real plan selected immediately before file workers start.
+#[derive(Clone, Debug)]
+pub struct CopyExecutionPlan {
+    pub plan: CopyPlan,
+    pub file_count: u64,
+    pub total_bytes: u64,
+    pub logical_processors: u32,
+    pub available_memory_bytes: u64,
+    pub planned_workers: usize,
+    pub queue_capacity: usize,
+    pub per_worker_buffer_bytes: usize,
+}
+
+/// Live executor counters. Active workers are copying files now; queued tasks
+/// have been submitted to the bounded producer/consumer pipeline but not started.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct CopyExecutionState {
+    pub active_workers: usize,
+    pub planned_workers: usize,
+    pub queued_tasks: usize,
+    pub queue_capacity: usize,
+}
+
+fn notify_execution_state<F: Fn(CopyExecutionState)>(
+    observer: &F,
+    active: &AtomicUsize,
+    queued: &AtomicUsize,
+    planned_workers: usize,
+    queue_capacity: usize,
+) {
+    observer(CopyExecutionState {
+        active_workers: active.load(Ordering::Acquire),
+        planned_workers,
+        queued_tasks: queued.load(Ordering::Acquire),
+        queue_capacity,
+    });
 }
 
 fn invalid_input(message: &'static str) -> io::Error {
@@ -192,6 +231,31 @@ pub fn copy_paths_parallel_with_progress<F>(
 where
     F: Fn(&Path, u64, u64) + Sync,
 {
+    copy_paths_parallel_with_observer(
+        sources,
+        destination_root,
+        cancelled,
+        progress,
+        |_| {},
+        |_| {},
+    )
+}
+
+/// Executes the StrategyPlanner plan and publishes plan/live executor snapshots
+/// to the caller. The original progress-only API remains available for CLI/tests.
+pub fn copy_paths_parallel_with_observer<F, P, S>(
+    sources: &[PathBuf],
+    destination_root: &Path,
+    cancelled: &AtomicBool,
+    progress: F,
+    on_plan: P,
+    on_state: S,
+) -> io::Result<CopyBatchReport>
+where
+    F: Fn(&Path, u64, u64) + Sync,
+    P: Fn(&CopyExecutionPlan) + Sync,
+    S: Fn(CopyExecutionState) + Sync,
+{
     if cancelled.load(Ordering::Acquire) {
         return Err(io::Error::new(io::ErrorKind::Interrupted, "copy cancelled"));
     }
@@ -230,11 +294,12 @@ where
         kind: StorageKind::Unknown,
         physical_id: String::new(),
     };
+    let host = host_resources();
     let plan = StrategyPlanner::build(
         &unknown_device,
         &unknown_device,
         workload,
-        host_resources(),
+        host,
         limits,
     );
     if !plan.input_valid {
@@ -244,6 +309,22 @@ where
     }
 
     let workers_used = execution_worker_count(&plan, tasks.len());
+    let queue_capacity = usize::try_from(plan.io_queue_depth.max(1)).unwrap_or(1);
+    let per_worker_buffer = usize::try_from(plan.buffer_bytes_per_io_slot)
+        .unwrap_or(MAX_WORKER_BUFFER_BYTES)
+        .clamp(MIN_WORKER_BUFFER_BYTES as usize, MAX_WORKER_BUFFER_BYTES);
+
+    on_plan(&CopyExecutionPlan {
+        plan: plan.clone(),
+        file_count: workload.file_count,
+        total_bytes: workload.total_bytes,
+        logical_processors: host.logical_processors,
+        available_memory_bytes: host.available_memory_bytes,
+        planned_workers: workers_used,
+        queue_capacity,
+        per_worker_buffer_bytes: per_worker_buffer,
+    });
+
     let mut report = CopyBatchReport {
         plan: plan.clone(),
         workers_used: u32::try_from(workers_used).unwrap_or(u32::MAX),
@@ -251,24 +332,30 @@ where
         ..CopyBatchReport::default()
     };
     if tasks.is_empty() {
+        on_state(CopyExecutionState::default());
         return Ok(report);
     }
-
-    let queue_capacity = usize::try_from(plan.io_queue_depth.max(1)).unwrap_or(1);
-    let per_worker_buffer = usize::try_from(plan.buffer_bytes_per_io_slot)
-        .unwrap_or(MAX_WORKER_BUFFER_BYTES)
-        .clamp(MIN_WORKER_BUFFER_BYTES as usize, MAX_WORKER_BUFFER_BYTES);
 
     let (task_sender, task_receiver) = mpsc::sync_channel::<FileTask>(queue_capacity);
     let task_receiver = Arc::new(Mutex::new(task_receiver));
     let (result_sender, result_receiver) =
         mpsc::channel::<(PathBuf, Result<u64, (io::ErrorKind, String)>)>();
+    let active_workers = AtomicUsize::new(0);
+    let queued_tasks = AtomicUsize::new(0);
+    notify_execution_state(
+        &on_state,
+        &active_workers,
+        &queued_tasks,
+        workers_used,
+        queue_capacity,
+    );
 
     thread::scope(|scope| {
         for _ in 0..workers_used {
             let receiver = Arc::clone(&task_receiver);
             let result_sender = result_sender.clone();
             let progress = &progress;
+            let on_state = &on_state;
 
             scope.spawn(move || {
                 loop {
@@ -281,6 +368,16 @@ where
                     let Ok(task) = task else {
                         break;
                     };
+
+                    queued_tasks.fetch_sub(1, Ordering::AcqRel);
+                    active_workers.fetch_add(1, Ordering::AcqRel);
+                    notify_execution_state(
+                        on_state,
+                        &active_workers,
+                        &queued_tasks,
+                        workers_used,
+                        queue_capacity,
+                    );
 
                     let result = if cancelled.load(Ordering::Acquire) {
                         Err((io::ErrorKind::Interrupted, "copy cancelled".to_owned()))
@@ -296,6 +393,14 @@ where
                         .map_err(|error| (error.kind(), error.to_string()))
                     };
                     let _ = result_sender.send((task.source, result));
+                    active_workers.fetch_sub(1, Ordering::AcqRel);
+                    notify_execution_state(
+                        on_state,
+                        &active_workers,
+                        &queued_tasks,
+                        workers_used,
+                        queue_capacity,
+                    );
                 }
             });
         }
@@ -305,7 +410,23 @@ where
             if cancelled.load(Ordering::Acquire) {
                 break;
             }
+            queued_tasks.fetch_add(1, Ordering::AcqRel);
+            notify_execution_state(
+                &on_state,
+                &active_workers,
+                &queued_tasks,
+                workers_used,
+                queue_capacity,
+            );
             if task_sender.send(task).is_err() {
+                queued_tasks.fetch_sub(1, Ordering::AcqRel);
+                notify_execution_state(
+                    &on_state,
+                    &active_workers,
+                    &queued_tasks,
+                    workers_used,
+                    queue_capacity,
+                );
                 break;
             }
         }
@@ -340,6 +461,13 @@ where
     report
         .outcomes
         .sort_by(|left, right| left.source.cmp(&right.source));
+    notify_execution_state(
+        &on_state,
+        &active_workers,
+        &queued_tasks,
+        workers_used,
+        queue_capacity,
+    );
     Ok(report)
 }
 

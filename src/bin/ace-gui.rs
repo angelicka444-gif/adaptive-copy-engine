@@ -5,7 +5,9 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
 
-use adaptive_copy_engine::parallel_copy::copy_paths_parallel_with_progress;
+use adaptive_copy_engine::parallel_copy::{
+    CopyExecutionPlan, CopyExecutionState, copy_paths_parallel_with_observer,
+};
 use eframe::egui;
 use rfd::FileDialog;
 
@@ -24,9 +26,9 @@ enum WorkerEvent {
         source: PathBuf,
         message: String,
     },
-    ExecutionPlan {
-        description: String,
-    },
+    Plan(CopyExecutionPlan),
+    Executor(CopyExecutionState),
+    Summary { description: String },
     Cancelled,
     Finished,
 }
@@ -43,6 +45,8 @@ struct AceApp {
     receiver: Option<Receiver<WorkerEvent>>,
     cancel_flag: Option<Arc<AtomicBool>>,
     running: bool,
+    plan: Option<CopyExecutionPlan>,
+    executor: CopyExecutionState,
 }
 
 fn app_from_command_line() -> AceApp {
@@ -158,6 +162,8 @@ impl AceApp {
         self.current_file = None;
         self.current_bytes = 0;
         self.current_total = 0;
+        self.plan = None;
+        self.executor = CopyExecutionState::default();
         self.status = "Копирование запущено.".to_owned();
 
         let spawn = thread::Builder::new()
@@ -207,7 +213,13 @@ impl AceApp {
                     ));
                     self.current_file = None;
                 }
-                WorkerEvent::ExecutionPlan { description } => {
+                WorkerEvent::Plan(plan) => {
+                    self.plan = Some(plan);
+                }
+                WorkerEvent::Executor(state) => {
+                    self.executor = state;
+                }
+                WorkerEvent::Summary { description } => {
                     self.completed.push(description);
                 }
                 WorkerEvent::Cancelled => {
@@ -238,7 +250,9 @@ fn run_copy_queue(
     sender: Sender<WorkerEvent>,
 ) {
     let progress_sender = sender.clone();
-    let result = copy_paths_parallel_with_progress(
+    let plan_sender = sender.clone();
+    let executor_sender = sender.clone();
+    let result = copy_paths_parallel_with_observer(
         &files,
         &destination_dir,
         cancelled.as_ref(),
@@ -248,6 +262,12 @@ fn run_copy_queue(
                 copied,
                 total,
             });
+        },
+        |plan| {
+            let _ = plan_sender.send(WorkerEvent::Plan(plan.clone()));
+        },
+        |state| {
+            let _ = executor_sender.send(WorkerEvent::Executor(state));
         },
     );
 
@@ -267,36 +287,12 @@ fn run_copy_queue(
                 }
             }
 
-            let strategy = match report.plan.strategy {
-                adaptive_copy_engine::strategy::TransferStrategy::NoOp => "нет файлов",
-                adaptive_copy_engine::strategy::TransferStrategy::SameSpindleStaged => {
-                    "последовательная очередь одного HDD"
-                }
-                adaptive_copy_engine::strategy::TransferStrategy::SameDeviceBounded => {
-                    "ограниченная очередь одного устройства"
-                }
-                adaptive_copy_engine::strategy::TransferStrategy::IndependentReadWrite => {
-                    "раздельные устройства"
-                }
-                adaptive_copy_engine::strategy::TransferStrategy::AsyncPipeline => "I/O-конвейер",
-                adaptive_copy_engine::strategy::TransferStrategy::NetworkBounded => {
-                    "ограниченная сетевая очередь"
-                }
-                adaptive_copy_engine::strategy::TransferStrategy::MetadataBounded => {
-                    "много мелких файлов"
-                }
-                adaptive_copy_engine::strategy::TransferStrategy::ConservativeSingleQueue => {
-                    "консервативная последовательная очередь"
-                }
-            };
-            let _ = sender.send(WorkerEvent::ExecutionPlan {
+            let _ = sender.send(WorkerEvent::Summary {
                 description: format!(
-                    "План: {strategy}; рабочих потоков: {}; I/O-очередь: {}; потоки метаданных: {}; скопировано файлов: {}; байт: {}",
-                    report.workers_used,
-                    report.plan.io_queue_depth,
-                    report.plan.metadata_workers,
+                    "Итог: скопировано файлов {}; объём {}; использовано потоков {}.",
                     report.files_copied,
-                    report.bytes_copied
+                    format_bytes(report.bytes_copied),
+                    report.workers_used
                 ),
             });
             if report.cancelled {
@@ -594,6 +590,31 @@ impl eframe::App for AceApp {
                                     ui.add_space(10.0);
                                 }
                                 ui.separator();
+                                if let Some(plan) = &self.plan {
+                                    ui.label(egui::RichText::new("ВЫБРАННЫЙ АЛГОРИТМ").size(9.5).strong().color(accent));
+                                    ui.label(egui::RichText::new(strategy_label(plan.plan.strategy)).strong());
+                                    ui.label(egui::RichText::new(format!(
+                                        "Нагрузка: {} · {} файлов · {}",
+                                        workload_label(plan.plan.workload),
+                                        plan.file_count,
+                                        format_bytes(plan.total_bytes)
+                                    )).size(10.5).color(muted));
+                                    ui.label(egui::RichText::new(plan_rationale(&plan.plan)).size(10.5));
+                                    ui.label(egui::RichText::new(format!(
+                                        "Входные данные: {} логических CPU · доступная ОЗУ {} · топология накопителей неизвестна",
+                                        plan.logical_processors,
+                                        format_bytes(plan.available_memory_bytes)
+                                    )).size(10.0).color(muted));
+                                    ui.separator();
+                                    ui.label(egui::RichText::new(format!(
+                                        "Параллельность: активно {} из {} потоков · ожидают {} · ёмкость I/O-очереди {} · буфер на поток {}",
+                                        self.executor.active_workers,
+                                        self.executor.planned_workers,
+                                        self.executor.queued_tasks,
+                                        self.executor.queue_capacity,
+                                        format_bytes(plan.per_worker_buffer_bytes as u64)
+                                    )).size(10.5));
+                                }
                                 ui.label(egui::RichText::new(&self.status).size(11.5));
                                 ui.add_space(8.0);
                                 if self.running {
@@ -653,6 +674,55 @@ impl eframe::App for AceApp {
                 });
             });
     }
+}
+
+fn strategy_label(strategy: adaptive_copy_engine::strategy::TransferStrategy) -> &'static str {
+    use adaptive_copy_engine::strategy::TransferStrategy as S;
+    match strategy {
+        S::NoOp => "Нет операции",
+        S::SameSpindleStaged => "Последовательное копирование одного HDD",
+        S::SameDeviceBounded => "Ограниченная очередь одного накопителя",
+        S::IndependentReadWrite => "Раздельные устройства чтения и записи",
+        S::AsyncPipeline => "I/O-конвейер",
+        S::NetworkBounded => "Ограниченная сетевая очередь",
+        S::MetadataBounded => "Параллельная обработка множества мелких файлов",
+        S::ConservativeSingleQueue => "Консервативная последовательная очередь",
+    }
+}
+
+fn workload_label(workload: adaptive_copy_engine::strategy::WorkloadClass) -> &'static str {
+    use adaptive_copy_engine::strategy::WorkloadClass as W;
+    match workload {
+        W::Empty => "пустая",
+        W::ManySmallFiles => "много мелких файлов",
+        W::LargeFileStream => "крупные файлы",
+        W::Mixed => "смешанная",
+    }
+}
+
+fn plan_rationale(plan: &adaptive_copy_engine::strategy::CopyPlan) -> &'static str {
+    use adaptive_copy_engine::strategy::TransferStrategy as S;
+    match plan.strategy {
+        S::NoOp => "Файлы для копирования не найдены.",
+        S::SameSpindleStaged => "Источник и назначение используют один физический HDD. Последовательная очередь снижает конкуренцию за перемещение головок.",
+        S::SameDeviceBounded => "Источник и назначение находятся на одном физическом устройстве. Неглубокая очередь ограничивает конкуренцию за I/O.",
+        S::IndependentReadWrite => "Устройства чтения и записи определены как разные HDD. Выбрано ограниченное перекрытие чтения и записи.",
+        S::AsyncPipeline => "Для SSD выбран ограниченный I/O-конвейер. Это решение планировщика, а не гарантия ускорения.",
+        S::NetworkBounded => "Обнаружен сетевой endpoint. Параллельность ограничена для более предсказуемой нагрузки.",
+        S::MetadataBounded => "В предварительном обходе преобладают мелкие файлы. План ограничивает метаданные и количество параллельных операций.",
+        S::ConservativeSingleQueue => "Тип и физическая топология накопителей неизвестны. Применена одна ограниченная очередь без предположений о дисках.",
+    }
+}
+
+fn format_bytes(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["Б", "КиБ", "МиБ", "ГиБ", "ТиБ"];
+    let mut value = bytes as f64;
+    let mut unit = 0usize;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    format!("{value:.1} {}", UNITS[unit])
 }
 
 fn apply_visual_style(ctx: &egui::Context) {
