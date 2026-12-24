@@ -119,3 +119,15 @@ Rust-коммиты существовали на remote branch `rust/strategy-p
 - при провале smoke публиковать portable-only пакет при прохождении его обязательных проверок и сохранять Setup как диагностический artifact;
 - фиксировать отдельно build, artifact upload, smoke outcome и GitHub Release.
 Документальное правило внесено до изменения workflow. Реальное применение workflow ещё требует отдельного CI commit и проверки Actions run.
+
+
+## Release pipeline implementation — 2026-12-24
+
+Документальная политика применена в `.github/workflows/desktop-package.yml`:
+- отдельная загрузка двух Windows EXE непосредственно после Cargo build;
+- installer build и smoke-test не блокируют portable delivery;
+- smoke-test имеет timeout, id и continue-on-error;
+- Setup включается в официальный релиз только при успешном installer smoke;
+- portable ZIP/checksums и RELEASE-QA.txt формируются при успешных fmt, Clippy, tests, Windows build и PE audit.
+
+Статус проверки: workflow изменён в репозитории; выполнение нового Actions run и фактическая публикация пакета должны быть подтверждены отдельным run после этого commit.

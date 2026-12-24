@@ -77,18 +77,35 @@ jobs:
 
 
       - name: Check formatting
+        id: format
         run: cargo fmt --all -- --check
 
       - name: Run Clippy
+        id: clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
 
       - name: Run tests
+        id: rust_tests
         run: cargo test --all-targets
 
       - name: Build Windows x64 binaries
+        id: build_windows
         run: cargo build --release --bins --target x86_64-pc-windows-msvc
 
+      # This upload is intentionally the first operation after compilation.
+      # Installer, Explorer, screenshot and smoke-test failures cannot hide the EXEs.
+      - name: Upload freshly built Windows binaries immediately
+        uses: actions/upload-artifact@v4
+        with:
+          name: ACE-Windows-x64-Binaries-${{ github.sha }}
+          path: |
+            target/x86_64-pc-windows-msvc/release/ace-gui.exe
+            target/x86_64-pc-windows-msvc/release/ace.exe
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Verify Windows executable resources and subsystems
+        id: pe_audit
         shell: pwsh
         run: |
           Add-Type @'
@@ -240,6 +257,8 @@ jobs:
           version: "3.13"
 
       - name: Build Setup EXE
+        id: setup_build
+        continue-on-error: true
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist, artifacts | Out-Null
@@ -252,19 +271,22 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          $version = $env:ACE_VERSION
+          $version = if ($env:ACE_VERSION) { $env:ACE_VERSION } else { "unversioned" }
           $gui = "target/x86_64-pc-windows-msvc/release/ace-gui.exe"
           $cli = "target/x86_64-pc-windows-msvc/release/ace.exe"
-          $setup = "dist/ACE-Setup-$version.exe"
-          if (!(Test-Path $gui) -or !(Test-Path $cli) -or !(Test-Path $setup)) {
-            throw "Cannot publish emergency bundle: GUI/CLI/Setup output is missing"
+          if (!(Test-Path $gui) -or !(Test-Path $cli)) {
+            Write-Warning "Windows binaries are unavailable; immediate build artifact is the authoritative delivery path."
+            exit 0
           }
           $bundle = "emergency-release/ACE-$version-win-x64"
           New-Item -ItemType Directory -Force $bundle | Out-Null
-          Copy-Item $gui, $cli, $setup $bundle
+          Copy-Item $gui, $cli $bundle
+          $setup = "dist/ACE-Setup-$version.exe"
+          if (Test-Path $setup) { Copy-Item $setup $bundle }
           Copy-Item README.md, CHANGELOG.md, VERSIONING.md $bundle
           Set-Content -LiteralPath (Join-Path $bundle "BUILD-COMMIT.txt") -Value $env:GITHUB_SHA -Encoding ascii
-          $hashLines = Get-FileHash "$bundle/ace-gui.exe","$bundle/ace.exe","$bundle/ACE-Setup-$version.exe" -Algorithm SHA256 |
+          $hashFiles = Get-ChildItem $bundle -File | Where-Object { $_.Extension -eq ".exe" } | Select-Object -ExpandProperty FullName
+          $hashLines = Get-FileHash $hashFiles -Algorithm SHA256 |
             ForEach-Object { "$($_.Hash) *$([System.IO.Path]::GetFileName($_.Path))" }
           [System.IO.File]::WriteAllLines((Join-Path $bundle "SHA256SUMS.txt"), $hashLines, [System.Text.Encoding]::ASCII)
 
@@ -278,6 +300,9 @@ jobs:
           retention-days: 30
 
       - name: Smoke-test installer and Explorer registration
+        id: installer_smoke
+        if: always() && steps.setup_build.outcome == 'success'
+        continue-on-error: true
         timeout-minutes: 10
         shell: pwsh
         run: |
@@ -591,11 +616,16 @@ jobs:
           if (Test-Path $installDir) { throw "Install directory remained after uninstall" }
 
       - name: Prepare portable ZIP and checksums
+        id: prepare_release_assets
+        if: always() && steps.format.outcome == 'success' && steps.clippy.outcome == 'success' && steps.rust_tests.outcome == 'success' && steps.build_windows.outcome == 'success' && steps.pe_audit.outcome == 'success'
         shell: pwsh
+        env:
+          INSTALLER_SMOKE_OUTCOME: ${{ steps.installer_smoke.outcome }}
+          SETUP_BUILD_OUTCOME: ${{ steps.setup_build.outcome }}
         run: |
           $version = $env:ACE_VERSION
-          $setupName = "ACE-Setup-$version.exe"
           $portableName = "ACE-Portable-$version-win-x64.zip"
+          $setupName = "ACE-Setup-$version.exe"
           $portable = Join-Path $PWD "dist/ACE-Portable-$version"
           New-Item -ItemType Directory -Force $portable, "release-assets" | Out-Null
           Copy-Item "target/x86_64-pc-windows-msvc/release/ace-gui.exe" $portable
@@ -603,12 +633,34 @@ jobs:
           Copy-Item "README.md", "CHANGELOG.md", "VERSIONING.md" $portable
           Set-Content -LiteralPath (Join-Path $portable "ACE-VERSION.txt") -Value $version -Encoding ascii
           Compress-Archive -Path "$portable/*" -DestinationPath "release-assets/$portableName" -Force
-          Copy-Item "dist/$setupName" "release-assets/"
-          $hashLines = Get-FileHash "release-assets/$setupName","release-assets/$portableName" -Algorithm SHA256 |
+
+          $includeSetup = $env:INSTALLER_SMOKE_OUTCOME -eq "success" -and $env:SETUP_BUILD_OUTCOME -eq "success" -and (Test-Path "dist/$setupName")
+          if ($includeSetup) {
+            Copy-Item "dist/$setupName" "release-assets/"
+            Write-Host "Installer smoke passed: Setup EXE will be included."
+          } else {
+            Write-Warning "Installer smoke did not pass (outcome: $env:INSTALLER_SMOKE_OUTCOME; setup build: $env:SETUP_BUILD_OUTCOME). Publishing portable-only assets; Setup remains diagnostic only."
+          }
+
+          $hashTargets = @("release-assets/$portableName")
+          if (Test-Path "release-assets/$setupName") { $hashTargets += "release-assets/$setupName" }
+          $hashLines = Get-FileHash $hashTargets -Algorithm SHA256 |
             ForEach-Object { "$($_.Hash) *$([System.IO.Path]::GetFileName($_.Path))" }
           [System.IO.File]::WriteAllLines((Join-Path $PWD "release-assets/SHA256SUMS.txt"), $hashLines, [System.Text.Encoding]::ASCII)
 
+          $qaSummary = @(
+            "Commit: $env:GITHUB_SHA",
+            "Windows build: passed",
+            "PE audit: passed",
+            "Installer build: $env:SETUP_BUILD_OUTCOME",
+            "Installer smoke: $env:INSTALLER_SMOKE_OUTCOME",
+            "Setup included in release: $includeSetup",
+            "Portable package: included"
+          )
+          [System.IO.File]::WriteAllLines((Join-Path $PWD "release-assets/RELEASE-QA.txt"), $qaSummary, [System.Text.Encoding]::UTF8)
+
       - name: Upload Windows release assets
+        if: always() && steps.prepare_release_assets.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: ACE-Windows-x64
@@ -616,7 +668,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish GitHub Release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.prepare_release_assets.outcome == 'success'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.version }}

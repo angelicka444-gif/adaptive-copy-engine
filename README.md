@@ -70,3 +70,8 @@ Stable Rust + Cargo. Актуальные команды и результаты
 ## Быстрая и отказоустойчивая публикация
 
 Скомпилированные `ace-gui.exe` и `ace.exe` загружаются отдельным artifact сразу после Windows build — до GUI/installer/Explorer smoke tests. Провал installer smoke-test не блокирует выдачу portable ZIP: portable может быть опубликован независимо, а Setup EXE попадает в официальный релиз только после успешной проверки установки/удаления и Explorer registration. Сбой smoke сохраняется как отдельный QA-результат и не уничтожает уже собранные бинарники. Обязательные Rust quality gates и проверки целостности не обходятся. Полная обязательная политика: [docs/RELEASE_PIPELINE_POLICY.md](docs/RELEASE_PIPELINE_POLICY.md).
+
+
+### Фактическая реализация release pipeline
+
+Windows EXE загружаются отдельным artifact сразу после компиляции. Installer build и installer smoke выполняются как необязательные для portable доставки этапы. Portable ZIP и SHA-256 публикуются независимо при успешных fmt/Clippy/tests/build/PE audit; Setup EXE добавляется только при успешном installer smoke. Workflow прикладывает RELEASE-QA.txt с отдельными статусами.

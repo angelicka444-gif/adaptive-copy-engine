@@ -46,3 +46,8 @@
 ## 6. Скорость
 
 Не запускать повторно долгую полную сборку ради проверки только установщика, если артефакт бинарников уже существует и исходный SHA не изменился. Для повторной диагностики использовать отдельный ограниченный job/workflow, который скачивает сохранённые artifacts или собирает только нужный установщик. Повторный запуск полного pipeline допустим, когда изменились исходники или общая конфигурация сборки.
+
+
+## Реализация в текущем workflow
+
+`.github/workflows/desktop-package.yml` реализует политику: upload EXE сразу после build; smoke с timeout и continue-on-error; portable-only package при smoke failure; Setup добавляется в release assets только при smoke success; RELEASE-QA.txt фиксирует статусы. Обязательные fmt/Clippy/tests/build/PE audit остаются gate для portable.
