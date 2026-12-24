@@ -1,7 +1,7 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -26,20 +26,30 @@ impl Default for HotkeySettings {
 
 impl HotkeySettings {
     fn settings_path() -> Option<PathBuf> {
-        std::env::var_os("APPDATA").map(PathBuf::from).map(|p| p.join("ACE").join("settings.ini"))
+        std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .map(|p| p.join("ACE").join("settings.ini"))
     }
 
     pub fn load() -> Self {
         let mut settings = Self::default();
-        let Some(path) = Self::settings_path() else { return settings; };
-        let Ok(contents) = std::fs::read_to_string(path) else { return settings; };
+        let Some(path) = Self::settings_path() else {
+            return settings;
+        };
+        let Ok(contents) = std::fs::read_to_string(path) else {
+            return settings;
+        };
         for line in contents.lines() {
-            let Some((key, value)) = line.split_once('=') else { continue; };
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
             match key.trim() {
                 "intercept_ctrl" => settings.intercept_ctrl = value.trim() == "true",
                 "custom_enabled" => settings.custom_enabled = value.trim() == "true",
                 "copy_key" => settings.copy_key = normalize_key(value).unwrap_or(settings.copy_key),
-                "paste_key" => settings.paste_key = normalize_key(value).unwrap_or(settings.paste_key),
+                "paste_key" => {
+                    settings.paste_key = normalize_key(value).unwrap_or(settings.paste_key)
+                }
                 _ => {}
             }
         }
@@ -47,9 +57,13 @@ impl HotkeySettings {
     }
 
     pub fn save(&self) -> Result<(), String> {
-        let path = Self::settings_path().ok_or_else(|| "Переменная APPDATA недоступна; настройки не сохранены.".to_owned())?;
-        let parent = path.parent().ok_or_else(|| "Не удалось определить папку настроек.".to_owned())?;
-        std::fs::create_dir_all(parent).map_err(|e| format!("Не удалось создать папку настроек: {e}"))?;
+        let path = Self::settings_path()
+            .ok_or_else(|| "Переменная APPDATA недоступна; настройки не сохранены.".to_owned())?;
+        let parent = path
+            .parent()
+            .ok_or_else(|| "Не удалось определить папку настроек.".to_owned())?;
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("Не удалось создать папку настроек: {e}"))?;
         let content = format!(
             "intercept_ctrl={}\ncustom_enabled={}\ncopy_key={}\npaste_key={}\n",
             self.intercept_ctrl, self.custom_enabled, self.copy_key, self.paste_key
@@ -60,8 +74,7 @@ impl HotkeySettings {
 
 fn normalize_key(value: &str) -> Option<String> {
     let value = value.trim().to_ascii_uppercase();
-    let valid = value.len() == 1
-        && value.as_bytes()[0].is_ascii_alphanumeric();
+    let valid = value.len() == 1 && value.as_bytes()[0].is_ascii_alphanumeric();
     valid.then_some(value)
 }
 
@@ -108,7 +121,12 @@ impl HotkeyRuntime {
                 None
             }
         };
-        Self { command_tx, event_rx, stop, thread }
+        Self {
+            command_tx,
+            event_rx,
+            stop,
+            thread,
+        }
     }
 
     pub fn configure(&self, settings: HotkeySettings) {
@@ -137,31 +155,37 @@ fn hotkey_thread(
     stop: Arc<AtomicBool>,
 ) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        PeekMessageW, RegisterHotKey, UnregisterHotKey, MSG, PM_REMOVE, WM_HOTKEY,
+        MSG, PM_REMOVE, PeekMessageW, RegisterHotKey, UnregisterHotKey, WM_HOTKEY,
     };
 
     let mut message = unsafe { std::mem::zeroed::<MSG>() };
     // Force creation of this thread's message queue before polling it.
-    unsafe { PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_REMOVE); }
+    unsafe {
+        PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_REMOVE);
+    }
 
     let mut registered: Vec<i32> = Vec::new();
     let mut register = |current: &HotkeySettings| {
         for id in registered.drain(..) {
-            unsafe { UnregisterHotKey(std::ptr::null_mut(), id); }
+            unsafe {
+                UnregisterHotKey(std::ptr::null_mut(), id);
+            }
         }
         let mut failures = Vec::new();
         let mut add = |id: i32, modifiers: u32, key: Option<u32>, label: &str| {
             let Some(key) = key else {
-                failures.push(format!("{label}: допустимы только латинские буквы и цифры."));
+                failures.push(format!(
+                    "{label}: допустимы только латинские буквы и цифры."
+                ));
                 return;
             };
-            let ok = unsafe {
-                RegisterHotKey(std::ptr::null_mut(), id, modifiers | 0x4000, key)
-            };
+            let ok = unsafe { RegisterHotKey(std::ptr::null_mut(), id, modifiers | 0x4000, key) };
             if ok != 0 {
                 registered.push(id);
             } else {
-                failures.push(format!("{label}: сочетание занято или зарезервировано Windows."));
+                failures.push(format!(
+                    "{label}: сочетание занято или зарезервировано Windows."
+                ));
             }
         };
 
@@ -210,7 +234,9 @@ fn hotkey_thread(
                         // instead of recursively producing another WM_HOTKEY.
                         let ctrl_was_registered = registered.contains(&1);
                         if ctrl_was_registered {
-                            unsafe { UnregisterHotKey(std::ptr::null_mut(), 1); }
+                            unsafe {
+                                UnregisterHotKey(std::ptr::null_mut(), 1);
+                            }
                             registered.retain(|registered_id| *registered_id != 1);
                         }
                         let result = capture_explorer_selection();
@@ -239,7 +265,9 @@ fn hotkey_thread(
         thread::sleep(Duration::from_millis(12));
     }
     for id in registered {
-        unsafe { UnregisterHotKey(std::ptr::null_mut(), id); }
+        unsafe {
+            UnregisterHotKey(std::ptr::null_mut(), id);
+        }
     }
 }
 
@@ -253,7 +281,9 @@ fn hotkey_thread(
     while !stop.load(Ordering::Acquire) {
         thread::sleep(Duration::from_millis(50));
     }
-    let _ = events.send(HotkeyEvent::Status("Глобальные горячие клавиши доступны только в Windows.".to_owned()));
+    let _ = events.send(HotkeyEvent::Status(
+        "Глобальные горячие клавиши доступны только в Windows.".to_owned(),
+    ));
 }
 
 #[cfg(windows)]
@@ -267,7 +297,10 @@ fn capture_explorer_selection() -> Result<Vec<PathBuf>, String> {
     let mut class_name = [0u16; 128];
     let length = unsafe { GetClassNameW(hwnd, class_name.as_mut_ptr(), class_name.len() as i32) };
     let class = String::from_utf16_lossy(&class_name[..length.max(0) as usize]);
-    if !matches!(class.as_str(), "CabinetWClass" | "ExploreWClass" | "Progman" | "WorkerW") {
+    if !matches!(
+        class.as_str(),
+        "CabinetWClass" | "ExploreWClass" | "Progman" | "WorkerW"
+    ) {
         return Err("Ctrl+C перехвачен, но активное окно не является Проводником.".to_owned());
     }
 
@@ -276,7 +309,9 @@ fn capture_explorer_selection() -> Result<Vec<PathBuf>, String> {
         return Err("Не удалось открыть буфер обмена перед чтением выделения.".to_owned());
     }
     let cleared = unsafe { EmptyClipboard() } != 0;
-    unsafe { CloseClipboard(); }
+    unsafe {
+        CloseClipboard();
+    }
     if !cleared {
         return Err("Не удалось очистить старое содержимое буфера обмена.".to_owned());
     }
@@ -294,11 +329,18 @@ fn capture_explorer_selection() -> Result<Vec<PathBuf>, String> {
 
 #[cfg(windows)]
 fn read_file_drop_clipboard() -> Result<Vec<PathBuf>, String> {
-    use clipboard_win::{formats::FileList, Clipboard, Getter};
-    let _clipboard = Clipboard::new_attempts(10).map_err(|e| format!("Буфер обмена занят: {e:?}"))?;
+    use clipboard_win::{Clipboard, Getter, formats::FileList};
+    let _clipboard =
+        Clipboard::new_attempts(10).map_err(|e| format!("Буфер обмена занят: {e:?}"))?;
     let mut paths = Vec::<String>::new();
-    FileList.read_clipboard(&mut paths).map_err(|e| format!("В буфере нет списка файлов: {e:?}"))?;
-    let paths = paths.into_iter().map(PathBuf::from).filter(|p| p.is_file() || p.is_dir()).collect::<Vec<_>>();
+    FileList
+        .read_clipboard(&mut paths)
+        .map_err(|e| format!("В буфере нет списка файлов: {e:?}"))?;
+    let paths = paths
+        .into_iter()
+        .map(PathBuf::from)
+        .filter(|p| p.is_file() || p.is_dir())
+        .collect::<Vec<_>>();
     if paths.is_empty() {
         Err("В буфере обмена нет файлов и папок.".to_owned())
     } else {

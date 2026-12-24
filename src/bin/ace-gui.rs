@@ -418,11 +418,17 @@ impl AceApp {
 
     #[cfg(windows)]
     fn poll_hotkeys(&mut self) {
-        let events = self.hotkey_runtime.as_ref().map(|runtime| {
-            let mut events = Vec::new();
-            while let Some(event) = runtime.try_recv() { events.push(event); }
-            events
-        }).unwrap_or_default();
+        let events = self
+            .hotkey_runtime
+            .as_ref()
+            .map(|runtime| {
+                let mut events = Vec::new();
+                while let Some(event) = runtime.try_recv() {
+                    events.push(event);
+                }
+                events
+            })
+            .unwrap_or_default();
         for event in events {
             match event {
                 HotkeyEvent::Status(message) => self.hotkey_status = message,
@@ -430,9 +436,11 @@ impl AceApp {
                     let before = self.files.len();
                     self.add_files(paths);
                     if self.files.len() == before {
-                        self.status = "ACE получил Ctrl+C, но новых файлов для очереди нет.".to_owned();
+                        self.status =
+                            "ACE получил Ctrl+C, но новых файлов для очереди нет.".to_owned();
                     } else {
-                        self.status = "Файлы из выделения Проводника добавлены в очередь ACE.".to_owned();
+                        self.status =
+                            "Файлы из выделения Проводника добавлены в очередь ACE.".to_owned();
                     }
                 }
                 HotkeyEvent::CopyResult(Err(error)) => self.status = error,
