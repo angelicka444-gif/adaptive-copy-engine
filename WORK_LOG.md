@@ -217,3 +217,27 @@
 - Post-merge Rust CI run `48848070442` queued; Repository integrity `48848070357` in progress at last check. Do not claim these runs passed until fetched.
 - Owner reset scope: Windows x64 desktop v1.0.0 with GUI, Explorer integration and installer by 2026-12-31; CLI-only is not acceptable.
 - Added mandatory rule: each productive iteration must upload a GitHub commit, verify remote SHA, update PR, and merge green completed vertical slices promptly. Git Data API is fallback where shell git/DNS is unavailable.
+
+
+## 2026-12-24 — пять обязательных исправлений Windows GUI и Explorer
+
+Владелец добавил требования: иконка у EXE в Проводнике, GUI без консольного окна, объяснение выбранного алгоритма, отображение фактической многопоточности, управление Explorer integration из настроек GUI.
+
+### Документация до реализации
+- Добавлен `OWNER_ACCEPTANCE_2026-12-24.md` с критериями приёмки по каждому пункту: commit `a5231397937f219b5072677098521a18f595792b`.
+- Требования REQ-017…REQ-021 добавлены в `REQUIREMENTS.md`: commit `2d083d755417f257c42e848f6dd14859a73a82f1`.
+- Ссылка добавлена в README: commit `f96dee7c9a50af8cd298675fd0ebb582f49ce8cf`.
+
+### Изменения кода
+- REQ-017: `790a346e72496dcf83b6fd4934778e0e796d51a7` добавил build-resource wiring и workflow шаг проверки; `538b813027a61fd6c40db33f0956aae95f314b1c` заменил ICO на корректный 48×48 ресурс и добавил иконку Setup/Uninstaller в NSIS.
+- REQ-018: `e04fad7820afea363231c31581c3c49ebf3e5396` задаёт Windows GUI subsystem только для `ace-gui`, не меняя subsystem CLI `ace`.
+- REQ-019/REQ-020: `6686901027155359c76f6c449027a52c0f5717bc` добавляет observer API к parallel copy. CopyPlan передаётся до начала копирования; live counters обновляются при постановке/взятии задач и старте/окончании worker. UI показывает алгоритм, причины выбора, входные данные, активные и ожидающие потоки, queue capacity и buffer per worker.
+- Дополнительное исправление захвата атомарных счётчиков scoped worker-потоками: `4aa071737fe01cf7f0f9a1915492dd78fa89b188`.
+- REQ-021: `fa341688c5a59f1078b0b2a65a17b18e91e0e025` добавляет в GUI управление per-user Explorer verbs и в NSIS маркер владельца ACE. Команды реестра запускаются с CREATE_NO_WINDOW.
+
+### Статус публикации
+- Все перечисленные коммиты находятся в ветке `work/v1.0-copy-core`.
+- Новая сборка/тесты/runtime-проверки не выполнялись по распоряжению владельца «без проверок».
+- Бинарники из прежней публикации не обновлялись: они не содержат новые изменения. Не считать старый EXE/ZIP релизом этих исправлений.
+- PR #22 не слит; default branch `main` не содержит перечисленные изменения.
+- Итоговый статус пяти требований: код внесён, проверка и свежая бинарная публикация отсутствуют.

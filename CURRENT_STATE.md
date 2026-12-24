@@ -1,7 +1,7 @@
 # Текущее состояние ACE
 
-**Последняя актуализация:** 2026-12-22  
-**Дата проверки:** 2026-12-22  
+**Последняя актуализация:** 2026-12-24  
+**Дата фиксации изменений:** 2026-12-24  
 **Цель:** ACE v1.0.0 — Windows x64 desktop с GUI, Explorer integration и installer до 2026-12-31.  
 **Default branch:** main  
 **Последний подтверждённый main commit на момент записи:** a752ec7faa7514018a90aa2d0077bd615160c162  
@@ -43,3 +43,18 @@ Rust-коммиты существовали на remote branch `rust/strategy-p
 - No Rust CopyJob yet. Do not ship legacy C++ as product implementation.
 - Hosted Windows CI does not prove real Windows 10 22H2 or Windows 11 Explorer runtime behavior.
 - License not selected; do not invent one. Installer signing certificate not confirmed; do not claim signed installer.
+
+
+## Исправления Windows GUI/Explorer — 2026-12-24
+
+Владелец подтвердил пять обязательных дефектов; критерии закреплены в `OWNER_ACCEPTANCE_2026-12-24.md`. Изменения опубликованы в PR #22, ветка `work/v1.0-copy-core`.
+
+- REQ-017: Windows ICO добавлен в `assets/ace.ico`; `build.rs` встраивает его как PE resource через `winresource`; NSIS использует тот же файл для Setup/Uninstaller. В workflow добавлен шаг проверки RT_GROUP_ICON.
+- REQ-018: `build.rs` передаёт `/SUBSYSTEM:WINDOWS` только бинарнику `ace-gui`; CLI `ace` остаётся console subsystem.
+- REQ-019: executor публикует в UI фактический CopyPlan сразу после обхода дерева; интерфейс показывает стратегию, классификацию нагрузки, объём/число файлов, сведения о RAM/CPU и объяснение. Неизвестная физическая топология прямо отображается как неизвестная.
+- REQ-020: executor публикует живые счётчики активных worker threads и ожидающих задач, число запланированных workers, ёмкость очереди и реальный размер буфера на поток.
+- REQ-021: в настройках GUI добавлены статус, кнопки установки/удаления Explorer integration в HKCU; запуск reg.exe выполняется без окна консоли. Регистрация помечается ACE.Owner; чужие записи предварительно обнаруживаются и не перезаписываются. NSIS пишет маркер владения и при удалении проверяет его.
+
+### Важное ограничение статуса
+
+Эти исходные изменения записаны в GitHub, но по прямому указанию владельца после этого прохода сборки, тесты и runtime-проверки не выполнялись/не ожидались. Поэтому пункты отмечаются как **внесено в код, не проверено**, а не как подтверждённо работоспособные. Новый установщик/portable пакет для этих коммитов не публиковался; предыдущие бинарники не содержат этих исправлений. PR #22 остаётся открытым, main не обновлён.
