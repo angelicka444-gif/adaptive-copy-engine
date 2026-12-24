@@ -2,10 +2,10 @@
 
 **Последняя актуализация:** 2026-12-24  
 **Дата фиксации изменений:** 2026-12-24  
-**Цель:** ACE v1.0.0 — Windows x64 desktop с GUI, Explorer integration и installer до 2026-12-31.  
+**Цель:** ACE v1.0.1 — Windows x64 desktop с GUI, Explorer integration и installer до 2026-12-31.  
 **Default branch:** main  
 **Последний подтверждённый main commit на момент записи:** a752ec7faa7514018a90aa2d0077bd615160c162  
-**Release:** нет. **Продукт не готов.**
+**Текущая версия Cargo.toml:** 1.0.1 (release candidate). **GitHub Release:** ещё нет.
 
 ## Уже в main
 PR #19 (`feat(rust): land verified Rust Planner and Scanner foundation`) слит 2026-12-11:
@@ -66,3 +66,13 @@ Rust-коммиты существовали на remote branch `rust/strategy-p
 ### Упаковка без проверок по распоряжению владельца
 
 Последний code/workflow commit: `3c391a27e6b5d7b66b951cfc6bc1e687c150b9e6`. Windows package workflow настроен только на сборку binaries + NSIS Setup + portable ZIP + SHA-256 и запись артефактов в `temporary-release-files`. Форматирование, Clippy, unit tests, проверки PE icon, GUI screenshot, installer smoke и Explorer tests удалены из этого packaging workflow. Результат — непроверенный пакет. Выполнение и публикация артефактов не подтверждены; обычный GitHub Release/tag не создавался.
+
+
+## QA и SemVer — актуально на 2026-12-24
+
+- PR #22 branch HEAD с восстановленной QA-цепочкой: `aa282b41bc6caa2b179776b42abaa7d634d1f1fa`.
+- Cargo.toml задаёт версию `1.0.1`; правила и соответствие установщика, PE metadata, CLI, GUI, ZIP и тега описаны в `VERSIONING.md`.
+- Windows workflow возвращает fmt, Clippy, unit tests, PE icon/subsystem/version audit, GUI screenshot, NSIS install/uninstall, Explorer registry lifecycle, Shell COM verbs, CF_HDROP file-backed probes, CLI Ctrl+Break и упаковку.
+- До успешного окончания Actions и проверки release assets статус 1.0.1 остаётся **QA pending**, не опубликован.
+- Реальный Windows 10/11 пользовательский компьютер не доступен через hosted runner; это ограничение нужно сохранить даже при зелёном CI.
+- Ранее временно опубликованные 1.0.0 binaries относятся к старому snapshot, не содержат декабрьские исправления и не считаются официальным релизом.
