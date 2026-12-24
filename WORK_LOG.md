@@ -305,3 +305,10 @@
 - Root cause of the long-running installer smoke step: PowerShell `Start-Process -Wait` waits for the process tree, and the NSIS finish-page run option can launch the long-lived ACE GUI as an installer child. The smoke test then waited for the GUI to close instead of waiting only for Setup/Uninstall to exit.
 - Replaced process-tree waits with bounded waits on the installer/uninstaller process handles (60 seconds), with explicit termination and diagnostics on timeout. The smoke test closes the GUI child after confirming installation, then continues with registry, clipboard and CLI probes.
 - This fixes the CI harness deadlock; full Explorer lifecycle and packaging still require a successful rerun.
+
+
+## 2026-12-24 — Bound Explorer COM smoke invocation
+
+- The installer process wait was corrected to wait only for Setup/Uninstall, not the process tree.
+- The Explorer smoke test also invoked Shell COM verbs synchronously. Because a verb launches a persistent GUI process, COM invocation could block before the test reached its process poll. The test now invokes COM in a disposable background PowerShell job, observes the launched ACE process independently, and terminates the job/GUI after confirmation.
+- Added a 10-minute hard timeout to this smoke step. The workflow must complete the remaining CF_HDROP, CLI cancellation, uninstall and packaging checks before release publication.

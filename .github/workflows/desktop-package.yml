@@ -249,6 +249,7 @@ jobs:
           if (!(Test-Path "dist/$setupName")) { throw "Setup EXE was not created: $setupName" }
 
       - name: Smoke-test installer and Explorer registration
+        timeout-minutes: 10
         shell: pwsh
         run: |
           $setup = Join-Path $PWD "dist/ACE-Setup-$env:ACE_VERSION.exe"
@@ -335,24 +336,41 @@ jobs:
           # Invoke the registered static verbs through the Windows Shell COM API,
           # not by launching the executable directly.
           $shell = New-Object -ComObject Shell.Application
-          function Invoke-AceExplorerVerb([object]$Item) {
-            # InvokeVerb accepts the registered canonical shell verb (registry
-            # subkey), avoiding locale/code-page dependent display-name matching.
-            $Item.InvokeVerb("ACE.Copy")
+          function Invoke-AceExplorerVerb([string]$ItemName) {
+            # Shell COM verb invocation may wait for the launched GUI process.
+            # Run the COM call in a disposable background job and observe the
+            # real ACE process independently, so the smoke test never waits for
+            # a user-facing GUI window to close.
+            $job = Start-Job -ArgumentList $testRoot, $ItemName -ScriptBlock {
+              param($FolderPath, $Name)
+              $shell = New-Object -ComObject Shell.Application
+              $folder = $shell.Namespace($FolderPath)
+              $item = $folder.ParseName($Name)
+              if (!$item) { throw "Explorer QA item not found: $Name" }
+              $item.InvokeVerb("ACE.Copy")
+            }
             $deadline = (Get-Date).AddSeconds(15)
             $launched = $null
-            do {
-              Start-Sleep -Milliseconds 500
-              $launched = Get-CimInstance Win32_Process -Filter "Name='ace-gui.exe'" |
-                Where-Object { $_.CommandLine -like "*--from-explorer*" } |
-                Select-Object -First 1
-            } while (!$launched -and (Get-Date) -lt $deadline)
-            if (!$launched) { throw "Explorer context verb did not launch ACE with --from-explorer" }
-            Stop-Process -Id $launched.ProcessId -Force
+            try {
+              do {
+                Start-Sleep -Milliseconds 500
+                $launched = Get-CimInstance Win32_Process -Filter "Name='ace-gui.exe'" |
+                  Where-Object { $_.CommandLine -like "*--from-explorer*" } |
+                  Select-Object -First 1
+                if (!$launched -and $job.State -in @("Completed", "Failed", "Stopped")) {
+                  $details = Receive-Job -Job $job 2>&1 | Out-String
+                  throw "Explorer COM verb returned without launching ACE: $details"
+                }
+              } while (!$launched -and (Get-Date) -lt $deadline)
+              if (!$launched) { throw "Explorer context verb did not launch ACE with --from-explorer" }
+              Stop-Process -Id $launched.ProcessId -Force
+            } finally {
+              Stop-Job -Job $job -ErrorAction SilentlyContinue
+              Remove-Job -Job $job -Force -ErrorAction SilentlyContinue
+            }
           }
-          $shellFolder = $shell.Namespace($testRoot)
-          Invoke-AceExplorerVerb ($shellFolder.ParseName("selected file.txt"))
-          Invoke-AceExplorerVerb ($shellFolder.ParseName("Selected Folder"))
+          Invoke-AceExplorerVerb "selected file.txt"
+          Invoke-AceExplorerVerb "Selected Folder"
 
           # Publish a native CF_HDROP clipboard payload (PowerShell 7's Set-Clipboard
           # does not expose a -Path parameter on the hosted Windows runner).

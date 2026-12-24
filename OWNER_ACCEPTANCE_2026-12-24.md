@@ -110,3 +110,8 @@ Windows CI reached the post-install GUI Explorer lifecycle self-test but failed 
 ## 2026-12-24 — Windows smoke test process lifetime
 
 The installer smoke test previously used PowerShell `Start-Process -Wait`, which can wait for the full child process tree. Since NSIS may launch the persistent ACE GUI from its finish-page option, this could block the smoke step indefinitely after a successful silent install. The workflow now waits on the installer/uninstaller process handles only, with a 60-second timeout and explicit cleanup of the launched GUI child. REQ-021 remains QA pending until the rerun completes.
+
+
+## 2026-12-24 — Explorer Shell COM smoke isolation
+
+Shell COM verb invocation now runs in a disposable background PowerShell job because the invoked command launches a persistent GUI. The workflow observes the real GUI process independently and terminates the helper after confirming launch. The smoke step has a bounded 10-minute timeout. REQ-021 remains QA pending until the full workflow and release publication complete.
