@@ -408,31 +408,59 @@ where
         }
 
         drop(result_sender);
-        for task in tasks {
+        'produce: for task in tasks {
             if cancelled.load(Ordering::Acquire) {
                 break;
             }
-            let sent = {
-                let _state_guard = queue_state_lock
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                match task_sender.send(task) {
-                    Ok(()) => {
-                        queued_tasks.fetch_add(1, Ordering::AcqRel);
-                        true
+
+            let mut pending_task = task;
+            loop {
+                // try_send is deliberately non-blocking while the state mutex is
+                // held. A blocking send here can deadlock: workers need this same
+                // mutex to decrement queued_tasks after receiving from a full queue.
+                let sent = {
+                    let _state_guard = queue_state_lock
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    match task_sender.try_send(pending_task) {
+                        Ok(()) => {
+                            queued_tasks.fetch_add(1, Ordering::AcqRel);
+                            Some(true)
+                        }
+                        Err(mpsc::TrySendError::Full(task)) => {
+                            pending_task = task;
+                            Some(false)
+                        }
+                        Err(mpsc::TrySendError::Disconnected(_)) => None,
                     }
-                    Err(_) => false,
+                };
+
+                match sent {
+                    Some(true) => {
+                        notify_execution_state(
+                            &on_state,
+                            &active_workers,
+                            &queued_tasks,
+                            workers_used,
+                            queue_capacity,
+                        );
+                        break;
+                    }
+                    Some(false) => {
+                        notify_execution_state(
+                            &on_state,
+                            &active_workers,
+                            &queued_tasks,
+                            workers_used,
+                            queue_capacity,
+                        );
+                        if cancelled.load(Ordering::Acquire) {
+                            break 'produce;
+                        }
+                        thread::sleep(std::time::Duration::from_millis(1));
+                    }
+                    None => break 'produce,
                 }
-            };
-            notify_execution_state(
-                &on_state,
-                &active_workers,
-                &queued_tasks,
-                workers_used,
-                queue_capacity,
-            );
-            if !sent {
-                break;
             }
         }
         drop(task_sender);
