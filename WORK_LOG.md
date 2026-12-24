@@ -252,3 +252,14 @@
 - Оставлены Windows x64 release build, NSIS Setup, portable ZIP, SHA-256 и commit assets в `temporary-release-files`.
 - Последний push workflow должен собрать актуальный branch snapshot автоматически. Я не запускал и не ожидаю проверки результатов; пока нет подтверждения завершения job и появления новых бинарников, ссылки на старые пакеты не являются релизом этих исправлений.
 - Это временная публикация файлов в ветке, не GitHub Release/tag.
+
+
+## 2026-12-24 — Full QA recovery and SemVer correction
+
+- The first full QA attempt on the five GUI/Explorer patches failed before compilation at `cargo fmt --all -- --check`. The diff was fetched from GitHub Actions logs; formatting fixes were applied in code commits `4cf47d17a0ede7cbd89a4f4f1b66f18c486826a2` and subsequent updates.
+- During review of `parallel_copy`, live queue telemetry was made race-safe with a small state mutex around successful producer enqueue and worker dequeue/counter transitions. A regression test now observes plan snapshots, active workers, bounded queue counts and final zero-active state.
+- Explorer registration ownership is tightened: existing foreign command handlers are refused; ACE keeps an ownership marker for inactive keys so the integration can be reinstalled; foreign command values are not removed.
+- Added GUI-subsystem-safe file-backed CF_HDROP/paste probes and an Explorer integration install/remove/reinstall self-test.
+- Canonical product version corrected from Cargo `0.1.0` plus hard-coded NSIS/ZIP `1.0.0` to Cargo `1.0.1`; workflow derives installer, portable filename, PE version fields, CLI/GUI version display, checksum and v1.0.1 tag/release from that source.
+- Old 1.0.0 temporary artifacts are classified as stale; they are not an official release and do not contain the five fixes.
+- Current full QA workflow is restored; outcome is pending Actions. No PASS is claimed until exact-head jobs complete.
