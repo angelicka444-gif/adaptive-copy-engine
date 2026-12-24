@@ -22,6 +22,7 @@
 - [Дорожная карта](ROADMAP.md)
 - [Решения](DECISIONS.md)
 - [Журнал работ](WORK_LOG.md)
+- [План обязательных исправлений GUI и Explorer (24.12.2026)](OWNER_ACCEPTANCE_2026-12-24.md)
 - [Тестирование](TESTING.md)
 - [Релизы](RELEASES.md)
 
