@@ -148,6 +148,94 @@ impl Drop for HotkeyRuntime {
 }
 
 #[cfg(windows)]
+fn register_one(
+    id: i32,
+    modifiers: u32,
+    key: Option<u32>,
+    label: &str,
+    registered: &mut Vec<i32>,
+    failures: &mut Vec<String>,
+) {
+    let Some(key) = key else {
+        failures.push(format!(
+            "{label}: допустимы только латинские буквы и цифры."
+        ));
+        return;
+    };
+    let ok = unsafe {
+        windows_sys::Win32::UI::WindowsAndMessaging::RegisterHotKey(
+            std::ptr::null_mut(),
+            id,
+            modifiers | 0x4000,
+            key,
+        )
+    };
+    if ok != 0 {
+        registered.push(id);
+    } else {
+        failures.push(format!(
+            "{label}: сочетание занято или зарезервировано Windows."
+        ));
+    }
+}
+
+#[cfg(windows)]
+fn register_hotkeys(
+    current: &HotkeySettings,
+    registered: &mut Vec<i32>,
+    events: &Sender<HotkeyEvent>,
+) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::UnregisterHotKey;
+
+    for id in registered.drain(..) {
+        unsafe {
+            UnregisterHotKey(std::ptr::null_mut(), id);
+        }
+    }
+
+    let mut failures = Vec::new();
+    if current.intercept_ctrl {
+        register_one(1, 0x0002, Some(0x43), "Ctrl+C", registered, &mut failures);
+        register_one(2, 0x0002, Some(0x56), "Ctrl+V", registered, &mut failures);
+    }
+    if current.custom_enabled {
+        let copy = virtual_key(&current.copy_key);
+        let paste = virtual_key(&current.paste_key);
+        if copy.is_some() && copy == paste {
+            failures.push(format!(
+                "Alt+{} и Alt+{} не могут использовать одну клавишу.",
+                current.copy_key, current.paste_key
+            ));
+        } else {
+            register_one(
+                3,
+                0x0001,
+                copy,
+                &format!("Alt+{}", current.copy_key),
+                registered,
+                &mut failures,
+            );
+            register_one(
+                4,
+                0x0001,
+                paste,
+                &format!("Alt+{}", current.paste_key),
+                registered,
+                &mut failures,
+            );
+        }
+    }
+
+    let active = registered.len();
+    let mut status = format!("Глобальные сочетания ACE: зарегистрировано {active}.");
+    if !failures.is_empty() {
+        status.push_str(" Не активировано: ");
+        status.push_str(&failures.join(" "));
+    }
+    let _ = events.send(HotkeyEvent::Status(status));
+}
+
+#[cfg(windows)]
 fn hotkey_thread(
     mut settings: HotkeySettings,
     commands: Receiver<Command>,
@@ -165,63 +253,14 @@ fn hotkey_thread(
     }
 
     let mut registered: Vec<i32> = Vec::new();
-    let mut register = |current: &HotkeySettings| {
-        for id in registered.drain(..) {
-            unsafe {
-                UnregisterHotKey(std::ptr::null_mut(), id);
-            }
-        }
-        let mut failures = Vec::new();
-        let mut add = |id: i32, modifiers: u32, key: Option<u32>, label: &str| {
-            let Some(key) = key else {
-                failures.push(format!(
-                    "{label}: допустимы только латинские буквы и цифры."
-                ));
-                return;
-            };
-            let ok = unsafe { RegisterHotKey(std::ptr::null_mut(), id, modifiers | 0x4000, key) };
-            if ok != 0 {
-                registered.push(id);
-            } else {
-                failures.push(format!(
-                    "{label}: сочетание занято или зарезервировано Windows."
-                ));
-            }
-        };
+    register_hotkeys(&settings, &mut registered, &events);
 
-        if current.intercept_ctrl {
-            add(1, 0x0002, Some(0x43), "Ctrl+C");
-            add(2, 0x0002, Some(0x56), "Ctrl+V");
-        }
-        if current.custom_enabled {
-            let copy = virtual_key(&current.copy_key);
-            let paste = virtual_key(&current.paste_key);
-            if copy.is_some() && copy == paste {
-                failures.push(format!(
-                    "Alt+{} и Alt+{} не могут использовать одну клавишу.",
-                    current.copy_key, current.paste_key
-                ));
-            } else {
-                add(3, 0x0001, copy, &format!("Alt+{}", current.copy_key));
-                add(4, 0x0001, paste, &format!("Alt+{}", current.paste_key));
-            }
-        }
-        let active = registered.len();
-        let mut status = format!("Глобальные сочетания ACE: зарегистрировано {active}.");
-        if !failures.is_empty() {
-            status.push_str(" Не активировано: ");
-            status.push_str(&failures.join(" "));
-        }
-        let _ = events.send(HotkeyEvent::Status(status));
-    };
-
-    register(&settings);
     while !stop.load(Ordering::Acquire) {
         while let Ok(command) = commands.try_recv() {
             match command {
                 Command::Configure(next) => {
                     settings = next;
-                    register(&settings);
+                    register_hotkeys(&settings, &mut registered, &events);
                 }
             }
         }
