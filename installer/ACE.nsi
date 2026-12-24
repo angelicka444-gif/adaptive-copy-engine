@@ -111,7 +111,8 @@ ShowUnInstDetails show
   ace_unreg_command_${ACE_UNREGISTER_UID}:
 
   ReadRegStr $0 HKCU "${KEY}\\command" ""
-  StrCmp $0 "$\\"$INSTDIR\\ace-gui.exe$\\" ${COMMAND}" 0 ace_unreg_owner_${ACE_UNREGISTER_UID}
+  StrCpy $1 "$\"$INSTDIR\ace-gui.exe$\" ${COMMAND}"
+  StrCmp $0 $1 0 ace_unreg_owner_${ACE_UNREGISTER_UID}
   DeleteRegValue HKCU "${KEY}\\command" ""
   ace_unreg_owner_${ACE_UNREGISTER_UID}:
 
