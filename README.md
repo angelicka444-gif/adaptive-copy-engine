@@ -75,3 +75,8 @@ Stable Rust + Cargo. Актуальные команды и результаты
 ### Фактическая реализация release pipeline
 
 Windows EXE загружаются отдельным artifact сразу после компиляции. Installer build и installer smoke выполняются как необязательные для portable доставки этапы. Portable ZIP и SHA-256 публикуются независимо при успешных fmt/Clippy/tests/build/PE audit; Setup EXE добавляется только при успешном installer smoke. Workflow прикладывает RELEASE-QA.txt с отдельными статусами.
+
+
+## Скорость CI и повторное использование workflow
+
+Для Windows-сборки используется один постоянный файл `.github/workflows/desktop-package.yml`; новые копии workflow для отдельных запусков не создаются. GitHub Actions запускает его повторно на новых событиях, а `Swatinem/rust-cache@v2` восстанавливает Cargo registry, git dependencies и build cache (`target/`). Это позволяет Cargo переиспользовать совместимые результаты между эфемерными hosted runners. Полная пересборка всё ещё возможна при несовместимом кэше или изменении зависимых crates/toolchain. Время подготовки CI, проверок, компиляции и загрузки EXE учитывается отдельно. Правило обязательно для агентов: [AGENTS.md](AGENTS.md) и [docs/RELEASE_PIPELINE_POLICY.md](docs/RELEASE_PIPELINE_POLICY.md).
