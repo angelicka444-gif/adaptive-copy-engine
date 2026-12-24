@@ -326,3 +326,8 @@
 - Exact Windows smoke showed the GUI could not see the ACE ownership marker on the wildcard class key even though PowerShell confirmed the installer wrote it. The failure occurred in the GUI registry lifecycle test and prevented the real Shell COM verb from launching.
 - Replaced `reg.exe query` for registry reads with direct `RegOpenKeyExW` / `RegQueryValueExW` / `RegCloseKey` calls. This treats the literal `*` class key as a normal registry path and avoids command-line query parsing ambiguity. Write/delete operations remain scoped to the existing ACE HKCU keys.
 - Windows x64 compile, Clippy, tests and the full Explorer smoke must pass before release publication.
+
+
+## 2026-12-24 — Format Win32 registry query implementation
+
+- Applied the exact rustfmt layout requested by the first Windows CI run after introducing direct Win32 registry reads. No behavior changes in this formatting-only correction.

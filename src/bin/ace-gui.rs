@@ -145,17 +145,13 @@ mod registry_query {
 
     fn open(key: &str) -> Option<*mut c_void> {
         let sub_key = key.strip_prefix("HKCU\\")?;
-        let wide = sub_key.encode_utf16().chain(std::iter::once(0)).collect::<Vec<_>>();
+        let wide = sub_key
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect::<Vec<_>>();
         let mut handle = std::ptr::null_mut();
-        let status = unsafe {
-            RegOpenKeyExW(
-                HKEY_CURRENT_USER,
-                wide.as_ptr(),
-                0,
-                KEY_READ,
-                &mut handle,
-            )
-        };
+        let status =
+            unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, wide.as_ptr(), 0, KEY_READ, &mut handle) };
         (status == 0).then_some(handle)
     }
 
@@ -169,7 +165,10 @@ mod registry_query {
 
     pub fn value(key: &str, name: &str) -> Option<String> {
         let handle = open(key)?;
-        let value_name = name.encode_utf16().chain(std::iter::once(0)).collect::<Vec<_>>();
+        let value_name = name
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect::<Vec<_>>();
         let result = (|| {
             let mut value_type = 0u32;
             let mut size = 0u32;

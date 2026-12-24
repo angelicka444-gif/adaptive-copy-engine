@@ -125,3 +125,8 @@ File-backed CF_HDROP probes now launch the GUI-subsystem executable through Proc
 ## 2026-12-24 — Direct Win32 registry query
 
 The Windows smoke test showed the GUI did not detect the ACE ownership marker on the literal wildcard class key. Registry reads now use Win32 registry APIs rather than `reg.exe query`, preserving literal key semantics. This is a code correction only; REQ-021 remains QA pending until the next exact-main Windows run passes.
+
+
+## 2026-12-24 — Formatting follow-up
+
+The direct Win32 registry query change required rustfmt-only layout adjustments. No behavior changed in this follow-up. REQ-021 remains QA pending until the next complete Windows workflow passes.
