@@ -356,23 +356,34 @@ where
 
             scope.spawn(move || {
                 loop {
-                    let task = {
-                        let guard = receiver
-                            .lock()
-                            .unwrap_or_else(|poisoned| poisoned.into_inner());
-                        guard.recv()
-                    };
-                    let Ok(task) = task else {
-                        break;
+                    let task = loop {
+                        // Dequeue and update telemetry under the same short lock.
+                        // try_recv is non-blocking, so producers can always acquire
+                        // the lock and feed a full queue without a recv/send deadlock.
+                        let received = {
+                            let _state_guard = queue_state_lock_ref
+                                .lock()
+                                .unwrap_or_else(|poisoned| poisoned.into_inner());
+                            let guard = receiver
+                                .lock()
+                                .unwrap_or_else(|poisoned| poisoned.into_inner());
+                            match guard.try_recv() {
+                                Ok(task) => {
+                                    queued_tasks_ref.fetch_sub(1, Ordering::AcqRel);
+                                    active_workers_ref.fetch_add(1, Ordering::AcqRel);
+                                    Some(task)
+                                }
+                                Err(mpsc::TryRecvError::Empty) => None,
+                                Err(mpsc::TryRecvError::Disconnected) => return,
+                            }
+                        };
+
+                        if let Some(task) = received {
+                            break task;
+                        }
+                        thread::sleep(std::time::Duration::from_millis(1));
                     };
 
-                    {
-                        let _state_guard = queue_state_lock_ref
-                            .lock()
-                            .unwrap_or_else(|poisoned| poisoned.into_inner());
-                        queued_tasks_ref.fetch_sub(1, Ordering::AcqRel);
-                        active_workers_ref.fetch_add(1, Ordering::AcqRel);
-                    }
                     notify_execution_state(
                         on_state,
                         active_workers_ref,
