@@ -54,18 +54,21 @@ Section "ACE" SEC_MAIN
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ACE" "NoRepair" 1
 
   ; Per-user static verb for file selections. %* forwards the complete selection.
+  WriteRegStr HKCU "Software\Classes\*\shell\ACE.Copy" "ACE.Owner" "Adaptive Copy Engine"
   WriteRegStr HKCU "Software\Classes\*\shell\ACE.Copy" "MUIVerb" "Копировать с помощью ACE"
   WriteRegStr HKCU "Software\Classes\*\shell\ACE.Copy" "Icon" "$INSTDIR\ace-gui.exe"
   WriteRegStr HKCU "Software\Classes\*\shell\ACE.Copy" "MultiSelectModel" "Player"
   WriteRegStr HKCU "Software\Classes\*\shell\ACE.Copy\command" "" "$\"$INSTDIR\ace-gui.exe$\" --from-explorer %*"
 
   ; Per-user static verb for folders.
+  WriteRegStr HKCU "Software\Classes\Directory\shell\ACE.Copy" "ACE.Owner" "Adaptive Copy Engine"
   WriteRegStr HKCU "Software\Classes\Directory\shell\ACE.Copy" "MUIVerb" "Копировать с помощью ACE"
   WriteRegStr HKCU "Software\Classes\Directory\shell\ACE.Copy" "Icon" "$INSTDIR\ace-gui.exe"
   WriteRegStr HKCU "Software\Classes\Directory\shell\ACE.Copy" "MultiSelectModel" "Player"
   WriteRegStr HKCU "Software\Classes\Directory\shell\ACE.Copy\command" "" "$\"$INSTDIR\ace-gui.exe$\" --from-explorer %*"
 
   ; Directory background static verb reads CF_HDROP after launching ACE.
+  WriteRegStr HKCU "Software\Classes\Directory\Background\shell\ACE.Paste" "ACE.Owner" "Adaptive Copy Engine"
   WriteRegStr HKCU "Software\Classes\Directory\Background\shell\ACE.Paste" "MUIVerb" "Вставить с помощью ACE"
   WriteRegStr HKCU "Software\Classes\Directory\Background\shell\ACE.Paste" "Icon" "$INSTDIR\ace-gui.exe"
   WriteRegStr HKCU "Software\Classes\Directory\Background\shell\ACE.Paste\command" "" "$\"$INSTDIR\ace-gui.exe$\" --paste-here %V"
@@ -75,9 +78,15 @@ SectionEnd
 
 Section "Uninstall"
   SetShellVarContext current
-  DeleteRegKey HKCU "Software\Classes\*\shell\ACE.Copy\"
-  DeleteRegKey HKCU "Software\Classes\Directory\shell\ACE.Copy\"
-  DeleteRegKey HKCU "Software\Classes\Directory\Background\shell\ACE.Paste\"
+  ReadRegStr $0 HKCU "Software\Classes\*\shell\ACE.Copy" "ACE.Owner"
+  StrCmp $0 "Adaptive Copy Engine" 0 +2
+  DeleteRegKey HKCU "Software\Classes\*\shell\ACE.Copy"
+  ReadRegStr $0 HKCU "Software\Classes\Directory\shell\ACE.Copy" "ACE.Owner"
+  StrCmp $0 "Adaptive Copy Engine" 0 +2
+  DeleteRegKey HKCU "Software\Classes\Directory\shell\ACE.Copy"
+  ReadRegStr $0 HKCU "Software\Classes\Directory\Background\shell\ACE.Paste" "ACE.Owner"
+  StrCmp $0 "Adaptive Copy Engine" 0 +2
+  DeleteRegKey HKCU "Software\Classes\Directory\Background\shell\ACE.Paste"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ACE"
   DeleteRegKey HKCU "Software\ACE"
 

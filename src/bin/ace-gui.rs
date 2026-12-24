@@ -1,4 +1,6 @@
 use std::path::PathBuf;
+#[cfg(windows)]
+use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -47,6 +49,235 @@ struct AceApp {
     running: bool,
     plan: Option<CopyExecutionPlan>,
     executor: CopyExecutionState,
+    show_settings: bool,
+    integration_status: String,
+    integration_message: String,
+}
+
+#[cfg(windows)]
+const ACE_REGISTRY_OWNER: &str = "Adaptive Copy Engine";
+
+#[cfg(windows)]
+fn explorer_registry_keys() -> [(&'static str, &'static str, &'static str); 3] {
+    [
+        (
+            r"HKCU\Software\Classes\*\shell\ACE.Copy",
+            "--from-explorer %*",
+            "Копировать с помощью ACE",
+        ),
+        (
+            r"HKCU\Software\Classes\Directory\shell\ACE.Copy",
+            "--from-explorer %*",
+            "Копировать с помощью ACE",
+        ),
+        (
+            r"HKCU\Software\Classes\Directory\Background\shell\ACE.Paste",
+            "--paste-here %V",
+            "Вставить с помощью ACE",
+        ),
+    ]
+}
+
+#[cfg(windows)]
+fn run_registry_command(args: &[String]) -> Result<String, String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    let output = Command::new("reg.exe")
+        .args(args)
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|error| format!("Не удалось запустить reg.exe: {error}"))?;
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    if output.status.success() {
+        Ok(stdout)
+    } else {
+        Err(if stderr.trim().is_empty() {
+            format!("reg.exe завершился с кодом {}", output.status)
+        } else {
+            stderr.trim().to_owned()
+        })
+    }
+}
+
+#[cfg(windows)]
+fn registry_value(key: &str, value: &str) -> Option<String> {
+    run_registry_command(&[
+        "query".to_owned(),
+        key.to_owned(),
+        "/v".to_owned(),
+        value.to_owned(),
+    ])
+    .ok()
+}
+
+#[cfg(windows)]
+fn registry_default(key: &str) -> Option<String> {
+    run_registry_command(&[
+        "query".to_owned(),
+        key.to_owned(),
+        "/ve".to_owned(),
+    ])
+    .ok()
+}
+
+#[cfg(windows)]
+fn registry_key_exists(key: &str) -> bool {
+    run_registry_command(&["query".to_owned(), key.to_owned()]).is_ok()
+}
+
+#[cfg(windows)]
+fn is_ace_registry_entry(key: &str, expected_command: &str, executable: &str) -> bool {
+    if registry_value(key, "ACE.Owner")
+        .is_some_and(|text| text.contains(ACE_REGISTRY_OWNER))
+    {
+        return true;
+    }
+
+    let command_key = format!("{key}\\command");
+    registry_default(&command_key).is_some_and(|text| {
+        text.to_lowercase().contains(&executable.to_lowercase())
+            && text.to_lowercase().contains(&expected_command.to_lowercase())
+    })
+}
+
+#[cfg(windows)]
+fn is_ace_registry_active(key: &str, expected_command: &str, executable: &str) -> bool {
+    if !is_ace_registry_entry(key, expected_command, executable) {
+        return false;
+    }
+    let command_key = format!("{key}\\command");
+    registry_default(&command_key).is_some_and(|text| {
+        text.to_lowercase().contains(&executable.to_lowercase())
+            && text.to_lowercase().contains(&expected_command.to_lowercase())
+    })
+}
+
+#[cfg(windows)]
+fn explorer_integration_count() -> usize {
+    let executable = std::env::current_exe()
+        .ok()
+        .map(|path| path.display().to_string())
+        .unwrap_or_default();
+    if executable.is_empty() {
+        return 0;
+    }
+    explorer_registry_keys()
+        .iter()
+        .filter(|(key, command, _)| is_ace_registry_active(key, command, &executable))
+        .count()
+}
+
+#[cfg(windows)]
+fn install_explorer_integration() -> Result<(), String> {
+    let executable = std::env::current_exe()
+        .map_err(|error| format!("Не удалось определить путь ACE: {error}"))?
+        .display()
+        .to_string();
+
+    // Preflight all keys: do not overwrite a foreign handler if a name collides.
+    for (key, command, _) in explorer_registry_keys() {
+        if registry_key_exists(key) && !is_ace_registry_entry(key, command, &executable) {
+            return Err(format!(
+                "Ключ {key} уже существует и не принадлежит ACE. Он не был изменён."
+            ));
+        }
+    }
+
+    for (key, command, label) in explorer_registry_keys() {
+        for (name, data) in [
+            ("MUIVerb", label.to_owned()),
+            ("Icon", executable.clone()),
+            ("ACE.Owner", ACE_REGISTRY_OWNER.to_owned()),
+        ] {
+            run_registry_command(&[
+                "add".to_owned(),
+                key.to_owned(),
+                "/v".to_owned(),
+                name.to_owned(),
+                "/t".to_owned(),
+                "REG_SZ".to_owned(),
+                "/d".to_owned(),
+                data,
+                "/f".to_owned(),
+            ])?;
+        }
+
+        if command == "--from-explorer %*" {
+            run_registry_command(&[
+                "add".to_owned(),
+                key.to_owned(),
+                "/v".to_owned(),
+                "MultiSelectModel".to_owned(),
+                "/t".to_owned(),
+                "REG_SZ".to_owned(),
+                "/d".to_owned(),
+                "Player".to_owned(),
+                "/f".to_owned(),
+            ])?;
+        }
+
+        let command_key = format!("{key}\\command");
+        let command_line = format!("\"{executable}\" {command}");
+        run_registry_command(&[
+            "add".to_owned(),
+            command_key,
+            "/ve".to_owned(),
+            "/t".to_owned(),
+            "REG_SZ".to_owned(),
+            "/d".to_owned(),
+            command_line,
+            "/f".to_owned(),
+        ])?;
+    }
+
+    Ok(())
+}
+
+#[cfg(windows)]
+fn remove_explorer_integration() -> Result<(), String> {
+    let executable = std::env::current_exe()
+        .map_err(|error| format!("Не удалось определить путь ACE: {error}"))?
+        .display()
+        .to_string();
+
+    for (key, expected_command, _) in explorer_registry_keys() {
+        if !registry_key_exists(key)
+            || !is_ace_registry_entry(key, expected_command, &executable)
+        {
+            continue;
+        }
+
+        // Delete only ACE values and its exact command value; preserve other
+        // shell entries and any unrelated values/subkeys under these registry keys.
+        for name in ["MUIVerb", "Icon", "MultiSelectModel", "ACE.Owner"] {
+            if registry_value(key, name).is_some() {
+                run_registry_command(&[
+                    "delete".to_owned(),
+                    key.to_owned(),
+                    "/v".to_owned(),
+                    name.to_owned(),
+                    "/f".to_owned(),
+                ])?;
+            }
+        }
+
+        let command_key = format!("{key}\\command");
+        if registry_default(&command_key).is_some_and(|text| {
+            text.to_lowercase().contains(&executable.to_lowercase())
+                && text.to_lowercase().contains(&expected_command.to_lowercase())
+        }) {
+            run_registry_command(&[
+                "delete".to_owned(),
+                command_key,
+                "/ve".to_owned(),
+                "/f".to_owned(),
+            ])?;
+        }
+    }
+
+    Ok(())
 }
 
 fn app_from_command_line() -> AceApp {
@@ -120,6 +351,22 @@ impl AceApp {
         Self {
             status: "Добавьте файлы или перетащите их в окно ACE.".to_owned(),
             ..Self::default()
+        }
+    }
+
+    fn refresh_integration_status(&mut self) {
+        #[cfg(windows)]
+        {
+            let count = explorer_integration_count();
+            self.integration_status = match count {
+                3 => "Интеграция ACE установлена (все 3 команды).".to_owned(),
+                0 => "Интеграция ACE не установлена.".to_owned(),
+                count => format!("Интеграция установлена частично: {count} из 3 команд."),
+            };
+        }
+        #[cfg(not(windows))]
+        {
+            self.integration_status = "Управление интеграцией доступно только в Windows.".to_owned();
         }
     }
 
@@ -372,8 +619,66 @@ impl eframe::App for AceApp {
                                     egui::RichText::new(label).size(10.5).strong().color(color),
                                 );
                             });
+
+                        if ui.button(if self.show_settings { "Закрыть настройки" } else { "Настройки" }).clicked() {
+                            self.show_settings = !self.show_settings;
+                            self.refresh_integration_status();
+                        }
                     });
                 });
+                ui.add_space(14.0);
+                if self.show_settings {
+                    egui::Frame::new()
+                        .fill(surface)
+                        .stroke(egui::Stroke::new(1.0, border))
+                        .corner_radius(egui::CornerRadius::same(12))
+                        .inner_margin(egui::Margin::same(14))
+                        .show(ui, |ui| {
+                            ui.label(egui::RichText::new("ИНТЕГРАЦИЯ WINDOWS EXPLORER").strong().color(accent));
+                            ui.label(egui::RichText::new(&self.integration_status).size(11.5));
+                            if !self.integration_message.is_empty() {
+                                ui.label(egui::RichText::new(&self.integration_message).size(10.5).color(muted));
+                            }
+                            ui.horizontal(|ui| {
+                                let add = ui.add_enabled(!self.running, egui::Button::new("Добавить интеграцию"));
+                                if add.clicked() {
+                                    #[cfg(windows)]
+                                    {
+                                        self.integration_message = match install_explorer_integration() {
+                                            Ok(()) => "Команды ACE добавлены в контекстное меню текущего пользователя.".to_owned(),
+                                            Err(error) => format!("Не удалось добавить интеграцию: {error}"),
+                                        };
+                                        self.refresh_integration_status();
+                                    }
+                                    #[cfg(not(windows))]
+                                    {
+                                        self.integration_message = "Действие доступно только в Windows.".to_owned();
+                                    }
+                                }
+
+                                let remove = ui.add_enabled(!self.running, egui::Button::new("Удалить интеграцию"));
+                                if remove.clicked() {
+                                    #[cfg(windows)]
+                                    {
+                                        self.integration_message = match remove_explorer_integration() {
+                                            Ok(()) => "Записи ACE удалены. Чужие ключи и значения не затронуты.".to_owned(),
+                                            Err(error) => format!("Не удалось удалить интеграцию: {error}"),
+                                        };
+                                        self.refresh_integration_status();
+                                    }
+                                    #[cfg(not(windows))]
+                                    {
+                                        self.integration_message = "Действие доступно только в Windows.".to_owned();
+                                    }
+                                }
+                            });
+                            ui.label(egui::RichText::new(
+                                "Регистрация выполняется только для текущего пользователя Windows и не требует прав администратора."
+                            ).size(10.0).color(muted));
+                        });
+                    ui.add_space(12.0);
+                }
+
                 ui.add_space(16.0);
 
                 egui::Frame::new()
@@ -812,7 +1117,8 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
 
-    let initial_app = app_from_command_line();
+    let mut initial_app = app_from_command_line();
+    initial_app.refresh_integration_status();
     eframe::run_native(
         "ACE — Adaptive Copy Engine",
         options,
