@@ -1,0 +1,677 @@
+name: Windows desktop package
+
+concurrency:
+  group: ace-desktop-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [main, "work/v1.0-copy-core"]
+    tags: ["v*"]
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "src/**"
+      - "assets/**"
+      - "build.rs"
+      - "installer/**"
+      - "VERSIONING.md"
+      - "CHANGELOG.md"
+      - "RELEASES.md"
+      - "CURRENT_STATE.md"
+      - "WORK_LOG.md"
+      - "OWNER_ACCEPTANCE_2026-12-24.md"
+      - "TEMPORARY_RELEASE_PROCESS.md"
+      - ".github/workflows/desktop-package.yml"
+      - "README.md"
+  pull_request:
+    branches: [main]
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "src/**"
+      - "assets/**"
+      - "build.rs"
+      - "installer/**"
+      - "VERSIONING.md"
+      - "CHANGELOG.md"
+      - "RELEASES.md"
+      - "CURRENT_STATE.md"
+      - "WORK_LOG.md"
+      - "OWNER_ACCEPTANCE_2026-12-24.md"
+      - "TEMPORARY_RELEASE_PROCESS.md"
+      - ".github/workflows/desktop-package.yml"
+      - "README.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Read canonical SemVer version
+        id: version
+        shell: pwsh
+        run: |
+          $manifest = Get-Content Cargo.toml -Raw
+          $match = [regex]::Match($manifest, '(?m)^version\s*=\s*"(?<version>\d+\.\d+\.\d+)"')
+          if (!$match.Success) { throw "Cargo.toml does not contain a valid package SemVer version" }
+          $version = $match.Groups["version"].Value
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME does not match Cargo.toml version v$version"
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "ACE_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Canonical ACE version: $version"
+
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets --all-features -- -D warnings
+
+      - name: Run tests
+        run: cargo test --all-targets
+
+      - name: Build Windows x64 binaries
+        run: cargo build --release --bins --target x86_64-pc-windows-msvc
+
+      - name: Verify Windows executable resources and subsystems
+        shell: pwsh
+        run: |
+          Add-Type @'
+          using System;
+          using System.ComponentModel;
+          using System.IO;
+          using System.Runtime.InteropServices;
+          public static class AcePeAudit {
+            [DllImport("kernel32.dll", EntryPoint="LoadLibraryExW", CharSet=CharSet.Unicode, SetLastError=true)]
+            static extern IntPtr LoadLibraryEx(string fileName, IntPtr file, uint flags);
+            [DllImport("kernel32.dll", EntryPoint="FindResourceW", CharSet=CharSet.Unicode, SetLastError=true)]
+            static extern IntPtr FindResource(IntPtr module, IntPtr name, IntPtr type);
+            [DllImport("kernel32.dll", SetLastError=true)] static extern bool FreeLibrary(IntPtr module);
+            public static bool HasGroupIcon(string path) {
+              IntPtr module = LoadLibraryEx(path, IntPtr.Zero, 0x00000002);
+              if (module == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+              try { return FindResource(module, new IntPtr(1), new IntPtr(14)) != IntPtr.Zero; }
+              finally { FreeLibrary(module); }
+            }
+            public static ushort Subsystem(string path) {
+              var data = File.ReadAllBytes(path);
+              if (data.Length < 256 || data[0] != 0x4d || data[1] != 0x5a) throw new InvalidDataException("Missing MZ header: " + path);
+              int pe = BitConverter.ToInt32(data, 0x3c);
+              if (pe < 0 || pe + 26 >= data.Length || data[pe] != 0x50 || data[pe+1] != 0x45 || data[pe+2] != 0 || data[pe+3] != 0)
+                throw new InvalidDataException("Missing PE signature: " + path);
+              int optional = pe + 24;
+              ushort magic = BitConverter.ToUInt16(data, optional);
+              if (magic != 0x10b && magic != 0x20b) throw new InvalidDataException("Unknown PE optional-header format: " + path);
+              return BitConverter.ToUInt16(data, optional + 68);
+            }
+          }
+          '@
+          $gui = Join-Path $PWD "target/x86_64-pc-windows-msvc/release/ace-gui.exe"
+          $cli = Join-Path $PWD "target/x86_64-pc-windows-msvc/release/ace.exe"
+          if (!(Test-Path $gui) -or !(Test-Path $cli)) { throw "One or more Windows binaries are missing" }
+          if (![AcePeAudit]::HasGroupIcon($gui)) { throw "ace-gui.exe does not contain RT_GROUP_ICON resource ID 1" }
+          $guiSubsystem = [AcePeAudit]::Subsystem($gui)
+          $cliSubsystem = [AcePeAudit]::Subsystem($cli)
+          if ($guiSubsystem -ne 2) { throw "ace-gui.exe must use WINDOWS_GUI subsystem (2), got $guiSubsystem" }
+          if ($cliSubsystem -ne 3) { throw "ace.exe must use WINDOWS_CUI subsystem (3), got $cliSubsystem" }
+          $expectedFileVersion = "$env:ACE_VERSION.0"
+          $versionInfo = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($gui)
+          if ($versionInfo.FileVersion -ne $expectedFileVersion) {
+            throw "GUI FileVersion mismatch: expected $expectedFileVersion, got $($versionInfo.FileVersion)"
+          }
+          $reported = & $cli --version
+          if ($LASTEXITCODE -ne 0 -or $reported.Trim() -ne "ace $env:ACE_VERSION") {
+            throw "CLI version mismatch: expected ace $env:ACE_VERSION, got '$reported' (exit $LASTEXITCODE)"
+          }
+          Write-Host "PASS: GUI icon resource, GUI/CUI subsystems, FileVersion $expectedFileVersion, CLI $reported"
+
+      - name: Capture real GUI screenshot
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Add-Type @'
+          using System;
+          using System.Collections.Generic;
+          using System.Runtime.InteropServices;
+          using System.Text;
+          public static class AceWindow {
+            [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+            public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+            [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+            [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+            [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int command);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+            [DllImport("user32.dll", SetLastError=true)] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+            public static List<IntPtr> FindProcessWindows(int pid) {
+              var found = new List<IntPtr>();
+              EnumWindows((h, unused) => {
+                uint owner;
+                GetWindowThreadProcessId(h, out owner);
+                if (owner == (uint)pid && IsWindowVisible(h)) found.Add(h);
+                return true;
+              }, IntPtr.Zero);
+              return found;
+            }
+            public static string Title(IntPtr h) {
+              var text = new StringBuilder(512);
+              GetWindowText(h, text, text.Capacity);
+              return text.ToString();
+            }
+          }
+          '@
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          # Establish an interactive desktop mode on the hosted Windows runner.
+          Set-DisplayResolution -Width 1280 -Height 800 -Force
+          $exe = Join-Path $PWD "target/x86_64-pc-windows-msvc/release/ace-gui.exe"
+          $stdout = Join-Path $PWD "artifacts/ace-gui.stdout.log"
+          $stderr = Join-Path $PWD "artifacts/ace-gui.stderr.log"
+          $proc = Start-Process -FilePath $exe -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          try {
+            $deadline = (Get-Date).AddSeconds(30)
+            $hwnd = [IntPtr]::Zero
+            $windows = @()
+            do {
+              Start-Sleep -Milliseconds 500
+              $proc.Refresh()
+              if ($proc.HasExited) {
+                $out = if (Test-Path $stdout) { Get-Content $stdout -Raw } else { "" }
+                $err = if (Test-Path $stderr) { Get-Content $stderr -Raw } else { "" }
+                throw "ACE GUI exited before showing a window (exit $($proc.ExitCode)). stdout: $out stderr: $err"
+              }
+              $windows = [AceWindow]::FindProcessWindows($proc.Id)
+              $candidate = $windows | Where-Object { [AceWindow]::Title($_) -like "*ACE*" } | Select-Object -First 1
+              if ($candidate) { $hwnd = $candidate }
+            } while ($hwnd -eq [IntPtr]::Zero -and (Get-Date) -lt $deadline)
+            if ($hwnd -eq [IntPtr]::Zero) {
+              $details = ($windows | ForEach-Object { "$($_): $([AceWindow]::Title($_))" }) -join "; "
+              throw "No visible ACE top-level window found for PID $($proc.Id). Windows: $details"
+            }
+            # MainWindowHandle can refer to a tiny helper window on hosted runners.
+            # Enumerate visible top-level windows owned by this process and size the titled ACE window.
+            [AceWindow]::ShowWindow($hwnd, 9) | Out-Null
+            [AceWindow]::SetWindowPos($hwnd, [IntPtr]::Zero, 40, 40, 920, 640, 0x0040 -bor 0x0004) | Out-Null
+            [AceWindow]::SetForegroundWindow($hwnd) | Out-Null
+            Start-Sleep -Seconds 2
+            $rect = New-Object AceWindow+RECT
+            if (![AceWindow]::GetWindowRect($hwnd, [ref]$rect)) { throw "Could not read ACE GUI window bounds for HWND $hwnd" }
+            $w = $rect.Right - $rect.Left; $h = $rect.Bottom - $rect.Top
+            if ($w -lt 700 -or $h -lt 450) {
+              throw "ACE GUI window bounds remain invalid after sizing: RECT=($($rect.Left),$($rect.Top),$($rect.Right),$($rect.Bottom)); size=${w}x${h}; HWND=$hwnd; title=$([AceWindow]::Title($hwnd))"
+            }
+            $bitmap = New-Object System.Drawing.Bitmap($w, $h)
+            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+            try {
+              $graphics.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bitmap.Size)
+              $bitmap.Save((Join-Path $PWD "artifacts/ACE-GUI-Screenshot.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+            } finally { $graphics.Dispose(); $bitmap.Dispose() }
+            if (!(Test-Path "artifacts/ACE-GUI-Screenshot.png")) { throw "Screenshot file was not created" }
+            $image = [System.Drawing.Image]::FromFile((Join-Path $PWD "artifacts/ACE-GUI-Screenshot.png"))
+            try { if ($image.Width -lt 700 -or $image.Height -lt 450) { throw "Screenshot dimensions invalid: $($image.Width)x$($image.Height)" } }
+            finally { $image.Dispose() }
+          } finally { if (!$proc.HasExited) { Stop-Process -Id $proc.Id -Force } }
+      - name: Publish screenshot for inline chat delivery
+        id: publish-screenshot
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const branch = 'ace-gui-screenshots';
+            const image = fs.readFileSync('artifacts/ACE-GUI-Screenshot.png');
+            const blob = await github.rest.git.createBlob({
+              owner, repo, content: image.toString('base64'), encoding: 'base64'
+            });
+
+            let published = false;
+            let lastError;
+            for (let attempt = 0; attempt < 4 && !published; attempt++) {
+              let parentSha = null;
+              try {
+                const current = await github.rest.git.getRef({ owner, repo, ref: `heads/${branch}` });
+                parentSha = current.data.object.sha;
+              } catch (error) {
+                if (error.status !== 404) throw error;
+              }
+
+              const tree = await github.rest.git.createTree({
+                owner, repo,
+                tree: [{
+                  path: 'ACE-GUI-Screenshot.png',
+                  mode: '100644',
+                  type: 'blob',
+                  sha: blob.data.sha
+                }]
+              });
+              const commit = await github.rest.git.createCommit({
+                owner, repo,
+                message: `ci: publish ACE GUI screenshot (run ${context.runId})`,
+                tree: tree.data.sha,
+                parents: parentSha ? [parentSha] : []
+              });
+
+              try {
+                if (parentSha) {
+                  await github.rest.git.updateRef({
+                    owner, repo, ref: `heads/${branch}`,
+                    sha: commit.data.sha, force: false
+                  });
+                } else {
+                  await github.rest.git.createRef({
+                    owner, repo, ref: `refs/heads/${branch}`,
+                    sha: commit.data.sha
+                  });
+                }
+                published = true;
+              } catch (error) {
+                lastError = error;
+                if (![409, 422].includes(error.status)) throw error;
+              }
+            }
+            if (!published) throw new Error(`Could not publish screenshot after safe retries: ${lastError}`);
+
+            const url = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/ACE-GUI-Screenshot.png?run=${context.runId}`;
+            core.setOutput('url', url);
+            await core.summary
+              .addHeading('ACE GUI screenshot')
+              .addRaw(`<img src="${url}" alt="ACE GUI screenshot captured from the running Windows app" width="920" />`)
+              .addBreak()
+              .addLink('Open the original PNG', url)
+              .write();
+
+      - name: Upload standalone GUI screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: ACE-GUI-Screenshot
+          path: artifacts/ACE-GUI-Screenshot.png
+          if-no-files-found: error
+
+      - name: Install NSIS 3.13
+        uses: nsis-dev/setup-nsis@v1
+        with:
+          version: "3.13"
+
+      - name: Build Setup EXE
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist, artifacts | Out-Null
+          & makensis /V3 "/DPRODUCT_VERSION=$env:ACE_VERSION" installer/ACE.nsi
+          if ($LASTEXITCODE -ne 0) { throw "makensis failed with exit code $LASTEXITCODE" }
+          $setupName = "ACE-Setup-$env:ACE_VERSION.exe"
+          if (!(Test-Path "dist/$setupName")) { throw "Setup EXE was not created: $setupName" }
+
+      - name: Smoke-test installer and Explorer registration
+        shell: pwsh
+        run: |
+          $setup = Join-Path $PWD "dist/ACE-Setup-$env:ACE_VERSION.exe"
+          # A third-party shell handler must block setup without being overwritten.
+          $foreignKey = "HKCU:\Software\Classes\Directory\Background\shell\ACE.Paste"
+          $foreignCommandKey = Join-Path $foreignKey "command"
+          New-Item -Path $foreignCommandKey -Force | Out-Null
+          New-ItemProperty -Path $foreignKey -Name "MUIVerb" -Value "Foreign QA Handler" -PropertyType String -Force | Out-Null
+          $foreignCommand = '"' + $env:SystemRoot + '\System32\notepad.exe" %V'
+          Set-Item -Path $foreignCommandKey -Value $foreignCommand
+          $blockedInstall = Start-Process -FilePath $setup -ArgumentList "/S" -PassThru -Wait
+          if ($blockedInstall.ExitCode -eq 0) { throw "Setup accepted a foreign Explorer registration" }
+          $afterBlockedCommand = (Get-Item -LiteralPath $foreignCommandKey).GetValue("")
+          if ($afterBlockedCommand -ne $foreignCommand) { throw "Setup overwrote a foreign Explorer command" }
+          if (Test-Path (Join-Path $env:LOCALAPPDATA "Programs/ACE")) {
+            throw "Setup partially installed ACE after detecting a foreign shell handler"
+          }
+          Remove-Item -LiteralPath $foreignKey -Recurse -Force
+
+          Start-Process -FilePath $setup -ArgumentList "/S" -Wait
+          $installDir = Join-Path $env:LOCALAPPDATA "Programs/ACE"
+          if (!(Test-Path (Join-Path $installDir "ace-gui.exe"))) { throw "GUI binary was not installed" }
+          if (!(Test-Path (Join-Path $installDir "ace.exe"))) { throw "CLI binary was not installed" }
+          $installedVersion = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ACE").DisplayVersion
+          if ($installedVersion -ne $env:ACE_VERSION) { throw "Installed version mismatch: $installedVersion" }
+          $gui = Join-Path $installDir "ace-gui.exe"
+          $cli = Join-Path $installDir "ace.exe"
+          $cliVersion = & $cli --version
+          if ($LASTEXITCODE -ne 0 -or $cliVersion.Trim() -ne "ace $env:ACE_VERSION") {
+            throw "Installed CLI version mismatch: $cliVersion"
+          }
+
+          $keys = @(
+            "Registry::HKEY_CURRENT_USER\Software\Classes\*\shell\ACE.Copy",
+            "Registry::HKEY_CURRENT_USER\Software\Classes\Directory\shell\ACE.Copy",
+            "Registry::HKEY_CURRENT_USER\Software\Classes\Directory\Background\shell\ACE.Paste"
+          )
+          foreach ($key in $keys) {
+            if (!(Test-Path -LiteralPath $key)) { throw "Explorer key missing: $key" }
+            $owner = (Get-Item -LiteralPath $key).GetValue("ACE.Owner")
+            if ($owner -ne "Adaptive Copy Engine") { throw "Explorer key lacks ACE ownership marker: $key" }
+          }
+
+          # Exercise the actual GUI registry-management implementation: install,
+          # status, remove, status, reinstall, status. GUI exe has no console.
+          & $gui --integration-self-test
+          if ($LASTEXITCODE -ne 0) { throw "GUI Explorer integration lifecycle self-test failed: $LASTEXITCODE" }
+
+          $commandKey = "Registry::HKEY_CURRENT_USER\Software\Classes\*\shell\ACE.Copy\command"
+          $command = (Get-Item -LiteralPath $commandKey).GetValue("")
+          if ($command -notmatch "--from-explorer %\*") { throw "Multi-select command does not forward all selected paths: $command" }
+
+          # Exercise the exact GUI entry points with paths containing spaces.
+          # This catches Windows argv quoting regressions beyond registry presence.
+          $testRoot = Join-Path $env:TEMP "ACE Explorer QA"
+          $sourceDir = Join-Path $testRoot "Selected Folder"
+          $destination = Join-Path $testRoot "Paste Destination"
+          New-Item -ItemType Directory -Force $sourceDir, $destination | Out-Null
+          $sampleFile = Join-Path $testRoot "selected file.txt"
+          Set-Content -LiteralPath $sampleFile -Value "ACE Explorer argument test"
+          Set-Content -LiteralPath (Join-Path $sourceDir "nested file.txt") -Value "folder payload"
+
+          $gui = Join-Path $installDir "ace-gui.exe"
+          $startGui = {
+            param([string[]]$Arguments)
+            $info = [System.Diagnostics.ProcessStartInfo]::new()
+            $info.FileName = $gui
+            $info.UseShellExecute = $false
+            foreach ($argument in $Arguments) { [void]$info.ArgumentList.Add($argument) }
+            return [System.Diagnostics.Process]::Start($info)
+          }
+
+          # Invoke the registered static verbs through the Windows Shell COM API,
+          # not by launching the executable directly.
+          $shell = New-Object -ComObject Shell.Application
+          function Invoke-AceExplorerVerb([object]$Item) {
+            # InvokeVerb accepts the registered canonical shell verb (registry
+            # subkey), avoiding locale/code-page dependent display-name matching.
+            $Item.InvokeVerb("ACE.Copy")
+            $deadline = (Get-Date).AddSeconds(15)
+            $launched = $null
+            do {
+              Start-Sleep -Milliseconds 500
+              $launched = Get-CimInstance Win32_Process -Filter "Name='ace-gui.exe'" |
+                Where-Object { $_.CommandLine -like "*--from-explorer*" } |
+                Select-Object -First 1
+            } while (!$launched -and (Get-Date) -lt $deadline)
+            if (!$launched) { throw "Explorer context verb did not launch ACE with --from-explorer" }
+            Stop-Process -Id $launched.ProcessId -Force
+          }
+          $shellFolder = $shell.Namespace($testRoot)
+          Invoke-AceExplorerVerb ($shellFolder.ParseName("selected file.txt"))
+          Invoke-AceExplorerVerb ($shellFolder.ParseName("Selected Folder"))
+
+          # Publish a native CF_HDROP clipboard payload (PowerShell 7's Set-Clipboard
+          # does not expose a -Path parameter on the hosted Windows runner).
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          using System.Text;
+          public static class AceFileClipboard {
+            const uint GMEM_MOVEABLE = 0x0002;
+            const uint CF_HDROP = 15;
+            [DllImport("user32.dll", SetLastError=true)] static extern bool OpenClipboard(IntPtr owner);
+            [DllImport("user32.dll", SetLastError=true)] static extern bool EmptyClipboard();
+            [DllImport("user32.dll", SetLastError=true)] static extern IntPtr SetClipboardData(uint format, IntPtr memory);
+            [DllImport("user32.dll", SetLastError=true)] static extern bool CloseClipboard();
+            [DllImport("kernel32.dll", SetLastError=true)] static extern IntPtr GlobalAlloc(uint flags, UIntPtr bytes);
+            [DllImport("kernel32.dll", SetLastError=true)] static extern IntPtr GlobalLock(IntPtr memory);
+            [DllImport("kernel32.dll", SetLastError=true)] static extern bool GlobalUnlock(IntPtr memory);
+            [DllImport("kernel32.dll", SetLastError=true)] static extern IntPtr GlobalFree(IntPtr memory);
+            public static void SetFiles(string[] paths) {
+              var list = new StringBuilder();
+              foreach (var path in paths) { list.Append(path); list.Append('\0'); }
+              list.Append('\0');
+              var names = Encoding.Unicode.GetBytes(list.ToString());
+              var payload = new byte[20 + names.Length];
+              BitConverter.GetBytes((uint)20).CopyTo(payload, 0); // DROPFILES.pFiles
+              BitConverter.GetBytes(1).CopyTo(payload, 16);       // fWide = TRUE
+              Buffer.BlockCopy(names, 0, payload, 20, names.Length);
+              IntPtr memory = GlobalAlloc(GMEM_MOVEABLE, (UIntPtr)payload.Length);
+              if (memory == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+              bool transferred = false;
+              try {
+                IntPtr pointer = GlobalLock(memory);
+                if (pointer == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                try { Marshal.Copy(payload, 0, pointer, payload.Length); }
+                finally { GlobalUnlock(memory); }
+                if (!OpenClipboard(IntPtr.Zero)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                try {
+                  if (!EmptyClipboard()) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                  if (SetClipboardData(CF_HDROP, memory) == IntPtr.Zero)
+                    throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                  transferred = true;
+                } finally { CloseClipboard(); }
+              } finally { if (!transferred) GlobalFree(memory); }
+            }
+          }
+          '@
+          [AceFileClipboard]::SetFiles(@($sampleFile, $sourceDir))
+          $clipboardOutput = Join-Path $testRoot "clipboard-paths.txt"
+          & $gui --probe-clipboard-to $clipboardOutput
+          if ($LASTEXITCODE -ne 0) { throw "CF_HDROP read failed with exit code $LASTEXITCODE" }
+          if (!(Test-Path $clipboardOutput)) { throw "CF_HDROP probe did not create its result file" }
+          $clipboardText = Get-Content -LiteralPath $clipboardOutput -Raw
+          if ($clipboardText -notmatch [regex]::Escape($sampleFile)) { throw "CF_HDROP did not return selected file path" }
+          if ($clipboardText -notmatch [regex]::Escape($sourceDir)) { throw "CF_HDROP did not return selected directory path" }
+
+          $pasteOutput = Join-Path $testRoot "paste-here-result.txt"
+          & $gui --probe-paste-here-to $destination $pasteOutput
+          if ($LASTEXITCODE -ne 0) { throw "Folder-background paste probe failed with exit code $LASTEXITCODE" }
+          if (!(Test-Path $pasteOutput)) { throw "Paste-here probe did not create its result file" }
+          $pasteText = Get-Content -LiteralPath $pasteOutput -Raw
+          if ($pasteText -notmatch [regex]::Escape("destination=$destination")) {
+            throw "Paste-here did not retain the target directory"
+          }
+          if ($pasteText -notmatch [regex]::Escape("source=$sampleFile")) {
+            throw "Paste-here did not load the selected file from CF_HDROP"
+          }
+          if ($pasteText -notmatch [regex]::Escape("source=$sourceDir")) {
+            throw "Paste-here did not load the selected folder from CF_HDROP"
+          }
+
+          # Deliver a real CTRL+BREAK event to a separate console process group.
+          # The CLI must exit with 130 and must not publish the destination file.
+          Add-Type @'
+          using System;
+          using System.Text;
+          using System.Threading;
+          using System.Runtime.InteropServices;
+          public static class AceConsoleSignal {
+            [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+            public struct STARTUPINFO {
+              public int cb;
+              public string lpReserved, lpDesktop, lpTitle;
+              public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+              public short wShowWindow, cbReserved2;
+              public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
+            }
+            [StructLayout(LayoutKind.Sequential)]
+            public struct PROCESS_INFORMATION {
+              public IntPtr hProcess, hThread;
+              public uint dwProcessId, dwThreadId;
+            }
+            [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+            static extern bool CreateProcess(string app, StringBuilder command, IntPtr processAttributes,
+              IntPtr threadAttributes, bool inheritHandles, uint flags, IntPtr environment,
+              string currentDirectory, ref STARTUPINFO startup, out PROCESS_INFORMATION info);
+            [DllImport("kernel32.dll", SetLastError=true)]
+            static extern bool GenerateConsoleCtrlEvent(uint eventType, uint processGroupId);
+            [DllImport("kernel32.dll", SetLastError=true)]
+            static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+            [DllImport("kernel32.dll", SetLastError=true)]
+            static extern bool GetExitCodeProcess(IntPtr process, out uint exitCode);
+            [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+            public static uint RunAndCancel(string exe, string source, string destination) {
+              var startup = new STARTUPINFO();
+              startup.cb = Marshal.SizeOf(typeof(STARTUPINFO));
+              var info = new PROCESS_INFORMATION();
+              string command = "\"" + exe + "\" copy \"" + source + "\" \"" + destination + "\"";
+              if (!CreateProcess(exe, new StringBuilder(command), IntPtr.Zero, IntPtr.Zero,
+                false, 0x00000200, IntPtr.Zero, Environment.CurrentDirectory, ref startup, out info))
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+              try {
+                Thread.Sleep(300);
+                if (!GenerateConsoleCtrlEvent(1, info.dwProcessId))
+                  throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                if (WaitForSingleObject(info.hProcess, 30000) != 0)
+                  throw new TimeoutException("ACE CLI did not exit after CTRL+BREAK");
+                uint exitCode;
+                if (!GetExitCodeProcess(info.hProcess, out exitCode))
+                  throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                return exitCode;
+              } finally {
+                CloseHandle(info.hThread);
+                CloseHandle(info.hProcess);
+              }
+            }
+          }
+          '@
+          $largeSource = Join-Path $testRoot "large sparse source.bin"
+          $largeDestination = Join-Path $testRoot "cancelled destination.bin"
+          $stream = [System.IO.File]::Open($largeSource, [System.IO.FileMode]::CreateNew)
+          $stream.Dispose()
+          & fsutil sparse setflag $largeSource | Out-Null
+          $stream = [System.IO.File]::Open($largeSource, [System.IO.FileMode]::Open)
+          $stream.SetLength(8GB)
+          $stream.Dispose()
+          $cancelExit = [AceConsoleSignal]::RunAndCancel((Join-Path $installDir "ace.exe"), $largeSource, $largeDestination)
+          if ($cancelExit -ne 130) { throw "CLI Ctrl+C expected exit 130, got $cancelExit" }
+          if (Test-Path -LiteralPath $largeDestination) { throw "CLI Ctrl+C published a partial destination file" }
+
+          Remove-Item -LiteralPath $testRoot -Recurse -Force
+
+          # Preserve unrelated data placed under an ACE-owned shell key.
+          $foreignChild = "$($keys[0])\ThirdPartySentinel"
+          New-Item -LiteralPath $foreignChild -Force | Out-Null
+          New-ItemProperty -LiteralPath $keys[0] -Name "ThirdPartyValue" -Value "preserve" -PropertyType String -Force | Out-Null
+          New-ItemProperty -LiteralPath $foreignChild -Name "Marker" -Value "preserve" -PropertyType String -Force | Out-Null
+
+          $uninstaller = Join-Path $installDir "uninstall.exe"
+          Start-Process -FilePath $uninstaller -ArgumentList "/S" -Wait
+          if (!(Test-Path -LiteralPath $keys[0])) { throw "Uninstaller removed a key containing third-party data" }
+          if ((Get-Item -LiteralPath $keys[0]).GetValue("ThirdPartyValue") -ne "preserve") {
+            throw "Uninstaller removed a third-party registry value"
+          }
+          if ((Get-Item -LiteralPath $foreignChild).GetValue("Marker") -ne "preserve") {
+            throw "Uninstaller removed a third-party registry subkey"
+          }
+          foreach ($name in @("ACE.Owner", "MUIVerb", "Icon", "MultiSelectModel")) {
+            if ((Get-Item -LiteralPath $keys[0]).GetValue($name) -ne $null) {
+              throw "ACE registry value remained after uninstall: $name"
+            }
+          }
+          foreach ($key in @($keys[1], $keys[2])) {
+            if (Test-Path -LiteralPath $key) { throw "Empty ACE Explorer key remained after uninstall: $key" }
+          }
+          if (Test-Path -LiteralPath "$($keys[0])\command") {
+            throw "ACE command subkey remained after uninstall"
+          }
+          Remove-Item -LiteralPath $keys[0] -Recurse -Force
+          if (Test-Path $installDir) { throw "Install directory remained after uninstall" }
+
+      - name: Prepare portable ZIP and checksums
+        shell: pwsh
+        run: |
+          $version = $env:ACE_VERSION
+          $setupName = "ACE-Setup-$version.exe"
+          $portableName = "ACE-Portable-$version-win-x64.zip"
+          $portable = Join-Path $PWD "dist/ACE-Portable-$version"
+          New-Item -ItemType Directory -Force $portable, "release-assets" | Out-Null
+          Copy-Item "target/x86_64-pc-windows-msvc/release/ace-gui.exe" $portable
+          Copy-Item "target/x86_64-pc-windows-msvc/release/ace.exe" $portable
+          Copy-Item "README.md", "CHANGELOG.md", "VERSIONING.md" $portable
+          Set-Content -LiteralPath (Join-Path $portable "ACE-VERSION.txt") -Value $version -Encoding ascii
+          Compress-Archive -Path "$portable/*" -DestinationPath "release-assets/$portableName" -Force
+          Copy-Item "dist/$setupName" "release-assets/"
+          $hashLines = Get-FileHash "release-assets/$setupName","release-assets/$portableName" -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash) *$([System.IO.Path]::GetFileName($_.Path))" }
+          [System.IO.File]::WriteAllLines((Join-Path $PWD "release-assets/SHA256SUMS.txt"), $hashLines, [System.Text.Encoding]::ASCII)
+
+      - name: Commit temporary release files to repository branch
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/work/v1.0-copy-core'
+        uses: actions/github-script@v7
+        env:
+          ACE_VERSION: ${{ steps.version.outputs.version }}
+        with:
+          script: |
+            const fs = require('fs');
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const version = process.env.ACE_VERSION;
+            const branch = 'temporary-release-files';
+            const names = [
+              `ACE-Setup-${version}.exe`,
+              `ACE-Portable-${version}-win-x64.zip`,
+              'SHA256SUMS.txt'
+            ];
+            const prefix = `release/v${version}`;
+            const entries = [];
+            for (const name of names) {
+              const content = fs.readFileSync(`release-assets/${name}`);
+              const blob = await github.rest.git.createBlob({
+                owner, repo, content: content.toString('base64'), encoding: 'base64'
+              });
+              entries.push({ path: `${prefix}/${name}`, mode: '100644', type: 'blob', sha: blob.data.sha });
+            }
+
+            let parentSha = context.sha;
+            try {
+              const current = await github.rest.git.getRef({ owner, repo, ref: `heads/${branch}` });
+              parentSha = current.data.object.sha;
+            } catch (error) {
+              if (error.status !== 404) throw error;
+            }
+            const parent = await github.rest.git.getCommit({ owner, repo, commit_sha: parentSha });
+            const tree = await github.rest.git.createTree({
+              owner, repo, base_tree: parent.data.tree.sha, tree: entries
+            });
+            const commit = await github.rest.git.createCommit({
+              owner, repo,
+              message: `build(release): publish temporary ACE v${version} package (run ${context.runId})`,
+              tree: tree.data.sha,
+              parents: [parentSha]
+            });
+            try {
+              await github.rest.git.getRef({ owner, repo, ref: `heads/${branch}` });
+              await github.rest.git.updateRef({
+                owner, repo, ref: `heads/${branch}`,
+                sha: commit.data.sha, force: false
+              });
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              await github.rest.git.createRef({
+                owner, repo, ref: `refs/heads/${branch}`, sha: commit.data.sha
+              });
+            }
+            core.notice(`Temporary ACE v${version} package committed to ${branch}: ${commit.data.sha}`);
+
+      - name: Upload Windows release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: ACE-Windows-x64
+          path: release-assets/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: ACE v${{ steps.version.outputs.version }}
+          files: release-assets/*
+          generate_release_notes: true
+          make_latest: true

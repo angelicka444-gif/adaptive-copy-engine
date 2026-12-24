@@ -1,0 +1,23 @@
+# История релизов ACE
+
+Официальных GitHub Releases пока нет.
+
+## v1.0.0 — прежний временный пакет, не официальный релиз
+
+- В декабре 2026 в ветку `temporary-release-files` публиковались файлы с именами `ACE-Setup-1.0.0.exe` и `ACE-Portable-1.0.0-win-x64.zip`.
+- Они собраны со старого snapshot и не содержат обязательные исправления GUI/Explorer от 24 декабря.
+- Git tag `v1.0.0` и полноценный GitHub Release не создавались.
+- Считать эти бинарники устаревшими; не устанавливать как текущую версию.
+
+## v1.0.1 — текущий release candidate
+
+- Версия единожды задаётся в Cargo.toml.
+- Планируемые assets: `ACE-Setup-1.0.1.exe`, `ACE-Portable-1.0.1-win-x64.zip`, `SHA256SUMS.txt`.
+- Сначала обязательны Rust fmt/Clippy/tests, Windows x64 build, PE icon/subsystem/version audit, GUI smoke, NSIS install/uninstall, Explorer context menu, CF_HDROP folder paste, CLI version/cancellation checks.
+- Статус: **QA pending; release не опубликован** до успешного завершения Actions и проверки assets.
+
+## Правила выпуска
+
+Для каждого фактического релиза фиксировать tag/SHA, дату, версии Windows реально проверенные, изменения, известные ограничения, команды сборки, test evidence и SHA-256 опубликованных файлов. Hosted Windows CI не является доказательством работы на реальном пользовательском Windows 10/11 устройстве.
+
+Подробные правила единого источника SemVer: [VERSIONING.md](VERSIONING.md).
