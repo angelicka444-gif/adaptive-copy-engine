@@ -5,6 +5,11 @@ fn main() {
         return;
     }
 
+    // The GUI is a Windows-subsystem application: launching it from Explorer or Start
+    // must never create/attach a visible console. The separate ace CLI keeps the
+    // default console subsystem because this linker argument is scoped to ace-gui.
+    println!("cargo:rustc-link-arg-bin=ace-gui=/SUBSYSTEM:WINDOWS");
+
     let mut resources = winresource::WindowsResource::new();
     resources
         .set_icon("assets/ace.ico")
