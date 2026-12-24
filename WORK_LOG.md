@@ -290,3 +290,11 @@
 - Scanner now rejects all Windows filesystem reparse points by `FILE_ATTRIBUTE_REPARSE_POINT`, not only entries reported as symbolic links. Unix symbolic links are treated the same way.
 - Excluded links/reparse points are now visible as incomplete scan diagnostics instead of being silently omitted from the planner's workload estimate.
 - Added regression coverage for the depth guard and fail-closed symbolic-link handling. Copy execution remains separately capability-based; the scanner is advisory and does not authorize file opens.
+
+
+## 2026-12-24 — Fix NSIS registry path normalization
+
+- Exact-head Windows CI passed formatting, Clippy, Rust tests, x64 build, PE resource/subsystem/version audit, GUI screenshot and NSIS build.
+- Installer/Explorer smoke reached the GUI integration lifecycle test and reported that the freshly installed wildcard shell key existed but its ACE ownership marker was not visible to the GUI registry reader. The NSIS script encoded registry separators as doubled backslashes while the Rust implementation queries canonical single-separator paths.
+- Normalized NSIS registry paths and command subkeys to single backslashes, including uninstall paths. This preserves the HKCU-only scope and does not broaden ownership or deletion behavior.
+- This is a targeted root-cause correction; it is not marked fixed until the new exact-main Windows smoke and release packaging complete.

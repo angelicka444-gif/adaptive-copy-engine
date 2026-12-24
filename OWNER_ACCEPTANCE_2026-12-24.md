@@ -100,3 +100,8 @@ Workflow настроен на сборку и временную публика
 Единый источник версии продукта — Cargo.toml = `1.0.1`; правила описаны в [VERSIONING.md](VERSIONING.md). Полная Windows QA workflow восстановлена: fmt, Clippy, tests, PE icon/subsystem/version audit, GUI launch, NSIS install/uninstall, Explorer registry lifecycle, Shell COM verbs, CF_HDROP file-backed probes and CLI cancellation.
 
 REQ-017…REQ-021 остаются в статусе **QA pending** до окончания Actions на точном HEAD и появления актуальных installer/portable assets. Старые бинарники 1.0.0 не содержат исправлений от 24 декабря и не должны считаться результатом текущей работы.
+
+
+## 2026-12-24 — Installer smoke follow-up
+
+Windows CI reached the post-install GUI Explorer lifecycle self-test but failed to observe the ACE ownership marker on the wildcard shell key. The NSIS script used doubled registry path separators while the GUI uses canonical single separators. Installer and uninstaller registry paths have been normalized to single backslashes. REQ-021 remains QA pending until the rerun completes successfully; no Windows 10/11 device validation is claimed.

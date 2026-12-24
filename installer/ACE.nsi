@@ -58,19 +58,19 @@ ShowUnInstDetails show
   Goto ace_preflight_conflict_${ACE_PREFLIGHT_UID}
   ace_preflight_command_${ACE_PREFLIGHT_UID}:
 
-  ReadRegStr $0 HKCU "${KEY}\\command" ""
+  ReadRegStr $0 HKCU "${KEY}\command" ""
   StrCmp $0 "" ace_preflight_delegate_${ACE_PREFLIGHT_UID}
   Goto ace_preflight_conflict_${ACE_PREFLIGHT_UID}
   ace_preflight_delegate_${ACE_PREFLIGHT_UID}:
 
-  ReadRegStr $0 HKCU "${KEY}\\command" "DelegateExecute"
+  ReadRegStr $0 HKCU "${KEY}\command" "DelegateExecute"
   StrCmp $0 "" ace_preflight_free_${ACE_PREFLIGHT_UID}
   Goto ace_preflight_conflict_${ACE_PREFLIGHT_UID}
 
   ace_preflight_owned_${ACE_PREFLIGHT_UID}:
   ; An ACE-owned key may be reinstalled only when empty or still pointing to
   ; this exact install path. Never replace a foreign command that appeared later.
-  ReadRegStr $0 HKCU "${KEY}\\command" ""
+  ReadRegStr $0 HKCU "${KEY}\command" ""
   StrCmp $0 "" ace_preflight_free_${ACE_PREFLIGHT_UID}
   StrCpy $1 "$\"$INSTDIR\ace-gui.exe$\" --from-explorer %*"
   StrCmp $0 $1 ace_preflight_free_${ACE_PREFLIGHT_UID}
@@ -101,7 +101,7 @@ ShowUnInstDetails show
   ace_unreg_icon_${ACE_UNREGISTER_UID}:
 
   ReadRegStr $0 HKCU "${KEY}" "Icon"
-  StrCmp $0 "$INSTDIR\\ace-gui.exe" 0 ace_unreg_multi_${ACE_UNREGISTER_UID}
+  StrCmp $0 "$INSTDIR\ace-gui.exe" 0 ace_unreg_multi_${ACE_UNREGISTER_UID}
   DeleteRegValue HKCU "${KEY}" "Icon"
   ace_unreg_multi_${ACE_UNREGISTER_UID}:
 
@@ -110,15 +110,15 @@ ShowUnInstDetails show
   DeleteRegValue HKCU "${KEY}" "MultiSelectModel"
   ace_unreg_command_${ACE_UNREGISTER_UID}:
 
-  ReadRegStr $0 HKCU "${KEY}\\command" ""
+  ReadRegStr $0 HKCU "${KEY}\command" ""
   StrCpy $1 "$\"$INSTDIR\ace-gui.exe$\" ${COMMAND}"
   StrCmp $0 $1 0 ace_unreg_owner_${ACE_UNREGISTER_UID}
-  DeleteRegValue HKCU "${KEY}\\command" ""
+  DeleteRegValue HKCU "${KEY}\command" ""
   ace_unreg_owner_${ACE_UNREGISTER_UID}:
 
   DeleteRegValue HKCU "${KEY}" "ACE.Owner"
   ; /ifempty never deletes third-party values or child registry keys.
-  DeleteRegKey /ifempty HKCU "${KEY}\\command"
+  DeleteRegKey /ifempty HKCU "${KEY}\command"
   DeleteRegKey /ifempty HKCU "${KEY}"
   ace_unreg_done_${ACE_UNREGISTER_UID}:
   !undef ACE_UNREGISTER_UID
@@ -127,9 +127,9 @@ ShowUnInstDetails show
 
 Section "ACE" SEC_MAIN
   SetShellVarContext current
-  !insertmacro PreflightAceShellKey "Software\\Classes\\*\\shell\\ACE.Copy"
-  !insertmacro PreflightAceShellKey "Software\\Classes\\Directory\\shell\\ACE.Copy"
-  !insertmacro PreflightAceShellKey "Software\\Classes\\Directory\\Background\\shell\\ACE.Paste"
+  !insertmacro PreflightAceShellKey "Software\Classes\*\shell\ACE.Copy"
+  !insertmacro PreflightAceShellKey "Software\Classes\Directory\shell\ACE.Copy"
+  !insertmacro PreflightAceShellKey "Software\Classes\Directory\Background\shell\ACE.Paste"
   SetOutPath "$INSTDIR"
   File "..\target\x86_64-pc-windows-msvc\release\ace-gui.exe"
   File "..\target\x86_64-pc-windows-msvc\release\ace.exe"
