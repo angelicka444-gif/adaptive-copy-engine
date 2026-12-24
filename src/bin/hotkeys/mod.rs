@@ -243,9 +243,7 @@ fn hotkey_thread(
     stop: Arc<AtomicBool>,
 ) {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        MSG, PM_REMOVE, PeekMessageW, WM_HOTKEY,
-    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MSG, PM_REMOVE, PeekMessageW, WM_HOTKEY};
 
     let mut message = unsafe { std::mem::zeroed::<MSG>() };
     // Force creation of this thread's message queue before polling it.
