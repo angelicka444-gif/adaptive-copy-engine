@@ -55,8 +55,8 @@ fn install_ctrl_handler() -> io::Result<()> {
         // SAFETY: signal receives a process-lifetime C-ABI callback that only
         // updates an AtomicBool. SIGINT=2 and SIGTERM=15 on supported Unix OSes.
         unsafe {
-            signal(2, unix_signal_handler as usize);
-            signal(15, unix_signal_handler as usize);
+            signal(2, unix_signal_handler as *const () as usize);
+            signal(15, unix_signal_handler as *const () as usize);
         }
     }
 

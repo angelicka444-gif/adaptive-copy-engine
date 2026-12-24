@@ -126,6 +126,7 @@ fn registry_key_exists(key: &str) -> bool {
     run_registry_command(&["query".to_owned(), key.to_owned()]).is_ok()
 }
 
+#[cfg(any(windows, test))]
 fn is_ace_registry_command_text(text: &str, expected_command: &str) -> bool {
     let normalized = text.to_lowercase();
     normalized.contains("ace-gui.exe") && normalized.contains(&expected_command.to_lowercase())
