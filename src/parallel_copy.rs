@@ -356,6 +356,8 @@ where
             let result_sender = result_sender.clone();
             let progress = &progress;
             let on_state = &on_state;
+            let active_workers_ref = &active_workers;
+            let queued_tasks_ref = &queued_tasks;
 
             scope.spawn(move || {
                 loop {
@@ -373,8 +375,8 @@ where
                     active_workers.fetch_add(1, Ordering::AcqRel);
                     notify_execution_state(
                         on_state,
-                        &active_workers,
-                        &queued_tasks,
+                        active_workers_ref,
+                        queued_tasks_ref,
                         workers_used,
                         queue_capacity,
                     );
@@ -396,8 +398,8 @@ where
                     active_workers.fetch_sub(1, Ordering::AcqRel);
                     notify_execution_state(
                         on_state,
-                        &active_workers,
-                        &queued_tasks,
+                        active_workers_ref,
+                        queued_tasks_ref,
                         workers_used,
                         queue_capacity,
                     );
