@@ -265,3 +265,8 @@ Hosted Windows CI proves build/test behavior on that runner only. It does NOT pr
 - GUI: independent switches, editable shortcuts, visible conflict/error state, persisted settings.
 - Regression: Explorer context commands, clipboard file-drop, drag-and-drop and normal Windows shortcuts when both options are off.
 - Run fmt, Clippy, all Rust tests, Windows x64 build, installer/Explorer smoke tests and package checks on exact release HEAD.
+
+
+## Global hotkeys — added tests and required Windows QA
+
+Unit coverage in `src/bin/hotkeys.rs` checks default toggles (Ctrl interception off; custom hotkeys on with Alt+C/Alt+V) and validates custom key input. The Windows CI must additionally compile the Win32 module and run the complete GUI/package workflow. Manual acceptance on Windows 10/11 remains required for: successful registration/unregistration; restart persistence; independent toggles; custom key changes; occupied/reserved combination reporting; Ctrl+C from Explorer selection; Ctrl+V/Alt+V using CF_HDROP and the selected destination; no unintended action when Explorer is not foreground; clean shutdown without stale registrations. A hosted build alone does not certify these interactive behaviors.

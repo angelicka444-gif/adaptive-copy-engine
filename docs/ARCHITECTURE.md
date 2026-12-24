@@ -32,3 +32,8 @@ Platform discovery, copy engine, telemetry/adaptation, Explorer integration, UI 
 - Пользовательские сочетания — включены по умолчанию: Alt+C копировать, Alt+V вставить. Пользователь может назначить другие поддерживаемые комбинации.
 
 RegisterHotKey не гарантирует захват любой комбинации: Windows откажет при конфликте/резервировании. Ошибка должна быть видна пользователю, конфликтующее сочетание не должно молча считаться активным. Смена/выключение/закрытие окна обязаны освобождать регистрацию. Поведение Ctrl+C/V в других приложениях при включённой опции зависит от успешной регистрации Windows; универсальный low-level перехват не обещается.
+
+
+## Global hotkeys (Windows GUI)
+
+The GUI owns a dedicated hotkey thread. It registers enabled combinations with Win32 RegisterHotKey, consumes WM_HOTKEY messages, and unregisters all successfully registered IDs on reconfiguration and shutdown. The GUI thread receives typed copy/paste events over an mpsc channel; it remains the only owner of the queue and executor state. Ctrl+C is handled only when the foreground window class identifies Explorer/Desktop; ACE forwards the standard Ctrl+C keystroke and reads the resulting CF_HDROP list. Paste reads CF_HDROP and invokes the existing queue/batch executor. Settings are persisted under %APPDATA%\\ACE\\settings.ini. No low-level keyboard hook, injected DLL, or duplicate copy engine is used. RegisterHotKey conflicts are surfaced to the user and cannot be forcibly overridden.
