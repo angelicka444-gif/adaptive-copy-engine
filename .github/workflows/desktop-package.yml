@@ -6,7 +6,7 @@ concurrency:
 
 on:
   push:
-    branches: [main, "work/v1.0-copy-core"]
+    branches: [main]
     tags: ["v*"]
     paths:
       - "Cargo.toml"
@@ -227,76 +227,6 @@ jobs:
             try { if ($image.Width -lt 700 -or $image.Height -lt 450) { throw "Screenshot dimensions invalid: $($image.Width)x$($image.Height)" } }
             finally { $image.Dispose() }
           } finally { if (!$proc.HasExited) { Stop-Process -Id $proc.Id -Force } }
-      - name: Publish screenshot for inline chat delivery
-        id: publish-screenshot
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const fs = require('fs');
-            const owner = context.repo.owner;
-            const repo = context.repo.repo;
-            const branch = 'ace-gui-screenshots';
-            const image = fs.readFileSync('artifacts/ACE-GUI-Screenshot.png');
-            const blob = await github.rest.git.createBlob({
-              owner, repo, content: image.toString('base64'), encoding: 'base64'
-            });
-
-            let published = false;
-            let lastError;
-            for (let attempt = 0; attempt < 4 && !published; attempt++) {
-              let parentSha = null;
-              try {
-                const current = await github.rest.git.getRef({ owner, repo, ref: `heads/${branch}` });
-                parentSha = current.data.object.sha;
-              } catch (error) {
-                if (error.status !== 404) throw error;
-              }
-
-              const tree = await github.rest.git.createTree({
-                owner, repo,
-                tree: [{
-                  path: 'ACE-GUI-Screenshot.png',
-                  mode: '100644',
-                  type: 'blob',
-                  sha: blob.data.sha
-                }]
-              });
-              const commit = await github.rest.git.createCommit({
-                owner, repo,
-                message: `ci: publish ACE GUI screenshot (run ${context.runId})`,
-                tree: tree.data.sha,
-                parents: parentSha ? [parentSha] : []
-              });
-
-              try {
-                if (parentSha) {
-                  await github.rest.git.updateRef({
-                    owner, repo, ref: `heads/${branch}`,
-                    sha: commit.data.sha, force: false
-                  });
-                } else {
-                  await github.rest.git.createRef({
-                    owner, repo, ref: `refs/heads/${branch}`,
-                    sha: commit.data.sha
-                  });
-                }
-                published = true;
-              } catch (error) {
-                lastError = error;
-                if (![409, 422].includes(error.status)) throw error;
-              }
-            }
-            if (!published) throw new Error(`Could not publish screenshot after safe retries: ${lastError}`);
-
-            const url = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/ACE-GUI-Screenshot.png?run=${context.runId}`;
-            core.setOutput('url', url);
-            await core.summary
-              .addHeading('ACE GUI screenshot')
-              .addRaw(`<img src="${url}" alt="ACE GUI screenshot captured from the running Windows app" width="920" />`)
-              .addBreak()
-              .addLink('Open the original PNG', url)
-              .write();
-
       - name: Upload standalone GUI screenshot
         uses: actions/upload-artifact@v4
         with:
@@ -599,64 +529,6 @@ jobs:
           $hashLines = Get-FileHash "release-assets/$setupName","release-assets/$portableName" -Algorithm SHA256 |
             ForEach-Object { "$($_.Hash) *$([System.IO.Path]::GetFileName($_.Path))" }
           [System.IO.File]::WriteAllLines((Join-Path $PWD "release-assets/SHA256SUMS.txt"), $hashLines, [System.Text.Encoding]::ASCII)
-
-      - name: Commit temporary release files to repository branch
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/work/v1.0-copy-core'
-        uses: actions/github-script@v7
-        env:
-          ACE_VERSION: ${{ steps.version.outputs.version }}
-        with:
-          script: |
-            const fs = require('fs');
-            const owner = context.repo.owner;
-            const repo = context.repo.repo;
-            const version = process.env.ACE_VERSION;
-            const branch = 'temporary-release-files';
-            const names = [
-              `ACE-Setup-${version}.exe`,
-              `ACE-Portable-${version}-win-x64.zip`,
-              'SHA256SUMS.txt'
-            ];
-            const prefix = `release/v${version}`;
-            const entries = [];
-            for (const name of names) {
-              const content = fs.readFileSync(`release-assets/${name}`);
-              const blob = await github.rest.git.createBlob({
-                owner, repo, content: content.toString('base64'), encoding: 'base64'
-              });
-              entries.push({ path: `${prefix}/${name}`, mode: '100644', type: 'blob', sha: blob.data.sha });
-            }
-
-            let parentSha = context.sha;
-            try {
-              const current = await github.rest.git.getRef({ owner, repo, ref: `heads/${branch}` });
-              parentSha = current.data.object.sha;
-            } catch (error) {
-              if (error.status !== 404) throw error;
-            }
-            const parent = await github.rest.git.getCommit({ owner, repo, commit_sha: parentSha });
-            const tree = await github.rest.git.createTree({
-              owner, repo, base_tree: parent.data.tree.sha, tree: entries
-            });
-            const commit = await github.rest.git.createCommit({
-              owner, repo,
-              message: `build(release): publish temporary ACE v${version} package (run ${context.runId})`,
-              tree: tree.data.sha,
-              parents: [parentSha]
-            });
-            try {
-              await github.rest.git.getRef({ owner, repo, ref: `heads/${branch}` });
-              await github.rest.git.updateRef({
-                owner, repo, ref: `heads/${branch}`,
-                sha: commit.data.sha, force: false
-              });
-            } catch (error) {
-              if (error.status !== 404) throw error;
-              await github.rest.git.createRef({
-                owner, repo, ref: `refs/heads/${branch}`, sha: commit.data.sha
-              });
-            }
-            core.notice(`Temporary ACE v${version} package committed to ${branch}: ${commit.data.sha}`);
 
       - name: Upload Windows release assets
         uses: actions/upload-artifact@v4
