@@ -5,8 +5,8 @@ fn main() {
         return;
     }
 
-    let version = std::env::var("CARGO_PKG_VERSION")
-        .expect("Cargo must provide the package version");
+    let version =
+        std::env::var("CARGO_PKG_VERSION").expect("Cargo must provide the package version");
     let file_version = format!("{version}.0");
     let mut resources = winresource::WindowsResource::new();
     resources

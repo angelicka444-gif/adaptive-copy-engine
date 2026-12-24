@@ -580,9 +580,11 @@ mod tests {
         assert!(plans[0].per_worker_buffer_bytes > 0);
         assert_eq!(report.files_copied, 64);
         assert!(states.iter().any(|state| state.active_workers > 0));
-        assert!(states
-            .iter()
-            .all(|state| state.queued_tasks <= state.queue_capacity));
+        assert!(
+            states
+                .iter()
+                .all(|state| state.queued_tasks <= state.queue_capacity)
+        );
         assert_eq!(states.last().map(|state| state.active_workers), Some(0));
         assert_eq!(states.last().map(|state| state.queued_tasks), Some(0));
     }

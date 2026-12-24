@@ -128,8 +128,7 @@ fn registry_key_exists(key: &str) -> bool {
 
 fn is_ace_registry_command_text(text: &str, expected_command: &str) -> bool {
     let normalized = text.to_lowercase();
-    normalized.contains("ace-gui.exe")
-        && normalized.contains(&expected_command.to_lowercase())
+    normalized.contains("ace-gui.exe") && normalized.contains(&expected_command.to_lowercase())
 }
 
 #[cfg(windows)]
@@ -178,8 +177,8 @@ fn install_explorer_integration() -> Result<(), String> {
         if !registry_key_exists(key) {
             continue;
         }
-        let owner_marked = registry_value(key, "ACE.Owner")
-            .is_some_and(|text| text.contains(ACE_REGISTRY_OWNER));
+        let owner_marked =
+            registry_value(key, "ACE.Owner").is_some_and(|text| text.contains(ACE_REGISTRY_OWNER));
         let command_key = format!("{key}\\command");
         let existing_command = registry_default(&command_key);
         let command_is_ace = existing_command
@@ -1102,7 +1101,9 @@ fn main() -> eframe::Result {
         let result = (|| -> Result<(), String> {
             install_explorer_integration()?;
             if explorer_integration_count() != 3 {
-                return Err("integration install did not activate all three Explorer verbs".to_owned());
+                return Err(
+                    "integration install did not activate all three Explorer verbs".to_owned(),
+                );
             }
             remove_explorer_integration()?;
             if explorer_integration_count() != 0 {
@@ -1110,7 +1111,9 @@ fn main() -> eframe::Result {
             }
             install_explorer_integration()?;
             if explorer_integration_count() != 3 {
-                return Err("integration reinstall did not reactivate all three Explorer verbs".to_owned());
+                return Err(
+                    "integration reinstall did not reactivate all three Explorer verbs".to_owned(),
+                );
             }
             Ok(())
         })();
@@ -1182,7 +1185,11 @@ fn main() -> eframe::Result {
             std::process::exit(5);
         }
         let mut lines = vec![format!("destination={}", app.destination_dir)];
-        lines.extend(app.files.iter().map(|path| format!("source={}", path.display())));
+        lines.extend(
+            app.files
+                .iter()
+                .map(|path| format!("source={}", path.display())),
+        );
         if std::fs::write(output_path, lines.join("\n")).is_err() {
             std::process::exit(7);
         }
@@ -1225,7 +1232,6 @@ fn main() -> eframe::Result {
         }),
     )
 }
-
 
 #[cfg(test)]
 mod registry_command_tests {
