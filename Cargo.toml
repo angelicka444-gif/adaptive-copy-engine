@@ -30,3 +30,4 @@ cap-fs-ext = "=4.0.3"
 
 [target.'cfg(windows)'.dependencies]
 clipboard-win = "=5.4.3"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse"] }

@@ -14,6 +14,10 @@ use adaptive_copy_engine::parallel_copy::{
 };
 use eframe::egui;
 use rfd::FileDialog;
+#[cfg(windows)]
+mod hotkeys;
+#[cfg(windows)]
+use hotkeys::{HotkeyEvent, HotkeyRuntime, HotkeySettings};
 
 #[derive(Debug)]
 enum WorkerEvent {
@@ -56,6 +60,12 @@ struct AceApp {
     show_settings: bool,
     integration_status: String,
     integration_message: String,
+    #[cfg(windows)]
+    hotkey_settings: HotkeySettings,
+    #[cfg(windows)]
+    hotkey_runtime: Option<HotkeyRuntime>,
+    #[cfg(windows)]
+    hotkey_status: String,
 }
 
 #[cfg(windows)]
@@ -373,8 +383,18 @@ fn read_file_drop_clipboard() -> Result<Vec<PathBuf>, String> {
 
 impl AceApp {
     fn new() -> Self {
+        #[cfg(windows)]
+        let hotkey_settings = HotkeySettings::load();
+        #[cfg(windows)]
+        let hotkey_runtime = Some(HotkeyRuntime::start(hotkey_settings.clone()));
         Self {
             status: "Добавьте файлы или перетащите их в окно ACE.".to_owned(),
+            #[cfg(windows)]
+            hotkey_settings,
+            #[cfg(windows)]
+            hotkey_runtime,
+            #[cfg(windows)]
+            hotkey_status: "Запуск регистрации горячих клавиш…".to_owned(),
             ..Self::default()
         }
     }
@@ -393,6 +413,47 @@ impl AceApp {
         {
             self.integration_status =
                 "Управление интеграцией доступно только в Windows.".to_owned();
+        }
+    }
+
+    #[cfg(windows)]
+    fn poll_hotkeys(&mut self) {
+        let events = self.hotkey_runtime.as_ref().map(|runtime| {
+            let mut events = Vec::new();
+            while let Some(event) = runtime.try_recv() { events.push(event); }
+            events
+        }).unwrap_or_default();
+        for event in events {
+            match event {
+                HotkeyEvent::Status(message) => self.hotkey_status = message,
+                HotkeyEvent::CopyResult(Ok(paths)) => {
+                    let before = self.files.len();
+                    self.add_files(paths);
+                    if self.files.len() == before {
+                        self.status = "ACE получил Ctrl+C, но новых файлов для очереди нет.".to_owned();
+                    } else {
+                        self.status = "Файлы из выделения Проводника добавлены в очередь ACE.".to_owned();
+                    }
+                }
+                HotkeyEvent::CopyResult(Err(error)) => self.status = error,
+                HotkeyEvent::PasteResult(Ok(paths)) => {
+                    self.add_files(paths);
+                    self.start_copy();
+                }
+                HotkeyEvent::PasteResult(Err(error)) => self.status = error,
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    fn apply_hotkey_settings(&mut self) {
+        match self.hotkey_settings.save() {
+            Ok(()) => {
+                if let Some(runtime) = &self.hotkey_runtime {
+                    runtime.configure(self.hotkey_settings.clone());
+                }
+            }
+            Err(error) => self.hotkey_status = error,
         }
     }
 
@@ -590,6 +651,8 @@ fn run_copy_queue(
 impl eframe::App for AceApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.poll_worker();
+        #[cfg(windows)]
+        self.poll_hotkeys();
 
         let dropped = ui.ctx().input(|input| {
             input
@@ -654,6 +717,32 @@ impl eframe::App for AceApp {
                 });
                 ui.add_space(14.0);
                 if self.show_settings {
+                    #[cfg(windows)]
+                    egui::Frame::new()
+                        .fill(surface)
+                        .stroke(egui::Stroke::new(1.0, border))
+                        .corner_radius(egui::CornerRadius::same(12))
+                        .inner_margin(egui::Margin::same(14))
+                        .show(ui, |ui| {
+                            ui.label(egui::RichText::new("ГЛОБАЛЬНЫЕ ГОРЯЧИЕ КЛАВИШИ").strong().color(accent));
+                            ui.label(egui::RichText::new(&self.hotkey_status).size(10.5).color(muted));
+                            let mut changed = false;
+                            changed |= ui.checkbox(&mut self.hotkey_settings.intercept_ctrl, "Перехватывать Ctrl+C / Ctrl+V для ACE (по умолчанию выключено)").changed();
+                            changed |= ui.checkbox(&mut self.hotkey_settings.custom_enabled, "Включить пользовательские сочетания (по умолчанию включено)").changed();
+                            ui.horizontal(|ui| {
+                                ui.label("Копировать: Alt+");
+                                changed |= ui.add(egui::TextEdit::singleline(&mut self.hotkey_settings.copy_key).desired_width(42.0).char_limit(1)).changed();
+                                ui.label("Вставить: Alt+");
+                                changed |= ui.add(egui::TextEdit::singleline(&mut self.hotkey_settings.paste_key).desired_width(42.0).char_limit(1)).changed();
+                            });
+                            ui.label(egui::RichText::new("Для переназначения укажите одну латинскую букву или цифру. Alt+C / Alt+V — значения по умолчанию. Ctrl+C берёт выделение из активного Проводника; Ctrl+V добавляет файлы из буфера в очередь и запускает копирование в выбранную папку.").size(10.0).color(muted));
+                            if changed {
+                                self.apply_hotkey_settings();
+                            }
+                        });
+                    #[cfg(not(windows))]
+                    ui.label("Глобальные горячие клавиши доступны только в Windows.");
+                    ui.add_space(10.0);
                     egui::Frame::new()
                         .fill(surface)
                         .stroke(egui::Stroke::new(1.0, border))
