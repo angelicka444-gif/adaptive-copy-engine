@@ -43,3 +43,7 @@
 - Hosted runner эфемерен; кэш не гарантирует, что toolchain setup или полная пересборка исчезнут.
 - Не повторять Cargo build ради smoke, если доступен artifact того же SHA.
 - Время runner/toolchain, quality checks, build и artifact upload анализировать раздельно.
+
+
+- Финальный step `Enforce mandatory portable QA result` обязан завершаться ошибкой, если build/fmt/Clippy/tests/PE audit не прошли. Это сохраняет честный красный итог Actions при `continue-on-error`, не прерывая независимые проверки и не удаляя EXE artifact.
+- RELEASE-QA.txt фиксирует и результат непосредственной загрузки бинарного artifact.

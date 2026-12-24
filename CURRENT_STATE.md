@@ -154,3 +154,6 @@ Rust-коммиты существовали на remote branch `rust/strategy-p
 - QA pending EXE нельзя называть официальным релизом или проверенной сборкой.
 
 До завершения exact-commit Actions run статусы проверок и факт публикации portable/Setup остаются **pending**. Не считать сам commit доказательством успешной сборки.
+
+
+Уточнение реализации pipeline: все обязательные portable gates продолжают выполняться независимо, а финальный step возвращает общий Actions run в failure при провале build/fmt/Clippy/tests/PE audit. Так ошибки не скрываются из статуса run и не отменяют уже загруженный QA-pending EXE artifact. RELEASE-QA.txt содержит фактический upload outcome.

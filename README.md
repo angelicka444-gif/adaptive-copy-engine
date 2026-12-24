@@ -85,3 +85,6 @@ Windows EXE загружаются отдельным artifact сразу пос
 ## Разделение выдачи бинарников и QA
 
 Сразу после успешной Windows x64 компиляции workflow загружает `ace-gui.exe` и `ace.exe` отдельным artifact `ACE-Windows-x64-Binaries-QA-PENDING-<SHA>` с явным `BUILD-STATUS.txt`. Этот artifact означает только «собран»: он не является официальным релизом и не считается прошедшим полный QA. Clippy, Rust tests, PE audit и GUI screenshot запускаются после загрузки и не могут лишить пользователя уже собранных EXE. Portable ZIP публикуется только при успешных fmt, Clippy, tests, build и PE audit. Setup попадает в официальный релиз только после успешного installer/Explorer smoke-test. Реальные результаты каждого run смотреть в RELEASE-QA.txt и Actions; подробности — [docs/RELEASE_PIPELINE_POLICY.md](docs/RELEASE_PIPELINE_POLICY.md).
+
+
+Итоговый статус Actions остаётся честным: независимые QA steps продолжают работу после ошибок, но финальный mandatory-QA gate завершает run с failure при провале build/fmt/Clippy/tests/PE audit. Уже загруженный QA-pending EXE artifact при этом сохраняется.

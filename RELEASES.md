@@ -41,3 +41,6 @@ Windows release pipeline поддерживает один каноническ�
 - Portable ZIP и portable release публикуются только при успешных fmt, Clippy, Rust tests, Windows build и PE audit.
 - Setup включается в официальный релиз только после успешного installer/Explorer smoke-test.
 - Если quality gate падает, EXE остаются доступны как собранные, но не полностью QA-проверенные; официальный portable релиз не создаётся.
+
+
+Итог Actions: независимые QA steps не прерываются при ошибках, однако финальный mandatory portable QA gate выставляет failure, если обязательные проверки не прошли. Upload outcome бинарного artifact включается в RELEASE-QA.txt.

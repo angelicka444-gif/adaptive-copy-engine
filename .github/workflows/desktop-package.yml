@@ -660,6 +660,7 @@ jobs:
         env:
           INSTALLER_SMOKE_OUTCOME: ${{ steps.installer_smoke.outcome }}
           SETUP_BUILD_OUTCOME: ${{ steps.setup_build.outcome }}
+          BINARY_UPLOAD_OUTCOME: ${{ steps.upload_binaries.outcome }}
           FORMAT_OUTCOME: ${{ steps.format.outcome }}
           CLIPPY_OUTCOME: ${{ steps.clippy.outcome }}
           RUST_TESTS_OUTCOME: ${{ steps.rust_tests.outcome }}
@@ -693,7 +694,8 @@ jobs:
 
           $qaSummary = @(
             "Commit: $env:GITHUB_SHA",
-            "Windows build: passed",
+            "Windows build: $((${{ steps.build_windows.outcome }}))",
+            "Binary artifact upload: $env:BINARY_UPLOAD_OUTCOME",
             "Formatting: $env:FORMAT_OUTCOME",
             "Clippy: $env:CLIPPY_OUTCOME",
             "Rust tests: $env:RUST_TESTS_OUTCOME",
@@ -726,3 +728,33 @@ jobs:
           files: release-assets/*
           generate_release_notes: true
           make_latest: true
+
+      # continue-on-error keeps every independent QA stage running and preserves
+      # the binary artifact. This final gate restores a truthful failing run
+      # conclusion when any mandatory portable quality check failed.
+      - name: Enforce mandatory portable QA result
+        if: always()
+        shell: pwsh
+        env:
+          BUILD_OUTCOME: ${{ steps.build_windows.outcome }}
+          FORMAT_OUTCOME: ${{ steps.format.outcome }}
+          CLIPPY_OUTCOME: ${{ steps.clippy.outcome }}
+          RUST_TESTS_OUTCOME: ${{ steps.rust_tests.outcome }}
+          PE_AUDIT_OUTCOME: ${{ steps.pe_audit.outcome }}
+        run: |
+          $required = @{
+            "Windows build" = $env:BUILD_OUTCOME
+            "Formatting" = $env:FORMAT_OUTCOME
+            "Clippy" = $env:CLIPPY_OUTCOME
+            "Rust tests" = $env:RUST_TESTS_OUTCOME
+            "PE audit" = $env:PE_AUDIT_OUTCOME
+          }
+          $failed = @($required.GetEnumerator() | Where-Object { $_.Value -ne "success" })
+          foreach ($item in $required.GetEnumerator()) {
+            Write-Host "$($item.Key): $($item.Value)"
+          }
+          if ($failed.Count -gt 0) {
+            $names = ($failed | ForEach-Object { $_.Key + "=" + $_.Value }) -join ", "
+            throw "Mandatory portable QA did not pass: $names. The QA-pending EXE artifact remains available; no portable release is authorized."
+          }
+          Write-Host "All mandatory portable QA gates passed."
