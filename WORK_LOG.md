@@ -338,3 +338,10 @@
 - Fixed Clippy's `chunks_exact_to_as_chunks` error in the UTF-16 registry value decoder by using slice `as_chunks::<2>()`; behavior is unchanged.
 - Added an emergency Windows binary bundle step after NSIS Setup generation and before Explorer smoke. When GUI, CLI and Setup exist, CI packages all three executables plus version/build commit metadata and SHA-256 checksums, then uploads the bundle as a workflow artifact before running long integration probes.
 - This artifact is a direct delivery path for the Windows binaries; it is not an official GitHub Release and does not override QA status.
+
+
+## 2026-12-24 — Fix final Registry-provider QA command
+
+- Exact-head CI passed formatting, Clippy, Rust tests, x64 build, PE icon/subsystem/version audit, GUI launch/screenshot, NSIS installation, Explorer registration lifecycle, shell verb probes, file-backed CF_HDROP probes and CLI CTRL+BREAK cancellation (exit 130, without publishing a partial destination).
+- The remaining failure was in the PowerShell test harness: the Registry provider's `New-Item` cmdlet does not expose `-LiteralPath`. The test now uses its supported `-Path` parameter to add a third-party sentinel child under the ACE-owned shell key before testing uninstaller preservation.
+- Fresh emergency bundle was uploaded before this smoke step: artifact `17789963074`, built from commit `50b99d1e412960a335017a09168ee01a88697c9d`. Installer, GUI and CLI SHA-256 values were checked locally against the bundled manifest. This is not yet a GitHub Release.

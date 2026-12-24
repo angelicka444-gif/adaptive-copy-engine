@@ -135,3 +135,8 @@ The direct Win32 registry query change required rustfmt-only layout adjustments.
 ## 2026-12-24 — Emergency EXE delivery path
 
 Windows packaging now uploads GUI EXE, CLI EXE and NSIS Setup EXE with build SHA and checksums as a separate artifact immediately after Setup is created, before Explorer smoke. This prevents a later shell integration probe failure from discarding already-built executables. The artifact is explicitly not an official release. The UTF-16 registry decoder also uses `as_chunks::<2>()` to satisfy the active Windows Clippy toolchain.
+
+
+## 2026-12-24 — Final installer QA harness correction
+
+The latest Windows run passed all build checks, Explorer registration tests, Shell COM verbs, CF_HDROP probes and CLI cancellation. It then failed in the preservation test because PowerShell Registry provider `New-Item` does not accept `-LiteralPath`. Replaced with its supported `-Path` parameter. REQ-021 remains pending until the complete workflow—including uninstaller preservation, package uploads and GitHub Release—passes.

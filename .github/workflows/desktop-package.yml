@@ -557,7 +557,9 @@ jobs:
 
           # Preserve unrelated data placed under an ACE-owned shell key.
           $foreignChild = "$($keys[0])\ThirdPartySentinel"
-          New-Item -LiteralPath $foreignChild -Force | Out-Null
+          # Registry provider's New-Item has no -LiteralPath parameter.
+          # Use -Path for the already-created ACE shell key's sentinel child.
+          New-Item -Path $foreignChild -Force | Out-Null
           New-ItemProperty -LiteralPath $keys[0] -Name "ThirdPartyValue" -Value "preserve" -PropertyType String -Force | Out-Null
           New-ItemProperty -LiteralPath $foreignChild -Name "Marker" -Value "preserve" -PropertyType String -Force | Out-Null
 
