@@ -283,3 +283,10 @@
 - Добавлены unit tests для значений по умолчанию и валидации клавиш.
 - Кодовый commit: `6084264a79ef23c018c04ed4405c448246f8d28e` (ветка PR #22). Репозиторий сохранён на основе полного дерева предыдущего commit.
 - Важно: на момент записи exact-head CI ещё не подтверждён. Не заявлять fmt/Clippy/tests/build/package PASS до фактического результата. Нужна проверка на Windows 10/11, включая конфликты сочетаний и поведение в сторонних приложениях.
+
+## 2026-12-24 — Scanner fail-closed traversal bound
+
+- Added a hard maximum recursion depth of 256 to workload scanning; deeper paths produce a bounded diagnostic and make the scan incomplete rather than continuing recursion.
+- Scanner now rejects all Windows filesystem reparse points by `FILE_ATTRIBUTE_REPARSE_POINT`, not only entries reported as symbolic links. Unix symbolic links are treated the same way.
+- Excluded links/reparse points are now visible as incomplete scan diagnostics instead of being silently omitted from the planner's workload estimate.
+- Added regression coverage for the depth guard and fail-closed symbolic-link handling. Copy execution remains separately capability-based; the scanner is advisory and does not authorize file opens.

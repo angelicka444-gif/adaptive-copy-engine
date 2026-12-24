@@ -3,6 +3,22 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+const MAX_SCAN_DEPTH: usize = 256;
+#[cfg(windows)]
+const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+
+fn is_reparse_or_symlink(metadata: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+    }
+    #[cfg(not(windows))]
+    {
+        metadata.file_type().is_symlink()
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ScanOptions {
     pub small_file_threshold_bytes: u64,
@@ -92,6 +108,14 @@ impl Scanner<'_> {
     }
 
     fn visit(&mut self, path: &Path, depth: usize) {
+        if depth > MAX_SCAN_DEPTH {
+            self.issue(
+                path,
+                "maximum_depth",
+                io::Error::new(io::ErrorKind::InvalidData, "scan depth limit exceeded"),
+            );
+            return;
+        }
         let metadata = match fs::symlink_metadata(path) {
             Ok(value) => value,
             Err(error) => {
@@ -100,7 +124,15 @@ impl Scanner<'_> {
             }
         };
         let kind = metadata.file_type();
-        if kind.is_symlink() {
+        if is_reparse_or_symlink(&metadata) {
+            self.issue(
+                path,
+                "reject_reparse_point",
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "symbolic links and filesystem reparse points are excluded from workload scans",
+                ),
+            );
             return;
         }
         if kind.is_file() {
@@ -129,8 +161,9 @@ impl Scanner<'_> {
     }
 }
 
-/// Counts regular files without following symbolic links. Filesystem failures
-/// are retained as bounded diagnostics and always make the result incomplete.
+/// Counts regular files without following symbolic links or Windows reparse points.
+/// Traversal is depth-bounded; filesystem failures and excluded reparse points are
+/// retained as bounded diagnostics and always make the result incomplete.
 pub fn scan_workload(root: impl AsRef<Path>, options: &ScanOptions) -> ScanResult {
     let root = root.as_ref();
     let mut scanner = Scanner {
@@ -259,7 +292,25 @@ mod tests {
         write(&outside.0.join("outside"), 7);
         symlink(&outside.0, temp.0.join("link")).unwrap();
         let result = scan_workload(&temp.0, &ScanOptions::default());
-        assert!(result.complete);
+        assert!(!result.complete);
         assert_eq!(result.workload.file_count, 0);
+        assert_eq!(result.issues[0].operation, "reject_reparse_point");
+    }
+
+    #[test]
+    fn traversal_depth_limit_fails_closed_before_opening_child() {
+        let temp = TempDir::new();
+        let options = ScanOptions::default();
+        let mut scanner = Scanner {
+            options: &options,
+            result: ScanResult {
+                complete: true,
+                ..ScanResult::default()
+            },
+        };
+        scanner.visit(&temp.0.join("must-not-be-opened"), MAX_SCAN_DEPTH + 1);
+        assert!(!scanner.result.complete);
+        assert_eq!(scanner.result.issues[0].operation, "maximum_depth");
+        assert_eq!(scanner.result.workload.file_count, 0);
     }
 }
