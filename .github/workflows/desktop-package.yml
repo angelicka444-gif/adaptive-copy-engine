@@ -26,7 +26,12 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - "src/**"
+      - "assets/**"
+      - "build.rs"
       - "installer/**"
+      - "VERSIONING.md"
+      - "CHANGELOG.md"
+      - "RELEASES.md"
       - ".github/workflows/desktop-package.yml"
       - "README.md"
   workflow_dispatch:
@@ -308,7 +313,7 @@ jobs:
       - name: Smoke-test installer and Explorer registration
         shell: pwsh
         run: |
-          $setup = Join-Path $PWD "dist/ACE-Setup-1.0.0.exe"
+          $setup = Join-Path $PWD "dist/ACE-Setup-$env:ACE_VERSION.exe"
           Start-Process -FilePath $setup -ArgumentList "/S" -Wait
           $installDir = Join-Path $env:LOCALAPPDATA "Programs/ACE"
           if (!(Test-Path (Join-Path $installDir "ace-gui.exe"))) { throw "GUI binary was not installed" }
