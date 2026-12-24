@@ -8,6 +8,8 @@ Unicode true
 Name "ACE — Adaptive Copy Engine"
 Caption "Установка ACE"
 OutFile "..\dist\ACE-Setup-${PRODUCT_VERSION}.exe"
+Icon "..\assets\ace.ico"
+UninstallIcon "..\assets\ace.ico"
 InstallDir "$LOCALAPPDATA\Programs\ACE"
 InstallDirRegKey HKCU "Software\ACE" "InstallDir"
 RequestExecutionLevel user
