@@ -131,3 +131,13 @@ Rust-коммиты существовали на remote branch `rust/strategy-p
 - portable ZIP/checksums и RELEASE-QA.txt формируются при успешных fmt, Clippy, tests, Windows build и PE audit.
 
 Статус проверки: workflow изменён в репозитории; выполнение нового Actions run и фактическая публикация пакета должны быть подтверждены отдельным run после этого commit.
+
+
+## Единый Windows workflow и кэш Cargo — 2026-12-24
+
+Владелец потребовал исключить создание новых workflow-файлов для каждого запуска и ускорить повторные сборки. Зафиксировано:
+- Канонический workflow — `.github/workflows/desktop-package.yml`; повторные сборки идут через его обычные триггеры или `workflow_dispatch`.
+- В workflow добавлен `Swatinem/rust-cache@v2` с `shared-key: windows-msvc` и кэшированием Cargo registry, git dependencies и `target/`.
+- Политика внесена в `AGENTS.md`, `README.md`, `RELEASES.md` и `docs/RELEASE_PIPELINE_POLICY.md`.
+- GitHub-hosted runner всё равно создаётся заново; cache action восстанавливает сохранённые данные. Это ускоряет повторные сборки, но не гарантирует инкрементальную компиляцию при любых изменениях.
+- Фактическое ускорение и cache hit/miss должны быть подтверждены новым Actions run; до его завершения нельзя заявлять, что кэш уже дал выигрыш во времени.
