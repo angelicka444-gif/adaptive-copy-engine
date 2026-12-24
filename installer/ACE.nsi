@@ -72,8 +72,10 @@ ShowUnInstDetails show
   ; this exact install path. Never replace a foreign command that appeared later.
   ReadRegStr $0 HKCU "${KEY}\\command" ""
   StrCmp $0 "" ace_preflight_free_${ACE_PREFLIGHT_UID}
-  StrCmp $0 "$\\"$INSTDIR\\ace-gui.exe$\\" --from-explorer %*" ace_preflight_free_${ACE_PREFLIGHT_UID}
-  StrCmp $0 "$\\"$INSTDIR\\ace-gui.exe$\\" --paste-here %V" ace_preflight_free_${ACE_PREFLIGHT_UID}
+  StrCpy $1 "$\"$INSTDIR\ace-gui.exe$\" --from-explorer %*"
+  StrCmp $0 $1 ace_preflight_free_${ACE_PREFLIGHT_UID}
+  StrCpy $1 "$\"$INSTDIR\ace-gui.exe$\" --paste-here %V"
+  StrCmp $0 $1 ace_preflight_free_${ACE_PREFLIGHT_UID}
   Goto ace_preflight_conflict_${ACE_PREFLIGHT_UID}
 
   ace_preflight_conflict_${ACE_PREFLIGHT_UID}:
