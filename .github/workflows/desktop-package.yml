@@ -660,6 +660,7 @@ jobs:
         env:
           INSTALLER_SMOKE_OUTCOME: ${{ steps.installer_smoke.outcome }}
           SETUP_BUILD_OUTCOME: ${{ steps.setup_build.outcome }}
+          BUILD_OUTCOME: ${{ steps.build_windows.outcome }}
           BINARY_UPLOAD_OUTCOME: ${{ steps.upload_binaries.outcome }}
           FORMAT_OUTCOME: ${{ steps.format.outcome }}
           CLIPPY_OUTCOME: ${{ steps.clippy.outcome }}
@@ -694,7 +695,7 @@ jobs:
 
           $qaSummary = @(
             "Commit: $env:GITHUB_SHA",
-            "Windows build: $((${{ steps.build_windows.outcome }}))",
+            "Windows build: $env:BUILD_OUTCOME",
             "Binary artifact upload: $env:BINARY_UPLOAD_OUTCOME",
             "Formatting: $env:FORMAT_OUTCOME",
             "Clippy: $env:CLIPPY_OUTCOME",
