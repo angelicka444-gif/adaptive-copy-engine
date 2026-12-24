@@ -60,6 +60,14 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
 
+      # GitHub-hosted runners are ephemeral: restore Cargo caches explicitly.
+      # Keep the cache shared across commits for this Windows/MSVC toolchain.
+      - name: Restore Cargo registry, git dependencies and build cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows-msvc
+          cache-target: true
+
       - name: Read canonical SemVer version
         id: version
         shell: pwsh
