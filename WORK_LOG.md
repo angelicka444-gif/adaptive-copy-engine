@@ -319,3 +319,10 @@
 - The next smoke run progressed through installation and Explorer Shell COM invocation but did not complete the file-backed CF_HDROP/CLI cancellation stage before the step timeout.
 - Replaced direct GUI-subsystem executable invocations in PowerShell with explicit ProcessStartInfo launches and 15-second process-handle timeouts. Added stage markers around CF_HDROP and CLI cancellation probes so the next run identifies the exact blocking operation.
 - No runtime QA result is inferred from a timed-out step; packaging remains gated on a complete smoke pass.
+
+
+## 2026-12-24 — Read Explorer registry values through Win32 API
+
+- Exact Windows smoke showed the GUI could not see the ACE ownership marker on the wildcard class key even though PowerShell confirmed the installer wrote it. The failure occurred in the GUI registry lifecycle test and prevented the real Shell COM verb from launching.
+- Replaced `reg.exe query` for registry reads with direct `RegOpenKeyExW` / `RegQueryValueExW` / `RegCloseKey` calls. This treats the literal `*` class key as a normal registry path and avoids command-line query parsing ambiguity. Write/delete operations remain scoped to the existing ACE HKCU keys.
+- Windows x64 compile, Clippy, tests and the full Explorer smoke must pass before release publication.

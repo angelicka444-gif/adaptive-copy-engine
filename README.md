@@ -11,7 +11,7 @@
 - На проверенном до merge SHA прошли форматирование, Clippy, Rust tests, Windows x64 build, PE resource/subsystem checks и запуск GUI в CI.
 - Windows installer/Explorer smoke-test в последнем workflow был **отменён**, а не пройден. Полная runtime-проверка на реальных Windows 10/11 не подтверждена.
 - REQ-017…REQ-021 (иконка EXE, GUI subsystem, объяснение стратегии, фактические worker counters, управление Explorer integration) внесены в код, но остаются **QA pending** до успешных проверок.
-- CI smoke теперь ограничивает ожидание установщика, Shell COM и GUI CF_HDROP probes; причины зависания/отказа диагностируются отдельно. Полный Windows CI повторяется.
+- Explorer registry reads use direct Win32 registry APIs, including literal wildcard class keys; CI smoke is bounded and logs each integration stage. Full Windows CI is rerunning.
 - **GitHub Release не опубликован.** Не считать CI-сборку подтверждением готового релиза или полной совместимости.
 - Физическая топология дисков не определяется; для неизвестных устройств используется консервативный план. Не заявлять ускорение без сравнительных измерений.
 - Продуктовая реализация — stable Rust. C++17 — legacy reference, новые функции на C++ не разрабатывать.

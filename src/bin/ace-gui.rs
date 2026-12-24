@@ -116,24 +116,116 @@ fn run_registry_command(args: &[String]) -> Result<String, String> {
 }
 
 #[cfg(windows)]
+mod registry_query {
+    use std::ffi::c_void;
+
+    const HKEY_CURRENT_USER: *mut c_void = 0x8000_0001usize as *mut c_void;
+    const KEY_READ: u32 = 0x0002_0019;
+    const REG_SZ: u32 = 1;
+
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        fn RegOpenKeyExW(
+            key: *mut c_void,
+            sub_key: *const u16,
+            options: u32,
+            desired_access: u32,
+            result: *mut *mut c_void,
+        ) -> i32;
+        fn RegQueryValueExW(
+            key: *mut c_void,
+            value_name: *const u16,
+            reserved: *mut u32,
+            value_type: *mut u32,
+            data: *mut u8,
+            data_size: *mut u32,
+        ) -> i32;
+        fn RegCloseKey(key: *mut c_void) -> i32;
+    }
+
+    fn open(key: &str) -> Option<*mut c_void> {
+        let sub_key = key.strip_prefix("HKCU\\")?;
+        let wide = sub_key.encode_utf16().chain(std::iter::once(0)).collect::<Vec<_>>();
+        let mut handle = std::ptr::null_mut();
+        let status = unsafe {
+            RegOpenKeyExW(
+                HKEY_CURRENT_USER,
+                wide.as_ptr(),
+                0,
+                KEY_READ,
+                &mut handle,
+            )
+        };
+        (status == 0).then_some(handle)
+    }
+
+    pub fn exists(key: &str) -> bool {
+        let Some(handle) = open(key) else {
+            return false;
+        };
+        unsafe { RegCloseKey(handle) };
+        true
+    }
+
+    pub fn value(key: &str, name: &str) -> Option<String> {
+        let handle = open(key)?;
+        let value_name = name.encode_utf16().chain(std::iter::once(0)).collect::<Vec<_>>();
+        let result = (|| {
+            let mut value_type = 0u32;
+            let mut size = 0u32;
+            let first = unsafe {
+                RegQueryValueExW(
+                    handle,
+                    value_name.as_ptr(),
+                    std::ptr::null_mut(),
+                    &mut value_type,
+                    std::ptr::null_mut(),
+                    &mut size,
+                )
+            };
+            if first != 0 || value_type != REG_SZ || size < 2 || size % 2 != 0 {
+                return None;
+            }
+
+            let mut bytes = vec![0u8; size as usize];
+            let second = unsafe {
+                RegQueryValueExW(
+                    handle,
+                    value_name.as_ptr(),
+                    std::ptr::null_mut(),
+                    &mut value_type,
+                    bytes.as_mut_ptr(),
+                    &mut size,
+                )
+            };
+            if second != 0 || value_type != REG_SZ {
+                return None;
+            }
+            let units = bytes[..size as usize]
+                .chunks_exact(2)
+                .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+                .take_while(|unit| *unit != 0)
+                .collect::<Vec<_>>();
+            Some(String::from_utf16_lossy(&units))
+        })();
+        unsafe { RegCloseKey(handle) };
+        result
+    }
+}
+
+#[cfg(windows)]
 fn registry_value(key: &str, value: &str) -> Option<String> {
-    run_registry_command(&[
-        "query".to_owned(),
-        key.to_owned(),
-        "/v".to_owned(),
-        value.to_owned(),
-    ])
-    .ok()
+    registry_query::value(key, value)
 }
 
 #[cfg(windows)]
 fn registry_default(key: &str) -> Option<String> {
-    run_registry_command(&["query".to_owned(), key.to_owned(), "/ve".to_owned()]).ok()
+    registry_query::value(key, "")
 }
 
 #[cfg(windows)]
 fn registry_key_exists(key: &str) -> bool {
-    run_registry_command(&["query".to_owned(), key.to_owned()]).is_ok()
+    registry_query::exists(key)
 }
 
 #[cfg(any(windows, test))]

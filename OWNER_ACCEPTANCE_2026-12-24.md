@@ -120,3 +120,8 @@ Shell COM verb invocation now runs in a disposable background PowerShell job bec
 ## 2026-12-24 — Bound GUI probe execution
 
 File-backed CF_HDROP probes now launch the GUI-subsystem executable through ProcessStartInfo and wait on the process handle with a 15-second bound, rather than relying on PowerShell's native command invocation semantics. The smoke log includes explicit stage markers. REQ-021 remains QA pending until the full workflow passes.
+
+
+## 2026-12-24 — Direct Win32 registry query
+
+The Windows smoke test showed the GUI did not detect the ACE ownership marker on the literal wildcard class key. Registry reads now use Win32 registry APIs rather than `reg.exe query`, preserving literal key semantics. This is a code correction only; REQ-021 remains QA pending until the next exact-main Windows run passes.
