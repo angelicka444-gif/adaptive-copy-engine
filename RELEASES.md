@@ -26,3 +26,8 @@
 ## Обязательное разделение portable и installer QA
 
 Portable binary artifact загружается сразу после Windows Rust build. Installer smoke-test не блокирует сохранение или публикацию portable ZIP. При успешном portable QA допускается portable-only release; Setup EXE включается в официальный релиз только после успешного installer smoke-test. При ошибке smoke Setup остаётся только диагностическим artifact и не объявляется проверенным. См. [docs/RELEASE_PIPELINE_POLICY.md](docs/RELEASE_PIPELINE_POLICY.md).
+
+
+## CI: единый workflow и кэширование сборки
+
+Windows release pipeline поддерживает один канонический workflow `.github/workflows/desktop-package.yml`. Повторные сборки используют этот же workflow; дублирующие workflow-файлы не создаются. Cargo registry, git dependencies и `target/` кэшируются через `Swatinem/rust-cache@v2` с общим Windows/MSVC ключом. Hosted runner остаётся временным, поэтому cache restore не гарантирует отсутствие полной пересборки. При каждом релизе время setup, проверок, собственно Cargo build и artifact upload должно оцениваться раздельно.
