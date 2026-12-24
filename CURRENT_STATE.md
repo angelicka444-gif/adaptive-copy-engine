@@ -1,5 +1,16 @@
 # Текущее состояние ACE
 
+> **Актуальный статус на 2026-12-24 15:45 +05:00.** Эта запись имеет приоритет над более старыми датами и утверждениями ниже.
+>
+> - Default branch: `main`; актуальный HEAD после последнего изменения scanner: `0a2bc05d444d2f4e4cfdf9c425832e1f153743da` (будет обновлён следующим commit после добавления Windows junction regression test).
+> - PR #22 закрыт как merged; его реализация находится в `main`. Старые утверждения ниже о том, что PR #22 открыт или CopyJob отсутствует в main, устарели.
+> - Cargo package version: `1.0.1`; GitHub Release ещё не опубликован.
+> - Последний Windows desktop package run на предыдущем HEAD `b9f4c924c8692cf6f67d2cc5c821b746be4885ca`: **cancelled**, не success. Он выполнил fmt, Clippy, tests, Windows build, PE audit, реальный GUI screenshot, Setup EXE; был отменён во время smoke-test installer/Explorer. Скриншот artifact `ACE-GUI-Screenshot` загружен в [run 51545862854](https://github.com/angelicka444-gif/adaptive-copy-engine/actions/runs/51545862854).
+> - Текущие exact-HEAD проверки после commit `0a2bc05d444d2f4e4cfdf9c425832e1f153743da`: Windows desktop package run `51567626845` (queued/in progress на момент последней проверки); Repository integrity `51567626841` (queued). Не считать их пройденными до completed/success.
+> - Scanner теперь ограничен глубиной 256 и fail-closed отклоняет symlink/Windows reparse points. Это не заменяет capability-bound traversal в CopyJob; scanner остаётся только предварительной оценкой workload.
+>
+> ---
+
 **Последняя актуализация:** 2026-12-11  
 **Дата проверки:** 2026-12-11  
 **Дата фиксации текущего release candidate:** 2026-12-24  

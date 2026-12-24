@@ -297,6 +297,33 @@ mod tests {
         assert_eq!(result.issues[0].operation, "reject_reparse_point");
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn junction_is_rejected_as_a_reparse_point() {
+        use std::process::Command;
+
+        let temp = TempDir::new();
+        let target = TempDir::new();
+        write(&target.0.join("must-not-be-counted"), 7);
+        let junction = temp.0.join("junction");
+        let output = Command::new("cmd.exe")
+            .args(["/C", "mklink", "/J"])
+            .arg(&junction)
+            .arg(&target.0)
+            .output()
+            .expect("run mklink to create test junction");
+        assert!(
+            output.status.success(),
+            "mklink /J failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+
+        let result = scan_workload(&temp.0, &ScanOptions::default());
+        assert!(!result.complete);
+        assert_eq!(result.workload.file_count, 0);
+        assert_eq!(result.issues[0].operation, "reject_reparse_point");
+    }
+
     #[test]
     fn traversal_depth_limit_fails_closed_before_opening_child() {
         let temp = TempDir::new();
