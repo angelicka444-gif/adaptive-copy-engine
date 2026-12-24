@@ -255,3 +255,13 @@ Release target: Windows x64 desktop app by 2026-12-31. Mandatory and currently n
 PR #19 was verified before merge at head 591a9d85c3769b0db27f97d6f8facaae752d3cc5: Rust CI run 48712559985 success (Linux 18/18, Windows 17/17); Repository integrity 48712560058 success. It was merged as a752ec7faa7514018a90aa2d0077bd615160c162. Post-merge main CI was queued/in progress when recorded; do not mark it passed until its conclusions are fetched.
 
 Hosted Windows CI proves build/test behavior on that runner only. It does NOT prove Windows 10 22H2 or Windows 11 Explorer context menu, clipboard, installer lifecycle or runtime behavior. Record real OS/build/KB separately when runtime testing is available.
+
+
+
+## 2026-12-24 — QA-план горячих клавиш
+
+- Unit: defaults, parse/serialize, modifiers, unsupported keys, duplicate Ctrl/custom assignments.
+- Windows integration: RegisterHotKey success; occupied shortcut failure; partial registration rollback; rebind unregisters old ID; toggling off unregisters all; close/restart does not leave registrations; WM_HOTKEY routes to existing copy/paste command path.
+- GUI: independent switches, editable shortcuts, visible conflict/error state, persisted settings.
+- Regression: Explorer context commands, clipboard file-drop, drag-and-drop and normal Windows shortcuts when both options are off.
+- Run fmt, Clippy, all Rust tests, Windows x64 build, installer/Explorer smoke tests and package checks on exact release HEAD.

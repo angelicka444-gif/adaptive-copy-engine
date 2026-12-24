@@ -263,3 +263,12 @@
 - Canonical product version corrected from Cargo `0.1.0` plus hard-coded NSIS/ZIP `1.0.0` to Cargo `1.0.1`; workflow derives installer, portable filename, PE version fields, CLI/GUI version display, checksum and v1.0.1 tag/release from that source.
 - Old 1.0.0 temporary artifacts are classified as stale; they are not an official release and do not contain the five fixes.
 - Current full QA workflow is restored; outcome is pending Actions. No PASS is claimed until exact-head jobs complete.
+
+
+
+## 2026-12-24 — Требования горячих клавиш ACE
+
+- По запросу владельца в реестр требований добавлены REQ-022…025: отдельное включение Ctrl+C/Ctrl+V; пользовательские переназначаемые сочетания, defaults Alt+C/Alt+V; сохранение; диагностика конфликтов; lifecycle штатного RegisterHotKey без hooks/injection.
+- Ctrl interception default OFF; custom shortcuts default ON. Эти переключатели независимы.
+- Команды должны вызывать существующий поток ACE copy/paste, а не реализовывать отдельный механизм копирования.
+- Документация обновлена до начала реализации; QA и релиз ещё не выполнены.
