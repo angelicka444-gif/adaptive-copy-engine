@@ -179,9 +179,18 @@ fn install_explorer_integration() -> Result<(), String> {
     // Preflight all keys: do not overwrite a foreign handler if a name collides.
     for (key, command, _) in explorer_registry_keys() {
         if registry_key_exists(key) && !is_ace_registry_entry(key, command, &executable) {
-            return Err(format!(
-                "Ключ {key} уже существует и не принадлежит ACE. Он не был изменён."
-            ));
+            let command_key = format!("{key}\\command");
+            let has_ace_values = ["MUIVerb", "Icon", "MultiSelectModel", "ACE.Owner"]
+                .iter()
+                .any(|name| registry_value(key, name).is_some());
+            let has_command = registry_default(&command_key).is_some();
+            // Removal leaves inert parent keys rather than recursively deleting
+            // registry subtrees. Reuse such an inert stub on the next install.
+            if has_ace_values || has_command {
+                return Err(format!(
+                    "Ключ {key} уже существует и не принадлежит ACE. Он не был изменён."
+                ));
+            }
         }
     }
 
