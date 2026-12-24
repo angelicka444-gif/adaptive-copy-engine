@@ -1,44 +1,24 @@
-# Temporary Windows release distribution
+# Временная публикация Windows-пакетов
 
-This repository temporarily distributes the Windows v1.0.0 binaries through the
-`temporary-release-files` branch because GitHub Release/tag publishing permissions
-are not currently available to the maintainer's connected automation.
+Ветка `temporary-release-files` служит резервным способом получить бинарные файлы, если GitHub Release не создаётся.
 
-## Current package
+## Текущая схема
 
-- Version: 1.0.0
-- Tested source commit: f5f94a470811c2978e5e2d94c6b6e12ff4fe2f91
-- Platform: Windows x64
-- Files in the `temporary-release-files` branch:
-  - `release/ACE-Setup-1.0.0.exe`
-  - `release/ACE-Portable-1.0.0-win-x64.zip`
-  - `release/SHA256SUMS.txt`
+Единая версия берётся из корневого `Cargo.toml`. После успешной Windows QA workflow публикует пакет в версионную папку:
 
-The files are copied from the successful `Windows desktop package` workflow run,
-not rebuilt locally. The workflow verifies the package before publishing the
-temporary branch snapshot.
+`release/vX.Y.Z/`
 
-## Download while this arrangement is active
+Например для кандидата 1.0.1:
+- `release/v1.0.1/ACE-Setup-1.0.1.exe`
+- `release/v1.0.1/ACE-Portable-1.0.1-win-x64.zip`
+- `release/v1.0.1/SHA256SUMS.txt`
 
-Open the [temporary release files branch](https://github.com/angelicka444-gif/adaptive-copy-engine/tree/temporary-release-files/release)
-and download the required file. The raw-file URLs are:
+Каждый релиз сохраняется отдельно; более старые каталоги не перезаписываются.
 
-- [ACE installer](https://raw.githubusercontent.com/angelicka444-gif/adaptive-copy-engine/temporary-release-files/release/ACE-Setup-1.0.0.exe)
-- [Portable ZIP](https://raw.githubusercontent.com/angelicka444-gif/adaptive-copy-engine/temporary-release-files/release/ACE-Portable-1.0.0-win-x64.zip)
-- [SHA-256 checksums](https://raw.githubusercontent.com/angelicka444-gif/adaptive-copy-engine/temporary-release-files/release/SHA256SUMS.txt)
+## Старый snapshot 1.0.0
 
-## Migration to a normal GitHub Release
+В корневом каталоге `release/` могли остаться старые файлы версии 1.0.0 от старого workflow. Они не являются официальным релизом и не содержат исправлений от 24 декабря. Не распространять их как актуальные.
 
-This is a temporary workaround, not the intended permanent release process.
-Once the repository connection has tag/release permissions:
+## Обычный GitHub Release
 
-1. Create tag `v1.0.0` at the tested source commit listed above.
-2. Run the existing Windows desktop package workflow for that tag.
-3. Confirm the GitHub Release contains the installer, portable ZIP, and checksum file.
-4. Verify the release asset checksums against `SHA256SUMS.txt`.
-5. Remove the temporary artifact-commit step from
-   `.github/workflows/desktop-package.yml` and delete the
-   `temporary-release-files` branch after the normal release is verified.
-
-Do not treat the temporary branch as a GitHub Release or create a second
-version tag until the normal release has been verified.
+После того как PR с прошедшими проверками слит в main, Windows desktop workflow выполняет ту же полную QA-сборку и создаёт GitHub Release с тегом `vX.Y.Z`, установщиком, portable ZIP и SHA-256. Тег проверяется относительно Cargo.toml.
