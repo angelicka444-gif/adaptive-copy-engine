@@ -298,3 +298,10 @@
 - Installer/Explorer smoke reached the GUI integration lifecycle test and reported that the freshly installed wildcard shell key existed but its ACE ownership marker was not visible to the GUI registry reader. The NSIS script encoded registry separators as doubled backslashes while the Rust implementation queries canonical single-separator paths.
 - Normalized NSIS registry paths and command subkeys to single backslashes, including uninstall paths. This preserves the HKCU-only scope and does not broaden ownership or deletion behavior.
 - This is a targeted root-cause correction; it is not marked fixed until the new exact-main Windows smoke and release packaging complete.
+
+
+## 2026-12-24 — Fix Windows installer smoke wait semantics
+
+- Root cause of the long-running installer smoke step: PowerShell `Start-Process -Wait` waits for the process tree, and the NSIS finish-page run option can launch the long-lived ACE GUI as an installer child. The smoke test then waited for the GUI to close instead of waiting only for Setup/Uninstall to exit.
+- Replaced process-tree waits with bounded waits on the installer/uninstaller process handles (60 seconds), with explicit termination and diagnostics on timeout. The smoke test closes the GUI child after confirming installation, then continues with registry, clipboard and CLI probes.
+- This fixes the CI harness deadlock; full Explorer lifecycle and packaging still require a successful rerun.

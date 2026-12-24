@@ -105,3 +105,8 @@ REQ-017…REQ-021 остаются в статусе **QA pending** до око�
 ## 2026-12-24 — Installer smoke follow-up
 
 Windows CI reached the post-install GUI Explorer lifecycle self-test but failed to observe the ACE ownership marker on the wildcard shell key. The NSIS script used doubled registry path separators while the GUI uses canonical single separators. Installer and uninstaller registry paths have been normalized to single backslashes. REQ-021 remains QA pending until the rerun completes successfully; no Windows 10/11 device validation is claimed.
+
+
+## 2026-12-24 — Windows smoke test process lifetime
+
+The installer smoke test previously used PowerShell `Start-Process -Wait`, which can wait for the full child process tree. Since NSIS may launch the persistent ACE GUI from its finish-page option, this could block the smoke step indefinitely after a successful silent install. The workflow now waits on the installer/uninstaller process handles only, with a 60-second timeout and explicit cleanup of the launched GUI child. REQ-021 remains QA pending until the rerun completes.

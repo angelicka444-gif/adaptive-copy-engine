@@ -259,7 +259,11 @@ jobs:
           New-ItemProperty -Path $foreignKey -Name "MUIVerb" -Value "Foreign QA Handler" -PropertyType String -Force | Out-Null
           $foreignCommand = '"' + $env:SystemRoot + '\System32\notepad.exe" %V'
           Set-Item -Path $foreignCommandKey -Value $foreignCommand
-          $blockedInstall = Start-Process -FilePath $setup -ArgumentList "/S" -PassThru -Wait
+          $blockedInstall = Start-Process -FilePath $setup -ArgumentList "/S" -PassThru
+          if (!$blockedInstall.WaitForExit(60000)) {
+            Stop-Process -Id $blockedInstall.Id -Force -ErrorAction SilentlyContinue
+            throw "Setup did not exit within 60 seconds while rejecting a foreign Explorer registration"
+          }
           if ($blockedInstall.ExitCode -eq 0) { throw "Setup accepted a foreign Explorer registration" }
           $afterBlockedCommand = (Get-Item -LiteralPath $foreignCommandKey).GetValue("")
           if ($afterBlockedCommand -ne $foreignCommand) { throw "Setup overwrote a foreign Explorer command" }
@@ -268,7 +272,14 @@ jobs:
           }
           Remove-Item -LiteralPath $foreignKey -Recurse -Force
 
-          Start-Process -FilePath $setup -ArgumentList "/S" -Wait
+          $installProcess = Start-Process -FilePath $setup -ArgumentList "/S" -PassThru
+          if (!$installProcess.WaitForExit(60000)) {
+            Stop-Process -Id $installProcess.Id -Force -ErrorAction SilentlyContinue
+            throw "Silent Setup did not exit within 60 seconds"
+          }
+          # NSIS finish-page run option may launch the GUI as a child. Wait only
+          # for the installer process, not its long-lived GUI child.
+          Get-Process -Name "ace-gui" -ErrorAction SilentlyContinue | Stop-Process -Force
           $installDir = Join-Path $env:LOCALAPPDATA "Programs/ACE"
           if (!(Test-Path (Join-Path $installDir "ace-gui.exe"))) { throw "GUI binary was not installed" }
           if (!(Test-Path (Join-Path $installDir "ace.exe"))) { throw "CLI binary was not installed" }
@@ -490,7 +501,11 @@ jobs:
           New-ItemProperty -LiteralPath $foreignChild -Name "Marker" -Value "preserve" -PropertyType String -Force | Out-Null
 
           $uninstaller = Join-Path $installDir "uninstall.exe"
-          Start-Process -FilePath $uninstaller -ArgumentList "/S" -Wait
+          $uninstallProcess = Start-Process -FilePath $uninstaller -ArgumentList "/S" -PassThru
+          if (!$uninstallProcess.WaitForExit(60000)) {
+            Stop-Process -Id $uninstallProcess.Id -Force -ErrorAction SilentlyContinue
+            throw "Silent ACE uninstaller did not exit within 60 seconds"
+          }
           if (!(Test-Path -LiteralPath $keys[0])) { throw "Uninstaller removed a key containing third-party data" }
           if ((Get-Item -LiteralPath $keys[0]).GetValue("ThirdPartyValue") -ne "preserve") {
             throw "Uninstaller removed a third-party registry value"
