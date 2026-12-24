@@ -163,7 +163,7 @@ fn register_one(
         return;
     };
     let ok = unsafe {
-        windows_sys::Win32::UI::WindowsAndMessaging::RegisterHotKey(
+        windows_sys::Win32::UI::Input::KeyboardAndMouse::RegisterHotKey(
             std::ptr::null_mut(),
             id,
             modifiers | 0x4000,
@@ -185,7 +185,7 @@ fn register_hotkeys(
     registered: &mut Vec<i32>,
     events: &Sender<HotkeyEvent>,
 ) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::UnregisterHotKey;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::UnregisterHotKey;
 
     for id in registered.drain(..) {
         unsafe {
@@ -242,8 +242,9 @@ fn hotkey_thread(
     events: Sender<HotkeyEvent>,
     stop: Arc<AtomicBool>,
 ) {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        MSG, PM_REMOVE, PeekMessageW, RegisterHotKey, UnregisterHotKey, WM_HOTKEY,
+        MSG, PM_REMOVE, PeekMessageW, WM_HOTKEY,
     };
 
     let mut message = unsafe { std::mem::zeroed::<MSG>() };
