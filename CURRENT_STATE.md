@@ -108,3 +108,14 @@ Rust-коммиты существовали на remote branch `rust/strategy-p
 - Новая логика не добавляет hooks, DLL injection или отдельную реализацию копирования.
 
 Внесение кода не равно проверке. Для этого exact HEAD ожидаются fmt, Clippy, tests, Windows x64 build и package workflow; до их завершения считать функцию **реализованной, но не проверенной**. Hosted runner не заменяет runtime-проверку на Windows 10/11.
+
+
+## Обязательное изменение процесса релиза — 2026-12-24
+
+Владелец потребовал сделать выдачу собранных EXE независимой от длительных installer/Explorer smoke tests. С этого изменения все будущие агенты и workflows обязаны следовать `docs/RELEASE_PIPELINE_POLICY.md`:
+- загружать `ace-gui.exe` и `ace.exe` отдельным artifact сразу после Windows build;
+- не блокировать portable ZIP из-за installer smoke;
+- включать Setup в официальный релиз только после успешного installer smoke;
+- при провале smoke публиковать portable-only пакет при прохождении его обязательных проверок и сохранять Setup как диагностический artifact;
+- фиксировать отдельно build, artifact upload, smoke outcome и GitHub Release.
+Документальное правило внесено до изменения workflow. Реальное применение workflow ещё требует отдельного CI commit и проверки Actions run.

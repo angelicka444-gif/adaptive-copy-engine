@@ -22,3 +22,8 @@
 ## Обычный GitHub Release
 
 После того как PR с прошедшими проверками слит в main, Windows desktop workflow выполняет ту же полную QA-сборку и создаёт GitHub Release с тегом `vX.Y.Z`, установщиком, portable ZIP и SHA-256. Тег проверяется относительно Cargo.toml.
+
+
+## Независимость от installer smoke-test
+
+Бинарники `ace-gui.exe` и `ace.exe` должны загружаться отдельным artifact сразу после Windows build, до установки и Explorer smoke. Неудачный smoke не блокирует portable ZIP. Portable-only release разрешён после прохождения относящихся к нему обязательных проверок; Setup включается в релиз только при успешном installer smoke. Полные правила: [docs/RELEASE_PIPELINE_POLICY.md](docs/RELEASE_PIPELINE_POLICY.md).

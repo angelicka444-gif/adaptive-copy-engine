@@ -21,3 +21,8 @@
 Для каждого фактического релиза фиксировать tag/SHA, дату, версии Windows реально проверенные, изменения, известные ограничения, команды сборки, test evidence и SHA-256 опубликованных файлов. Hosted Windows CI не является доказательством работы на реальном пользовательском Windows 10/11 устройстве.
 
 Подробные правила единого источника SemVer: [VERSIONING.md](VERSIONING.md).
+
+
+## Обязательное разделение portable и installer QA
+
+Portable binary artifact загружается сразу после Windows Rust build. Installer smoke-test не блокирует сохранение или публикацию portable ZIP. При успешном portable QA допускается portable-only release; Setup EXE включается в официальный релиз только после успешного installer smoke-test. При ошибке smoke Setup остаётся только диагностическим artifact и не объявляется проверенным. См. [docs/RELEASE_PIPELINE_POLICY.md](docs/RELEASE_PIPELINE_POLICY.md).

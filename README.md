@@ -65,3 +65,8 @@ Stable Rust + Cargo. Актуальные команды и результаты
 
 ## Публикация релиза при недоступности GitHub Releases
 Если создать GitHub Release/tag невозможно, резервный способ — commit в `main` с релизными файлами в `releases/vX.Y.Z/` (Setup EXE, optional portable ZIP, release notes, SHA-256), с проверкой фактической загрузки и прямыми ссылками. Подробные правила и ограничения описаны в [AGENTS.md](AGENTS.md).
+
+
+## Быстрая и отказоустойчивая публикация
+
+Скомпилированные `ace-gui.exe` и `ace.exe` загружаются отдельным artifact сразу после Windows build — до GUI/installer/Explorer smoke tests. Провал installer smoke-test не блокирует выдачу portable ZIP: portable может быть опубликован независимо, а Setup EXE попадает в официальный релиз только после успешной проверки установки/удаления и Explorer registration. Сбой smoke сохраняется как отдельный QA-результат и не уничтожает уже собранные бинарники. Обязательные Rust quality gates и проверки целостности не обходятся. Полная обязательная политика: [docs/RELEASE_PIPELINE_POLICY.md](docs/RELEASE_PIPELINE_POLICY.md).
