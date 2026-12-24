@@ -176,6 +176,19 @@ Section "Uninstall"
   !insertmacro UnregisterAceShellKey "Software\Classes\*\shell\ACE.Copy" "Копировать с помощью ACE" "--from-explorer %*"
   !insertmacro UnregisterAceShellKey "Software\Classes\Directory\shell\ACE.Copy" "Копировать с помощью ACE" "--from-explorer %*"
   !insertmacro UnregisterAceShellKey "Software\Classes\Directory\Background\shell\ACE.Paste" "Вставить с помощью ACE" "--paste-here %V"
+
+  ; Explicit final owner-marker cleanup. Keep unrelated values/subkeys intact;
+  ; this removes only ACE's exact marker from its three reserved shell paths.
+  ReadRegStr $0 HKCU "Software\Classes\*\shell\ACE.Copy" "ACE.Owner"
+  StrCmp $0 "Adaptive Copy Engine" 0 +2
+  DeleteRegValue HKCU "Software\Classes\*\shell\ACE.Copy" "ACE.Owner"
+  ReadRegStr $0 HKCU "Software\Classes\Directory\shell\ACE.Copy" "ACE.Owner"
+  StrCmp $0 "Adaptive Copy Engine" 0 +2
+  DeleteRegValue HKCU "Software\Classes\Directory\shell\ACE.Copy" "ACE.Owner"
+  ReadRegStr $0 HKCU "Software\Classes\Directory\Background\shell\ACE.Paste" "ACE.Owner"
+  StrCmp $0 "Adaptive Copy Engine" 0 +2
+  DeleteRegValue HKCU "Software\Classes\Directory\Background\shell\ACE.Paste" "ACE.Owner"
+
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ACE"
   DeleteRegKey HKCU "Software\ACE"
 

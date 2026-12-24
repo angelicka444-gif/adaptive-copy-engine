@@ -345,3 +345,10 @@
 - Exact-head CI passed formatting, Clippy, Rust tests, x64 build, PE icon/subsystem/version audit, GUI launch/screenshot, NSIS installation, Explorer registration lifecycle, shell verb probes, file-backed CF_HDROP probes and CLI CTRL+BREAK cancellation (exit 130, without publishing a partial destination).
 - The remaining failure was in the PowerShell test harness: the Registry provider's `New-Item` cmdlet does not expose `-LiteralPath`. The test now uses its supported `-Path` parameter to add a third-party sentinel child under the ACE-owned shell key before testing uninstaller preservation.
 - Fresh emergency bundle was uploaded before this smoke step: artifact `17789963074`, built from commit `50b99d1e412960a335017a09168ee01a88697c9d`. Installer, GUI and CLI SHA-256 values were checked locally against the bundled manifest. This is not yet a GitHub Release.
+
+
+## 2026-12-24 — Explicit uninstall ownership-marker cleanup
+
+- After fixing the Registry provider's unsupported `New-Item -LiteralPath` call, the full Windows smoke progressed through CLI cancellation and third-party data preservation setup, then found the `ACE.Owner` marker still present on the wildcard class shell key after uninstall.
+- Added a final, explicit cleanup pass in the NSIS uninstall section for the three exact ACE-reserved HKCU shell paths. It deletes `ACE.Owner` only when its value equals `Adaptive Copy Engine`; it does not delete third-party values or child keys.
+- Full exact-main Windows smoke must rerun before official Release publication.

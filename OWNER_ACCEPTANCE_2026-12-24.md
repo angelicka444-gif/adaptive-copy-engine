@@ -140,3 +140,8 @@ Windows packaging now uploads GUI EXE, CLI EXE and NSIS Setup EXE with build SHA
 ## 2026-12-24 — Final installer QA harness correction
 
 The latest Windows run passed all build checks, Explorer registration tests, Shell COM verbs, CF_HDROP probes and CLI cancellation. It then failed in the preservation test because PowerShell Registry provider `New-Item` does not accept `-LiteralPath`. Replaced with its supported `-Path` parameter. REQ-021 remains pending until the complete workflow—including uninstaller preservation, package uploads and GitHub Release—passes.
+
+
+## 2026-12-24 — Uninstaller owner marker follow-up
+
+The latest smoke run passed install, GUI integration lifecycle, Shell COM launch, CF_HDROP read/paste and CLI CTRL+BREAK cancellation. The final third-party-preservation test found the ACE.Owner marker still present after NSIS uninstall on the wildcard shell key. The uninstall section now repeats an explicit owner-value-only cleanup for all three reserved HKCU shell paths, conditional on exact marker data; third-party values and child keys remain intact. REQ-021 remains pending until the next exact-head workflow passes.
