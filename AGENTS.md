@@ -50,3 +50,14 @@ ACE v1.0.0 должен быть выпущен не позднее 2026-12-31 �
 ## Обязательная политика быстрой публикации и независимых smoke-тестов
 
 Все агенты обязаны соблюдать [docs/RELEASE_PIPELINE_POLICY.md](docs/RELEASE_PIPELINE_POLICY.md). Сразу после успешной Windows Rust build загрузить EXE отдельным artifact; не ждать installer/Explorer smoke. Smoke-test не должен блокировать выдачу portable binary или portable release. Setup EXE включать в официальный релиз только после успешного installer smoke-test. При провале smoke публиковать допустимый portable package, сохранять Setup как диагностический artifact и явно сообщать статус. Политика обязательна для всех будущих агентов и изменений CI.
+
+
+## Постоянный workflow и быстрые повторные сборки — обязательное правило
+
+- Использовать существующий `.github/workflows/desktop-package.yml` как единственный канонический Windows package workflow. Не создавать копии workflow на каждый коммит, релиз, smoke-test или повторный запуск.
+- Повторно запускать существующий workflow через его триггеры или `workflow_dispatch`; новые workflow-файлы создавать только при доказанной необходимости отдельного независимого процесса.
+- Для Windows/MSVC включён `Swatinem/rust-cache@v2`: сохранять Cargo registry, git dependencies и `target/` между hosted runner jobs через устойчивый shared key. Не удалять эту настройку без измерений и документированного обоснования.
+- Помнить, что hosted runner одноразовый: кэш восстанавливается из GitHub Actions cache, а не из диска прошлого runner. Cargo incremental build переиспользует только совместимые результаты; затронутые crates могут пересобираться.
+- Не путать длительность всего workflow с чистым временем компиляции. При анализе времени отдельно измерять setup/toolchain, fmt/Clippy/tests, Cargo build и artifact upload.
+- Сохранять немедленную загрузку EXE после компиляции и не повторять build для smoke, если можно использовать artifact того же commit.
+- Перед любым изменением CI читать [docs/RELEASE_PIPELINE_POLICY.md](docs/RELEASE_PIPELINE_POLICY.md) и актуальный workflow.
