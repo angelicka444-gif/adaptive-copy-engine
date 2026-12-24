@@ -418,17 +418,29 @@ jobs:
           }
           '@
           [AceFileClipboard]::SetFiles(@($sampleFile, $sourceDir))
+          function Invoke-AceGuiProbe([string[]]$Arguments, [string]$ProbeName) {
+            $info = [System.Diagnostics.ProcessStartInfo]::new()
+            $info.FileName = $gui
+            $info.UseShellExecute = $false
+            foreach ($argument in $Arguments) { [void]$info.ArgumentList.Add($argument) }
+            $process = [System.Diagnostics.Process]::Start($info)
+            if (!$process.WaitForExit(15000)) {
+              Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+              throw "$ProbeName did not exit within 15 seconds"
+            }
+            if ($process.ExitCode -ne 0) { throw "$ProbeName failed with exit code $($process.ExitCode)" }
+          }
+          Write-Host "Running file-backed CF_HDROP read probe"
           $clipboardOutput = Join-Path $testRoot "clipboard-paths.txt"
-          & $gui --probe-clipboard-to $clipboardOutput
-          if ($LASTEXITCODE -ne 0) { throw "CF_HDROP read failed with exit code $LASTEXITCODE" }
+          Invoke-AceGuiProbe @("--probe-clipboard-to", $clipboardOutput) "CF_HDROP read probe"
           if (!(Test-Path $clipboardOutput)) { throw "CF_HDROP probe did not create its result file" }
           $clipboardText = Get-Content -LiteralPath $clipboardOutput -Raw
           if ($clipboardText -notmatch [regex]::Escape($sampleFile)) { throw "CF_HDROP did not return selected file path" }
           if ($clipboardText -notmatch [regex]::Escape($sourceDir)) { throw "CF_HDROP did not return selected directory path" }
 
+          Write-Host "Running folder-background paste probe"
           $pasteOutput = Join-Path $testRoot "paste-here-result.txt"
-          & $gui --probe-paste-here-to $destination $pasteOutput
-          if ($LASTEXITCODE -ne 0) { throw "Folder-background paste probe failed with exit code $LASTEXITCODE" }
+          Invoke-AceGuiProbe @("--probe-paste-here-to", $destination, $pasteOutput) "Folder-background paste probe"
           if (!(Test-Path $pasteOutput)) { throw "Paste-here probe did not create its result file" }
           $pasteText = Get-Content -LiteralPath $pasteOutput -Raw
           if ($pasteText -notmatch [regex]::Escape("destination=$destination")) {
@@ -506,7 +518,9 @@ jobs:
           $stream = [System.IO.File]::Open($largeSource, [System.IO.FileMode]::Open)
           $stream.SetLength(8GB)
           $stream.Dispose()
+          Write-Host "Running CLI CTRL+BREAK cancellation probe"
           $cancelExit = [AceConsoleSignal]::RunAndCancel((Join-Path $installDir "ace.exe"), $largeSource, $largeDestination)
+          Write-Host "CLI cancellation probe exited with code $cancelExit"
           if ($cancelExit -ne 130) { throw "CLI Ctrl+C expected exit 130, got $cancelExit" }
           if (Test-Path -LiteralPath $largeDestination) { throw "CLI Ctrl+C published a partial destination file" }
 

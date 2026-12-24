@@ -312,3 +312,10 @@
 - The installer process wait was corrected to wait only for Setup/Uninstall, not the process tree.
 - The Explorer smoke test also invoked Shell COM verbs synchronously. Because a verb launches a persistent GUI process, COM invocation could block before the test reached its process poll. The test now invokes COM in a disposable background PowerShell job, observes the launched ACE process independently, and terminates the job/GUI after confirmation.
 - Added a 10-minute hard timeout to this smoke step. The workflow must complete the remaining CF_HDROP, CLI cancellation, uninstall and packaging checks before release publication.
+
+
+## 2026-12-24 — Bound GUI CF_HDROP smoke probes
+
+- The next smoke run progressed through installation and Explorer Shell COM invocation but did not complete the file-backed CF_HDROP/CLI cancellation stage before the step timeout.
+- Replaced direct GUI-subsystem executable invocations in PowerShell with explicit ProcessStartInfo launches and 15-second process-handle timeouts. Added stage markers around CF_HDROP and CLI cancellation probes so the next run identifies the exact blocking operation.
+- No runtime QA result is inferred from a timed-out step; packaging remains gated on a complete smoke pass.

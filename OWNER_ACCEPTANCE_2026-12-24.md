@@ -115,3 +115,8 @@ The installer smoke test previously used PowerShell `Start-Process -Wait`, which
 ## 2026-12-24 — Explorer Shell COM smoke isolation
 
 Shell COM verb invocation now runs in a disposable background PowerShell job because the invoked command launches a persistent GUI. The workflow observes the real GUI process independently and terminates the helper after confirming launch. The smoke step has a bounded 10-minute timeout. REQ-021 remains QA pending until the full workflow and release publication complete.
+
+
+## 2026-12-24 — Bound GUI probe execution
+
+File-backed CF_HDROP probes now launch the GUI-subsystem executable through ProcessStartInfo and wait on the process handle with a 15-second bound, rather than relying on PowerShell's native command invocation semantics. The smoke log includes explicit stage markers. REQ-021 remains QA pending until the full workflow passes.
