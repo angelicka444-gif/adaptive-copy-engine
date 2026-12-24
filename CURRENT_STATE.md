@@ -2,10 +2,11 @@
 
 **Последняя актуализация:** 2026-12-11  
 **Дата проверки:** 2026-12-11  
-**Цель:** ACE v1.0.0 — Windows x64 desktop с GUI, Explorer integration и installer до 2026-12-31.  
+**Дата фиксации текущего release candidate:** 2026-12-24  
+**Цель:** ACE v1.0.1 — Windows x64 desktop с GUI, Explorer integration и installer до 2026-12-31.  
 **Default branch:** main  
-**Последний подтверждённый main commit на момент записи:** a752ec7faa7514018a90aa2d0077bd615160c162  
-**Release:** нет. **Продукт не готов.**
+**Последний подтверждённый main commit на момент проверки:** 005f864b0096186960c7027ac578c07d992f70e5  
+**Текущая версия Cargo.toml:** 1.0.1 (release candidate). **GitHub Release:** ещё нет.
 
 ## Уже в main
 PR #19 (`feat(rust): land verified Rust Planner and Scanner foundation`) слит 2026-12-11:
@@ -16,8 +17,17 @@ PR #19 (`feat(rust): land verified Rust Planner and Scanner foundation`) сли�
 - Merge commit: `a752ec7faa7514018a90aa2d0077bd615160c162`.
 - Post-merge runs at time of record: Rust CI `48848070442` queued; Repository integrity `48848070357` in progress. Не считать их PASS до завершения.
 
-## Чего в Rust main пока нет
-CopyJob, рабочее копирование файлов/каталогов, CLI, GUI, Explorer context menu/clipboard integration, installer, бинарного релиза и GitHub Release.
+## Работа в PR #22 — CopyJob, GUI и исполнение плана
+
+PR #22 открыт, изменения ещё не находятся в main. В ветке `work/v1.0-copy-core` добавлены:
+- Rust CopyJob с capability-based открытием файлов/каталогов, ограниченным потоком записи, атомарной публикацией без перезаписи, отменой и отказом от symlink/reparse traversal.
+- `parallel_copy`: предварительный обход выбранных файлов и деревьев каталогов, точная сводка количества/размера файлов, вызов `StrategyPlanner`, bounded sync queue, реальные worker threads и ограничение буфера каждого потока долей общего бюджета.
+- GUI использует единый batch executor для выбранных файлов и папок; выводит фактическое количество worker threads и параметры плана, а также результаты по каждому файлу.
+- Добавлены тесты parallel tree copy, сохранения пустых папок, конфликтов без перезаписи, отказа от symlink и предварительной отмены.
+- Физическая топология носителей пока не определяется: endpoints передаются как `Unknown`. Планировщик поэтому выбирает консервативную стратегию, кроме распознанной нагрузки из множества маленьких файлов. Ускорение не заявляется без измерений.
+- Проверки GitHub Actions для итогового HEAD должны быть завершены до объявления реализации проверенной. Не считать queued/in_progress run результатом PASS.
+
+Остаётся вне PR #22: полноценная CLI-интеграция с batch executor, Explorer context menu/clipboard integration, installer, релизный бинарник и GitHub Release.
 
 ## Почему GitHub показывал 0% Rust
 Rust-коммиты существовали на remote branch `rust/strategy-planner-foundation`, однако PR #19 оставался Draft и не был влит. Статистика языков и последняя активность главной страницы опирались на default branch main, где Rust-файлов не было. PR #19 теперь merged; Rust файлы есть в main. Не путать remote branch commits с merged default branch.
@@ -34,3 +44,56 @@ Rust-коммиты существовали на remote branch `rust/strategy-p
 - No Rust CopyJob yet. Do not ship legacy C++ as product implementation.
 - Hosted Windows CI does not prove real Windows 10 22H2 or Windows 11 Explorer runtime behavior.
 - License not selected; do not invent one. Installer signing certificate not confirmed; do not claim signed installer.
+
+
+## Исправления Windows GUI/Explorer — 2026-12-24
+
+Владелец подтвердил пять обязательных дефектов; критерии закреплены в `OWNER_ACCEPTANCE_2026-12-24.md`. Изменения опубликованы в PR #22, ветка `work/v1.0-copy-core`.
+
+- REQ-017: Windows ICO добавлен в `assets/ace.ico`; `build.rs` встраивает его как PE resource через `winresource`; NSIS использует тот же файл для Setup/Uninstaller. В workflow добавлен шаг проверки RT_GROUP_ICON.
+- REQ-018: `build.rs` передаёт `/SUBSYSTEM:WINDOWS` только бинарнику `ace-gui`; CLI `ace` остаётся console subsystem.
+- REQ-019: executor публикует в UI фактический CopyPlan сразу после обхода дерева; интерфейс показывает стратегию, классификацию нагрузки, объём/число файлов, сведения о RAM/CPU и объяснение. Неизвестная физическая топология прямо отображается как неизвестная.
+- REQ-020: executor публикует живые счётчики активных worker threads и ожидающих задач, число запланированных workers, ёмкость очереди и реальный размер буфера на поток.
+- REQ-021: в настройках GUI добавлены статус, кнопки установки/удаления Explorer integration в HKCU; запуск reg.exe выполняется без окна консоли. Регистрация помечается ACE.Owner; чужие записи предварительно обнаруживаются и не перезаписываются. NSIS пишет маркер владения и при удалении проверяет его.
+
+### Важное ограничение статуса
+
+Эти исходные изменения записаны в GitHub, но по прямому указанию владельца после этого прохода сборки, тесты и runtime-проверки не выполнялись/не ожидались. Поэтому пункты отмечаются как **внесено в код, не проверено**, а не как подтверждённо работоспособные. Новый установщик/portable пакет для этих коммитов не публиковался; предыдущие бинарники не содержат этих исправлений. PR #22 остаётся открытым, main не обновлён.
+
+
+Последнее изменение кода после фиксации документации: `2fa56b9f53f3ee4474be99327dfc41d45b6b407b` — повторная установка Explorer integration после её удаления разрешает повторно использовать оставленные пустые ключи реестра.
+
+
+### Упаковка без проверок по распоряжению владельца
+
+Последний code/workflow commit: `3c391a27e6b5d7b66b951cfc6bc1e687c150b9e6`. Windows package workflow настроен только на сборку binaries + NSIS Setup + portable ZIP + SHA-256 и запись артефактов в `temporary-release-files`. Форматирование, Clippy, unit tests, проверки PE icon, GUI screenshot, installer smoke и Explorer tests удалены из этого packaging workflow. Результат — непроверенный пакет. Выполнение и публикация артефактов не подтверждены; обычный GitHub Release/tag не создавался.
+
+
+## QA и SemVer — актуально на 2026-12-24
+
+- PR #22 branch HEAD с восстановленной QA-цепочкой: `aa282b41bc6caa2b179776b42abaa7d634d1f1fa`.
+- Cargo.toml задаёт версию `1.0.1`; правила и соответствие установщика, PE metadata, CLI, GUI, ZIP и тега описаны в `VERSIONING.md`.
+- Windows workflow возвращает fmt, Clippy, unit tests, PE icon/subsystem/version audit, GUI screenshot, NSIS install/uninstall, Explorer registry lifecycle, Shell COM verbs, CF_HDROP file-backed probes, CLI Ctrl+Break и упаковку.
+- До успешного окончания Actions и проверки release assets статус 1.0.1 остаётся **QA pending**, не опубликован.
+- Реальный Windows 10/11 пользовательский компьютер не доступен через hosted runner; это ограничение нужно сохранить даже при зелёном CI.
+- Ранее временно опубликованные 1.0.0 binaries относятся к старому snapshot, не содержат декабрьские исправления и не считаются официальным релизом.
+
+
+
+## Новая работа — REQ-022…025 (2026-12-24)
+Владелец утвердил два независимых переключателя: Ctrl+C/Ctrl+V для ACE (по умолчанию выключено) и пользовательские горячие клавиши (по умолчанию включены: Alt+C/Alt+V), с возможностью переназначения. Требуется сохранение настроек, явная диагностика конфликтов и штатный RegisterHotKey/UnregisterHotKey без hooks/injection. До завершения exact-head QA считать реализацию pending.
+
+
+## REQ-022…025 — глобальные горячие клавиши (реализация внесена, QA pending)
+
+В коммите `6084264a79ef23c018c04ed4405c448246f8d28e` добавлен Windows-модуль глобальных сочетаний:
+- Независимый переключатель перехвата Ctrl+C/Ctrl+V; начальное значение выключено.
+- Независимый переключатель пользовательских сочетаний; начальное значение включено, значения Alt+C и Alt+V.
+- Пользователь может назначить для копирования и вставки одну латинскую букву или цифру после Alt.
+- Настройки сохраняются в `%APPDATA%\\ACE\\settings.ini` и загружаются при следующем запуске.
+- Регистрация выполняется через RegisterHotKey; снятие — через UnregisterHotKey. При занятом/зарезервированном сочетании интерфейс показывает, что оно не зарегистрировано.
+- Ctrl+C запрашивает выделение у активного Проводника штатной клавишной последовательностью и читает CF_HDROP; сочетание не запускает копирование, если активное окно не Проводник.
+- Ctrl+V/Alt+V читает CF_HDROP, добавляет файлы в очередь и запускает существующий ACE batch executor в выбранную папку назначения.
+- Новая логика не добавляет hooks, DLL injection или отдельную реализацию копирования.
+
+Внесение кода не равно проверке. Для этого exact HEAD ожидаются fmt, Clippy, tests, Windows x64 build и package workflow; до их завершения считать функцию **реализованной, но не проверенной**. Hosted runner не заменяет runtime-проверку на Windows 10/11.

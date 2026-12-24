@@ -1,5 +1,26 @@
 # Тестирование и критерии проверки
 
+## StrategyPlanner execution integration — 2026-12-22 (PR #22)
+
+В PR #22 добавлен batch executor для GUI:
+- workload рассчитывается по реально обнаруженным файлам и размерам;
+- `StrategyPlanner` задаёт глубину bounded I/O queue, число worker threads и долю общего бюджета буферов на поток;
+- файлы из выбранных деревьев выполняются пулом потоков; запись по-прежнему проходит через capability-based CopyJob и атомарную no-overwrite публикацию;
+- результат содержит per-file success/error, фактическое число workers и выбранный план.
+
+Добавлены тесты:
+- `strategy_plan_drives_worker_count_and_parallel_tree_copy` — копирование вложенного дерева и пустых каталогов через executor, проверка количества результатов и фактического worker count;
+- `batch_copy_reports_conflicts_without_overwriting_existing_data` — конфликт назначения отражается как ошибка файла, прежние байты сохраняются;
+- `batch_copy_rejects_source_symlinks_and_pre_cancelled_jobs` — отказ от symlink и отмена до запуска.
+
+Команды обязательной проверки на опубликованном HEAD:
+`cargo fmt --all -- --check`
+`cargo clippy --all-targets --all-features -- -D warnings`
+`cargo test --all-targets`
+`cargo build --release --bins --target x86_64-pc-windows-msvc`
+
+Статус этих команд — только тот, который подтверждён соответствующим GitHub Actions run. До завершения CI они считаются pending, а не PASS. Windows hosted build не равен runtime-проверке на пользовательской Windows 10/11.
+
 ## Общие правила
 
 - Каждый тест должен иметь цель, предварительные условия, точную команду/шаги, окружение и наблюдаемый результат.
@@ -234,3 +255,18 @@ Release target: Windows x64 desktop app by 2026-12-31. Mandatory and currently n
 PR #19 was verified before merge at head 591a9d85c3769b0db27f97d6f8facaae752d3cc5: Rust CI run 48712559985 success (Linux 18/18, Windows 17/17); Repository integrity 48712560058 success. It was merged as a752ec7faa7514018a90aa2d0077bd615160c162. Post-merge main CI was queued/in progress when recorded; do not mark it passed until its conclusions are fetched.
 
 Hosted Windows CI proves build/test behavior on that runner only. It does NOT prove Windows 10 22H2 or Windows 11 Explorer context menu, clipboard, installer lifecycle or runtime behavior. Record real OS/build/KB separately when runtime testing is available.
+
+
+
+## 2026-12-24 — QA-план горячих клавиш
+
+- Unit: defaults, parse/serialize, modifiers, unsupported keys, duplicate Ctrl/custom assignments.
+- Windows integration: RegisterHotKey success; occupied shortcut failure; partial registration rollback; rebind unregisters old ID; toggling off unregisters all; close/restart does not leave registrations; WM_HOTKEY routes to existing copy/paste command path.
+- GUI: independent switches, editable shortcuts, visible conflict/error state, persisted settings.
+- Regression: Explorer context commands, clipboard file-drop, drag-and-drop and normal Windows shortcuts when both options are off.
+- Run fmt, Clippy, all Rust tests, Windows x64 build, installer/Explorer smoke tests and package checks on exact release HEAD.
+
+
+## Global hotkeys — added tests and required Windows QA
+
+Unit coverage in `src/bin/hotkeys/mod.rs` checks default toggles (Ctrl interception off; custom hotkeys on with Alt+C/Alt+V) and validates custom key input. The Windows CI must additionally compile the Win32 module and run the complete GUI/package workflow. Manual acceptance on Windows 10/11 remains required for: successful registration/unregistration; restart persistence; independent toggles; custom key changes; occupied/reserved combination reporting; Ctrl+C from Explorer selection; Ctrl+V/Alt+V using CF_HDROP and the selected destination; no unintended action when Explorer is not foreground; clean shutdown without stale registrations. A hosted build alone does not certify these interactive behaviors.

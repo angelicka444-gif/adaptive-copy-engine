@@ -2,6 +2,17 @@
 
 Журнал содержит фактические события по времени. Не удалять неудачные попытки и не переписывать историю так, будто работа шла иначе.
 
+## 2026-12-22 — StrategyPlanner подключён к реальному batch execution (PR #22)
+
+- Исправлена исходная проблема: GUI больше не проходит выбранные файлы и папки последовательно. Он передаёт batch в `parallel_copy`, где собирается workload, строится `CopyPlan`, создаётся bounded sync queue и запускаются worker threads.
+- Для каждого worker ограничивается буфер согласно `buffer_bytes_per_io_slot`; суммарная параллельность ограничена `io_queue_depth`, а для `ManySmallFiles` дополнительно учитывается `metadata_workers`.
+- File data продолжает копироваться через capability-based CopyJob; временные файлы публикуются атомарно без перезаписи. Создание каталогов выполняется через capability helper, запрет symlink/reparse сохраняется.
+- GUI отображает выбранную стратегию, параметры очереди, запущенное число worker threads и per-file результат.
+- Добавлены тесты параллельного дерева, пустых каталогов, конфликтов, symlink rejection и pre-cancel.
+- Физические типы/идентификаторы устройств пока неизвестны; этот PR не утверждает, что распознаёт HDD/SATA/NVMe/сетевую топологию, и не обещает прирост скорости.
+- Кодовые изменения на момент записи: `3738acf`, `7e174a3`, `5d88afb`, `bc4efe2`, `bdbadc2`, `4dc722e`. PR #22 не слит.
+- GitHub Actions для итогового HEAD ещё должны быть проверены; build/test PASS не заявляется до фактического завершения jobs.
+
 ## 2026-12-06 — Инициализация публичного репозитория
 
 - Владелец создал публичный репозиторий `angelicka444-gif/adaptive-copy-engine`.
@@ -206,3 +217,69 @@
 - Post-merge Rust CI run `48848070442` queued; Repository integrity `48848070357` in progress at last check. Do not claim these runs passed until fetched.
 - Owner reset scope: Windows x64 desktop v1.0.0 with GUI, Explorer integration and installer by 2026-12-31; CLI-only is not acceptable.
 - Added mandatory rule: each productive iteration must upload a GitHub commit, verify remote SHA, update PR, and merge green completed vertical slices promptly. Git Data API is fallback where shell git/DNS is unavailable.
+
+
+## 2026-12-24 — пять обязательных исправлений Windows GUI и Explorer
+
+Владелец добавил требования: иконка у EXE в Проводнике, GUI без консольного окна, объяснение выбранного алгоритма, отображение фактической многопоточности, управление Explorer integration из настроек GUI.
+
+### Документация до реализации
+- Добавлен `OWNER_ACCEPTANCE_2026-12-24.md` с критериями приёмки по каждому пункту: commit `a5231397937f219b5072677098521a18f595792b`.
+- Требования REQ-017…REQ-021 добавлены в `REQUIREMENTS.md`: commit `2d083d755417f257c42e848f6dd14859a73a82f1`.
+- Ссылка добавлена в README: commit `f96dee7c9a50af8cd298675fd0ebb582f49ce8cf`.
+
+### Изменения кода
+- REQ-017: `790a346e72496dcf83b6fd4934778e0e796d51a7` добавил build-resource wiring и workflow шаг проверки; `538b813027a61fd6c40db33f0956aae95f314b1c` заменил ICO на корректный 48×48 ресурс и добавил иконку Setup/Uninstaller в NSIS.
+- REQ-018: `e04fad7820afea363231c31581c3c49ebf3e5396` задаёт Windows GUI subsystem только для `ace-gui`, не меняя subsystem CLI `ace`.
+- REQ-019/REQ-020: `6686901027155359c76f6c449027a52c0f5717bc` добавляет observer API к parallel copy. CopyPlan передаётся до начала копирования; live counters обновляются при постановке/взятии задач и старте/окончании worker. UI показывает алгоритм, причины выбора, входные данные, активные и ожидающие потоки, queue capacity и buffer per worker.
+- Дополнительное исправление захвата атомарных счётчиков scoped worker-потоками: `4aa071737fe01cf7f0f9a1915492dd78fa89b188`.
+- REQ-021: `fa341688c5a59f1078b0b2a65a17b18e91e0e025` добавляет в GUI управление per-user Explorer verbs и в NSIS маркер владельца ACE. Команды реестра запускаются с CREATE_NO_WINDOW.
+
+### Статус публикации
+- Все перечисленные коммиты находятся в ветке `work/v1.0-copy-core`.
+- Новая сборка/тесты/runtime-проверки не выполнялись по распоряжению владельца «без проверок».
+- Бинарники из прежней публикации не обновлялись: они не содержат новые изменения. Не считать старый EXE/ZIP релизом этих исправлений.
+- PR #22 не слит; default branch `main` не содержит перечисленные изменения.
+- Итоговый статус пяти требований: код внесён, проверка и свежая бинарная публикация отсутствуют.
+
+- Дополнительный P5 fix `2fa56b9f53f3ee4474be99327dfc41d45b6b407b`: повторная установка интеграции допускает повторное использование неактивных пустых shell-ключей, оставленных после удаления; существующие активные чужие обработчики по-прежнему не перезаписываются.
+
+
+### 2026-12-24 — Packaging без quality gates
+
+- По прямому указанию владельца упаковочный workflow переведён в режим compile/package-only: `3c391a27e6b5d7b66b951cfc6bc1e687c150b9e6`.
+- Удалены fmt, Clippy, unit tests, PE icon resource check, GUI screenshot stage, installer/Explorer smoke checks.
+- Оставлены Windows x64 release build, NSIS Setup, portable ZIP, SHA-256 и commit assets в `temporary-release-files`.
+- Последний push workflow должен собрать актуальный branch snapshot автоматически. Я не запускал и не ожидаю проверки результатов; пока нет подтверждения завершения job и появления новых бинарников, ссылки на старые пакеты не являются релизом этих исправлений.
+- Это временная публикация файлов в ветке, не GitHub Release/tag.
+
+
+## 2026-12-24 — Full QA recovery and SemVer correction
+
+- The first full QA attempt on the five GUI/Explorer patches failed before compilation at `cargo fmt --all -- --check`. The diff was fetched from GitHub Actions logs; formatting fixes were applied in code commits `4cf47d17a0ede7cbd89a4f4f1b66f18c486826a2` and subsequent updates.
+- During review of `parallel_copy`, live queue telemetry was made race-safe with a small state mutex around successful producer enqueue and worker dequeue/counter transitions. A regression test now observes plan snapshots, active workers, bounded queue counts and final zero-active state.
+- Explorer registration ownership is tightened: existing foreign command handlers are refused; ACE keeps an ownership marker for inactive keys so the integration can be reinstalled; foreign command values are not removed.
+- Added GUI-subsystem-safe file-backed CF_HDROP/paste probes and an Explorer integration install/remove/reinstall self-test.
+- Canonical product version corrected from Cargo `0.1.0` plus hard-coded NSIS/ZIP `1.0.0` to Cargo `1.0.1`; workflow derives installer, portable filename, PE version fields, CLI/GUI version display, checksum and v1.0.1 tag/release from that source.
+- Old 1.0.0 temporary artifacts are classified as stale; they are not an official release and do not contain the five fixes.
+- Current full QA workflow is restored; outcome is pending Actions. No PASS is claimed until exact-head jobs complete.
+
+
+
+## 2026-12-24 — Требования горячих клавиш ACE
+
+- По запросу владельца в реестр требований добавлены REQ-022…025: отдельное включение Ctrl+C/Ctrl+V; пользовательские переназначаемые сочетания, defaults Alt+C/Alt+V; сохранение; диагностика конфликтов; lifecycle штатного RegisterHotKey без hooks/injection.
+- Ctrl interception default OFF; custom shortcuts default ON. Эти переключатели независимы.
+- Команды должны вызывать существующий поток ACE copy/paste, а не реализовывать отдельный механизм копирования.
+- Документация обновлена до начала реализации; QA и релиз ещё не выполнены.
+
+
+## 2026-12-24 — REQ-022…025: глобальные горячие клавиши ACE
+
+- Добавлен `src/bin/hotkeys/mod.rs`: отдельный поток регистрации системных сочетаний, RegisterHotKey/UnregisterHotKey, обработка WM_HOTKEY, безопасная остановка потока и явный статус ошибок регистрации.
+- Добавлены независимые настройки перехвата Ctrl+C/Ctrl+V (default OFF) и пользовательских сочетаний (default ON, Alt+C/Alt+V). Пользовательские клавиши выбираются из латинских букв и цифр; одинаковая клавиша для copy/paste отклоняется.
+- Настройки сохраняются в `%APPDATA%\\ACE\\settings.ini`; интерфейс позволяет включать функции и переназначать клавиши.
+- Copy получает выделение только из активного Проводника, используя стандартное Ctrl+C и CF_HDROP; Paste читает CF_HDROP и передаёт пути существующей очереди ACE, после чего запускается существующий batch executor.
+- Добавлены unit tests для значений по умолчанию и валидации клавиш.
+- Кодовый commit: `6084264a79ef23c018c04ed4405c448246f8d28e` (ветка PR #22). Репозиторий сохранён на основе полного дерева предыдущего commit.
+- Важно: на момент записи exact-head CI ещё не подтверждён. Не заявлять fmt/Clippy/tests/build/package PASS до фактического результата. Нужна проверка на Windows 10/11, включая конфликты сочетаний и поведение в сторонних приложениях.
