@@ -28,3 +28,14 @@
 - Corrected PROJECT_STATUS.md: scanner is implemented; prior standalone harness results are not a full root-project build. The current environment could not resolve github.com for a local clone, so no build was claimed.
 - GitHub Actions Repository integrity run 47749369408 passed; no compile/test workflow result was found for audited HEAD.
 - No source code was changed, no binary/release/tag was produced, and no Windows/Shell/physical-device test was performed.
+
+
+## v1.0.1 — Release candidate (2026-12-24; QA pending)
+
+- Embedded Windows application icon in the GUI PE resource and NSIS setup/uninstaller.
+- GUI binary uses the Windows GUI subsystem; CLI remains a console application.
+- GUI exposes the actual StrategyPlanner decision and rationale, host/workload inputs and live executor counters.
+- Added Explorer context-menu integration controls and ownership-aware registry lifecycle.
+- Added file-backed clipboard diagnostics for GUI-subsystem smoke tests.
+- Centralized product versioning in Cargo.toml; setup, portable archive and release tags are derived from that value.
+- Full Windows QA is pending; this entry is not a claim that the release passed.
