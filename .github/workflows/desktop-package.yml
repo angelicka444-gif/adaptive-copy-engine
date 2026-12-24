@@ -18,6 +18,10 @@ on:
       - "VERSIONING.md"
       - "CHANGELOG.md"
       - "RELEASES.md"
+      - "CURRENT_STATE.md"
+      - "WORK_LOG.md"
+      - "OWNER_ACCEPTANCE_2026-12-24.md"
+      - "TEMPORARY_RELEASE_PROCESS.md"
       - ".github/workflows/desktop-package.yml"
       - "README.md"
   pull_request:
@@ -32,6 +36,10 @@ on:
       - "VERSIONING.md"
       - "CHANGELOG.md"
       - "RELEASES.md"
+      - "CURRENT_STATE.md"
+      - "WORK_LOG.md"
+      - "OWNER_ACCEPTANCE_2026-12-24.md"
+      - "TEMPORARY_RELEASE_PROCESS.md"
       - ".github/workflows/desktop-package.yml"
       - "README.md"
   workflow_dispatch:
