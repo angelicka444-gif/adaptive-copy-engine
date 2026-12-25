@@ -52,7 +52,7 @@ jobs:
               lines.push("_К этому релизу пока не прикреплены файлы._", "");
             } else {
               for (const asset of assets) {
-                const safeName = asset.name.replaceAll("[", "\\\\[").replaceAll("]", "\\\\]");
+        const safeName = asset.name.replaceAll("[", "\\[").replaceAll("]", "\\]");
                 const size = Number.isFinite(asset.size) ? " (" + (asset.size / 1048576).toFixed(2) + " MiB)" : "";
                 lines.push("- [" + safeName + "](" + asset.browser_download_url + ")" + size);
               }
@@ -60,7 +60,7 @@ jobs:
             }
 
             lines.push("[Все релизы](https://github.com/" + owner + "/" + repo + "/releases)", "", end);
-            const block = lines.join("\\n");
+        const block = lines.join("\n");
 
             let updated = false;
             for (let attempt = 1; attempt <= 3; attempt++) {
