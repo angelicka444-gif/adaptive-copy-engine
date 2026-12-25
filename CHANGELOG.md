@@ -37,7 +37,6 @@
 
 ## v1.0.1 — Release candidate (2026-12-24; QA pending)
 
-- Embedded Windows application icon in the GUI PE resource and NSIS setup/uninstaller.
 - GUI binary uses the Windows GUI subsystem; CLI remains a console application.
 - GUI exposes the actual StrategyPlanner decision and rationale, host/workload inputs and live executor counters.
 - Added Explorer context-menu integration controls and ownership-aware registry lifecycle.
