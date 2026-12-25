@@ -3,6 +3,8 @@ name: Update README after GitHub Release
 on:
   release:
     types: [published, edited]
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -100,7 +102,7 @@ jobs:
                   path,
                   branch: "main",
                   sha: current.data.sha,
-                  message: "docs: update README for " + release.tag_name,
+                  message: "docs: update README for " + release.tag_name + " [skip ci]",
                   content: Buffer.from(next, "utf8").toString("base64")
                 });
                 updated = true;
