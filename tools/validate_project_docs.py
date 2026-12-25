@@ -31,8 +31,8 @@ def extract_update_date(state: str) -> date | None:
         if line.startswith("**Последняя актуализация:**"):
             date_text = line.partition(":**")[2].strip()
             break
-        match = re.fullmatch(
-            r">\s+\*\*Актуальный снимок на (\d{4}-\d{2}-\d{2})\.\*\*\s*",
+        match = re.match(
+            r"^>\s+\*\*Актуальный снимок на (\d{4}-\d{2}-\d{2})\.\*\*",
             line,
         )
         if match:

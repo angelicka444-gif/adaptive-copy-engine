@@ -11,15 +11,18 @@ class UpdateDateTests(unittest.TestCase):
         state = "**Последняя актуализация:** 2026-12-24"
         self.assertEqual(extract_update_date(state), date(2026, 12, 24))
 
-    def test_accepts_current_snapshot_heading(self):
-        state = "> **Актуальный снимок на 2026-12-25.**"
+    def test_accepts_current_snapshot_heading_with_following_prose(self):
+        state = (
+            "> **Актуальный снимок на 2026-12-25.** "
+            "Этот раздел — единственная текущая сводка."
+        )
         self.assertEqual(extract_update_date(state), date(2026, 12, 25))
 
     def test_rejects_missing_date(self):
         self.assertIsNone(extract_update_date("# Текущее состояние ACE"))
 
     def test_rejects_invalid_date(self):
-        state = "> **Актуальный снимок на 2026-13-40.**"
+        state = "> **Актуальный снимок на 2026-13-40.** пояснение"
         with self.assertRaises(ValueError):
             extract_update_date(state)
 
