@@ -26,9 +26,9 @@ REQUIRED = (
 def extract_update_date(state: str) -> date | None:
     """Read supported legacy and current CURRENT_STATE.md date headings."""
     patterns = (
-        re.compile(r"^\\*\\*Последняя актуализация:\\*\\*\\s*(\\d{4}-\\d{2}-\\d{2})\\s*$"),
-        re.compile(r"^>\\s+\\*\\*Актуальный снимок на (\\d{4}-\\d{2}-\\d{2})\\.\\*\\*"),
-        re.compile(r"^>\\s+\\*\\*Последняя актуализация:\\s*(\\d{4}-\\d{2}-\\d{2})\\.\\*\\*"),
+        re.compile(r"^\*\*Последняя актуализация:\*\*\s*(\d{4}-\d{2}-\d{2})\s*$"),
+        re.compile(r"^>\s+\*\*Актуальный снимок на (\d{4}-\d{2}-\d{2})\.\*\*"),
+        re.compile(r"^>\s+\*\*Последняя актуализация:\s*(\d{4}-\d{2}-\d{2})\.\*\*"),
     )
     for line in state.splitlines():
         for pattern in patterns:
