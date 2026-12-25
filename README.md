@@ -4,7 +4,7 @@
 
 > **Цель:** ACE v1.0.1 — полноценное Windows x64 desktop-приложение с GUI, интеграцией Windows Explorer и установщиком. CLI-only релиз не считается выполнением цели.
 
-\x3c!-- BEGIN AUTO-RELEASE -->
+<!-- BEGIN AUTO-RELEASE -->
 ## Последний релиз
 
 **[ACE v1.0.1](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/tag/v1.0.1)** · опубликован 24.12.2026
@@ -17,7 +17,7 @@
 
 [Все релизы](https://github.com/angelicka444-gif/adaptive-copy-engine/releases)
 
-\x3c!-- END AUTO-RELEASE -->
+<!-- END AUTO-RELEASE -->
 
 ## Текущее состояние main
 
