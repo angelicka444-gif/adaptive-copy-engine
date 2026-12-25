@@ -69,3 +69,8 @@ README на главной странице репозитория должен 
 - Отсутствие маркеров, ошибка чтения/записи, конфликт или неуспешная проверка должны давать видимый failed workflow. Нельзя считать обновление выполненным только потому, что событие Release поступило.
 - Обновление README выполняется отдельным workflow после публикации Release, поэтому README не входит в tag commit самого релиза; tag остаётся привязан к исходному commit продукта. GitHub не запускает новые workflows от push, выполненного с `GITHUB_TOKEN`, что предотвращает цикл повторных сборок.
 - При изменении автоматизации синхронно обновлять README, AGENTS.md, RELEASES.md, CURRENT_STATE.md и эту политику.
+
+
+### Дополнение к разделу 8: release workflow использует GITHUB_TOKEN
+
+Публикация через `softprops/action-gh-release` с `GITHUB_TOKEN` не гарантирует запуск отдельного workflow на событии `release.published`, поскольку GitHub подавляет downstream workflow events, инициированные этим токеном. Поэтому `.github/workflows/release-readme.yml` дополнительно слушает `workflow_run.completed` канонического `Windows desktop package`. Только успешный package run вызывает синхронизацию; при failure/cancelled README не обновляется. При этом прямые `release.published` и `release.edited` остаются для ручных публикаций и изменений.

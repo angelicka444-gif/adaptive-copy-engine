@@ -85,3 +85,8 @@ After mandatory portable QA passes, the canonical Windows package workflow must 
 - Не подменять отсутствие Release assets выдуманными ссылками: явно написать в блоке, что у релиза пока нет прикреплённых файлов.
 - Не создавать ветки и PR. Коммит автоматизации через `GITHUB_TOKEN` не должен запускать повторную сборку; package workflow остаётся отдельным процессом.
 - При изменении структуры блока или workflow обновлять этот раздел, README и `docs/RELEASE_PIPELINE_POLICY.md`.
+
+
+### Важное дополнение: релизы, созданные самим GitHub Actions
+
+GitHub не запускает downstream workflows на события, вызванные стандартным `GITHUB_TOKEN`. Поэтому автоматизация README обязана иметь два пути запуска: `release.published`/`release.edited` для ручной публикации/редактирования и `workflow_run.completed` успешного `Windows desktop package` для релизов, созданных CI. При `workflow_run` получать актуальный опубликованный релиз через GitHub API, а не ожидать вложенный release payload. Не считать одну только подписку на событие `release` достаточной.

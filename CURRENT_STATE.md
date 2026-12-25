@@ -172,3 +172,8 @@ Rust-коммиты существовали на remote branch `rust/strategy-p
 - GitHub Release `v1.0.1` опубликован. Через Release API подтверждены отдельные assets GUI EXE, CLI EXE, portable ZIP, RELEASE-QA.txt и SHA256SUMS.txt.
 - В README приведён в порядок раздел текущего состояния; блок последнего релиза выделен маркерами AUTO-RELEASE.
 - Добавляется отдельный workflow `.github/workflows/release-readme.yml`: он синхронизирует README после публикации/редактирования Release, используя реальные метаданные и ссылки из GitHub API, записывает изменение в main и проверяет его повторным чтением.
+
+
+## Дополнение к README automation — 2026-12-25
+
+Учитывая ограничение GitHub: событие `release.published`, созданное workflow через стандартный `GITHUB_TOKEN`, не запускает downstream workflows. В `.github/workflows/release-readme.yml` добавлен резервный триггер `workflow_run.completed` успешного `Windows desktop package`. При нём updater запрашивает последний опубликованный Release через API и синхронизирует блок README. Неуспешный package run не меняет README. Прямые release events сохранены для ручной публикации и редактирования.

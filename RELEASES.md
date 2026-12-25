@@ -57,3 +57,8 @@ For releases generated after this workflow change and passing mandatory portable
 - Release опубликован 2026-12-24; GitHub Release API подтверждает пять assets: GUI EXE, CLI EXE, portable ZIP, RELEASE-QA.txt и SHA256SUMS.txt.
 - Отдельные GUI и CLI EXE доступны непосредственно на странице релиза.
 - После каждого последующего `release.published`/`release.edited` workflow `.github/workflows/release-readme.yml` обязан обновлять блок последнего релиза в README и проверять записанное содержимое через GitHub API.
+
+
+## Автоматическая синхронизация README
+
+Для публикации через CI README обновляется по успешному `workflow_run` workflow `Windows desktop package`, поскольку событие `release.published` от стандартного `GITHUB_TOKEN` не запускает другие workflows. Для ручных публикаций/изменений остаются события `release.published` и `release.edited`. См. `AGENTS.md` и `docs/RELEASE_PIPELINE_POLICY.md`.

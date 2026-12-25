@@ -3,6 +3,10 @@ name: Update README after GitHub Release
 on:
   release:
     types: [published, edited]
+  workflow_run:
+    workflows: ["Windows desktop package"]
+    types: [completed]
+    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
@@ -25,6 +29,15 @@ jobs:
           script: |
             const owner = context.repo.owner;
             const repo = context.repo.repo;
+            if (context.eventName === "release" && context.payload.release?.draft) {
+              core.info("Draft release ignored.");
+              return;
+            }
+            if (context.eventName === "workflow_run" && context.payload.workflow_run?.conclusion !== "success") {
+              core.info("Desktop package workflow did not succeed; README was not changed.");
+              return;
+            }
+
             let release = context.payload.release;
 
             if (!release) {
