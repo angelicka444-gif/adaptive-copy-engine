@@ -108,7 +108,7 @@ def main() -> None:
 
     changed = changed_files()
     product_prefixes = (
-        "src/", "tests/", "installer/", "assets/", ".github/workflows/",
+        "src/", "tests/", "assets/", ".github/workflows/",
         "scripts/", "Cargo.toml", "Cargo.lock", "build.rs",
     )
     product_changed = any(

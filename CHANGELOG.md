@@ -1,3 +1,8 @@
+## 2026-12-25 — Portable-only distribution
+- Standardized ACE delivery on portable Windows x64 binaries and ZIP.
+- Kept Explorer integration as an in-app, per-user feature.
+- Release pipeline publishes GUI EXE, CLI EXE, portable ZIP, QA report and SHA-256.
+
 # Changelog
 
 ## 2026-12-06 — Initial strategy-planner source import

@@ -14,7 +14,6 @@ on:
       - "src/**"
       - "assets/**"
       - "build.rs"
-      - "installer/**"
       - "VERSIONING.md"
       - "CHANGELOG.md"
       - "RELEASES.md"
@@ -32,7 +31,6 @@ on:
       - "src/**"
       - "assets/**"
       - "build.rs"
-      - "installer/**"
       - "VERSIONING.md"
       - "CHANGELOG.md"
       - "RELEASES.md"
@@ -285,26 +283,6 @@ jobs:
           path: artifacts/ACE-GUI-Screenshot.png
           if-no-files-found: error
 
-      - name: Install NSIS 3.13
-        id: nsis_install
-        if: always() && steps.build_windows.outcome == 'success'
-        continue-on-error: true
-        uses: nsis-dev/setup-nsis@v1
-        with:
-          version: "3.13"
-
-      - name: Build Setup EXE
-        id: setup_build
-        if: always() && steps.build_windows.outcome == 'success' && steps.nsis_install.outcome == 'success'
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force dist, artifacts | Out-Null
-          & makensis /V3 "/DPRODUCT_VERSION=$env:ACE_VERSION" installer/ACE.nsi
-          if ($LASTEXITCODE -ne 0) { throw "makensis failed with exit code $LASTEXITCODE" }
-          $setupName = "ACE-Setup-$env:ACE_VERSION.exe"
-          if (!(Test-Path "dist/$setupName")) { throw "Setup EXE was not created: $setupName" }
-
       - name: Prepare emergency Windows binary bundle
         if: always()
         shell: pwsh
@@ -319,8 +297,6 @@ jobs:
           $bundle = "emergency-release/ACE-$version-win-x64"
           New-Item -ItemType Directory -Force $bundle | Out-Null
           Copy-Item $gui, $cli $bundle
-          $setup = "dist/ACE-Setup-$version.exe"
-          if (Test-Path $setup) { Copy-Item $setup $bundle }
           Copy-Item README.md, CHANGELOG.md, VERSIONING.md $bundle
           Set-Content -LiteralPath (Join-Path $bundle "BUILD-COMMIT.txt") -Value $env:GITHUB_SHA -Encoding ascii
           $hashFiles = Get-ChildItem $bundle -File | Where-Object { $_.Extension -eq ".exe" } | Select-Object -ExpandProperty FullName
@@ -337,67 +313,22 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Smoke-test installer and Explorer registration
-        id: installer_smoke
-        if: always() && steps.setup_build.outcome == 'success'
+      - name: Smoke-test portable Explorer integration
+        id: explorer_smoke
+        if: always() && steps.build_windows.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 10
         shell: pwsh
         run: |
-          $setup = Join-Path $PWD "dist/ACE-Setup-$env:ACE_VERSION.exe"
-          # A third-party shell handler must block setup without being overwritten.
-          $foreignKey = "HKCU:\Software\Classes\Directory\Background\shell\ACE.Paste"
-          $foreignCommandKey = Join-Path $foreignKey "command"
-          New-Item -Path $foreignCommandKey -Force | Out-Null
-          New-ItemProperty -Path $foreignKey -Name "MUIVerb" -Value "Foreign QA Handler" -PropertyType String -Force | Out-Null
-          $foreignCommand = '"' + $env:SystemRoot + '\System32\notepad.exe" %V'
-          Set-Item -Path $foreignCommandKey -Value $foreignCommand
-          $blockedInstall = Start-Process -FilePath $setup -ArgumentList "/S" -PassThru
-          if (!$blockedInstall.WaitForExit(60000)) {
-            Stop-Process -Id $blockedInstall.Id -Force -ErrorAction SilentlyContinue
-            throw "Setup did not exit within 60 seconds while rejecting a foreign Explorer registration"
-          }
-          if ($blockedInstall.ExitCode -eq 0) { throw "Setup accepted a foreign Explorer registration" }
-          $afterBlockedCommand = (Get-Item -LiteralPath $foreignCommandKey).GetValue("")
-          if ($afterBlockedCommand -ne $foreignCommand) { throw "Setup overwrote a foreign Explorer command" }
-          if (Test-Path (Join-Path $env:LOCALAPPDATA "Programs/ACE")) {
-            throw "Setup partially installed ACE after detecting a foreign shell handler"
-          }
-          Remove-Item -LiteralPath $foreignKey -Recurse -Force
-
-          $installProcess = Start-Process -FilePath $setup -ArgumentList "/S" -PassThru
-          if (!$installProcess.WaitForExit(60000)) {
-            Stop-Process -Id $installProcess.Id -Force -ErrorAction SilentlyContinue
-            throw "Silent Setup did not exit within 60 seconds"
-          }
-          # NSIS finish-page run option may launch the GUI as a child. Wait only
-          # for the installer process, not its long-lived GUI child.
-          Get-Process -Name "ace-gui" -ErrorAction SilentlyContinue | Stop-Process -Force
-          $installDir = Join-Path $env:LOCALAPPDATA "Programs/ACE"
-          if (!(Test-Path (Join-Path $installDir "ace-gui.exe"))) { throw "GUI binary was not installed" }
-          if (!(Test-Path (Join-Path $installDir "ace.exe"))) { throw "CLI binary was not installed" }
-          $installedVersion = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ACE").DisplayVersion
-          if ($installedVersion -ne $env:ACE_VERSION) { throw "Installed version mismatch: $installedVersion" }
-          $gui = Join-Path $installDir "ace-gui.exe"
-          $cli = Join-Path $installDir "ace.exe"
-          $cliVersion = & $cli --version
-          if ($LASTEXITCODE -ne 0 -or $cliVersion.Trim() -ne "ace $env:ACE_VERSION") {
-            throw "Installed CLI version mismatch: $cliVersion"
-          }
-
+          $gui = Join-Path $PWD "target/x86_64-pc-windows-msvc/release/ace-gui.exe"
+          $cli = Join-Path $PWD "target/x86_64-pc-windows-msvc/release/ace.exe"
           $keys = @(
             "Registry::HKEY_CURRENT_USER\Software\Classes\*\shell\ACE.Copy",
             "Registry::HKEY_CURRENT_USER\Software\Classes\Directory\shell\ACE.Copy",
             "Registry::HKEY_CURRENT_USER\Software\Classes\Directory\Background\shell\ACE.Paste"
           )
-          foreach ($key in $keys) {
-            if (!(Test-Path -LiteralPath $key)) { throw "Explorer key missing: $key" }
-            $owner = (Get-Item -LiteralPath $key).GetValue("ACE.Owner")
-            if ($owner -ne "Adaptive Copy Engine") { throw "Explorer key lacks ACE ownership marker: $key" }
-          }
-
-          # Exercise the actual GUI registry-management implementation: install,
-          # status, remove, status, reinstall, status. GUI exe has no console.
+          # Exercise the actual GUI registry-management implementation: register,
+          # status, remove, status, re-register, status. GUI exe has no console.
           & $gui --integration-self-test
           if ($LASTEXITCODE -ne 0) { throw "GUI Explorer integration lifecycle self-test failed: $LASTEXITCODE" }
 
@@ -415,7 +346,7 @@ jobs:
           Set-Content -LiteralPath $sampleFile -Value "ACE Explorer argument test"
           Set-Content -LiteralPath (Join-Path $sourceDir "nested file.txt") -Value "folder payload"
 
-          $gui = Join-Path $installDir "ace-gui.exe"
+          $gui = Join-Path $PWD "target/x86_64-pc-windows-msvc/release/ace-gui.exe"
           $startGui = {
             param([string[]]$Arguments)
             $info = [System.Diagnostics.ProcessStartInfo]::new()
@@ -611,66 +542,31 @@ jobs:
           $stream.SetLength(8GB)
           $stream.Dispose()
           Write-Host "Running CLI CTRL+BREAK cancellation probe"
-          $cancelExit = [AceConsoleSignal]::RunAndCancel((Join-Path $installDir "ace.exe"), $largeSource, $largeDestination)
+          $cancelExit = [AceConsoleSignal]::RunAndCancel((Join-Path $PWD "target/x86_64-pc-windows-msvc/release/ace.exe"), $largeSource, $largeDestination)
           Write-Host "CLI cancellation probe exited with code $cancelExit"
           if ($cancelExit -ne 130) { throw "CLI Ctrl+C expected exit 130, got $cancelExit" }
           if (Test-Path -LiteralPath $largeDestination) { throw "CLI Ctrl+C published a partial destination file" }
 
           Remove-Item -LiteralPath $testRoot -Recurse -Force
 
-          # Preserve unrelated data placed under an ACE-owned shell key.
-          $foreignChild = "$($keys[0])\ThirdPartySentinel"
-          # Registry provider's New-Item has no -LiteralPath parameter.
-          # Use -Path for the already-created ACE shell key's sentinel child.
-          New-Item -Path $foreignChild -Force | Out-Null
-          New-ItemProperty -LiteralPath $keys[0] -Name "ThirdPartyValue" -Value "preserve" -PropertyType String -Force | Out-Null
-          New-ItemProperty -LiteralPath $foreignChild -Name "Marker" -Value "preserve" -PropertyType String -Force | Out-Null
-
-          $uninstaller = Join-Path $installDir "uninstall.exe"
-          $uninstallProcess = Start-Process -FilePath $uninstaller -ArgumentList "/S" -PassThru
-          if (!$uninstallProcess.WaitForExit(60000)) {
-            Stop-Process -Id $uninstallProcess.Id -Force -ErrorAction SilentlyContinue
-            throw "Silent ACE uninstaller did not exit within 60 seconds"
-          }
-          if (!(Test-Path -LiteralPath $keys[0])) { throw "Uninstaller removed a key containing third-party data" }
-          if ((Get-Item -LiteralPath $keys[0]).GetValue("ThirdPartyValue") -ne "preserve") {
-            throw "Uninstaller removed a third-party registry value"
-          }
-          if ((Get-Item -LiteralPath $foreignChild).GetValue("Marker") -ne "preserve") {
-            throw "Uninstaller removed a third-party registry subkey"
-          }
-          foreach ($name in @("ACE.Owner", "MUIVerb", "Icon", "MultiSelectModel")) {
-            if ((Get-Item -LiteralPath $keys[0]).GetValue($name) -ne $null) {
-              throw "ACE registry value remained after uninstall: $name"
-            }
-          }
-          foreach ($key in @($keys[1], $keys[2])) {
-            if (Test-Path -LiteralPath $key) { throw "Empty ACE Explorer key remained after uninstall: $key" }
-          }
-          if (Test-Path -LiteralPath "$($keys[0])\command") {
-            throw "ACE command subkey remained after uninstall"
-          }
-          Remove-Item -LiteralPath $keys[0] -Recurse -Force
-          if (Test-Path $installDir) { throw "Install directory remained after uninstall" }
 
       - name: Prepare portable ZIP and checksums
         id: prepare_release_assets
-        if: always() && steps.format.outcome == 'success' && steps.clippy.outcome == 'success' && steps.rust_tests.outcome == 'success' && steps.build_windows.outcome == 'success' && steps.pe_audit.outcome == 'success'
+        if: always() && steps.format.outcome == 'success' && steps.clippy.outcome == 'success' && steps.rust_tests.outcome == 'success' && steps.build_windows.outcome == 'success' && steps.pe_audit.outcome == 'success' && steps.explorer_smoke.outcome == 'success'
         shell: pwsh
         env:
-          INSTALLER_SMOKE_OUTCOME: ${{ steps.installer_smoke.outcome }}
-          SETUP_BUILD_OUTCOME: ${{ steps.setup_build.outcome }}
           BUILD_OUTCOME: ${{ steps.build_windows.outcome }}
           BINARY_UPLOAD_OUTCOME: ${{ steps.upload_binaries.outcome }}
           FORMAT_OUTCOME: ${{ steps.format.outcome }}
           CLIPPY_OUTCOME: ${{ steps.clippy.outcome }}
           RUST_TESTS_OUTCOME: ${{ steps.rust_tests.outcome }}
           PE_AUDIT_OUTCOME: ${{ steps.pe_audit.outcome }}
+          EXPLORER_SMOKE_OUTCOME: ${{ steps.explorer_smoke.outcome }}
           GUI_SCREENSHOT_OUTCOME: ${{ steps.gui_screenshot.outcome }}
+          EXPLORER_SMOKE_OUTCOME: ${{ steps.explorer_smoke.outcome }}
         run: |
           $version = $env:ACE_VERSION
           $portableName = "ACE-Portable-$version-win-x64.zip"
-          $setupName = "ACE-Setup-$version.exe"
           $portable = Join-Path $PWD "dist/ACE-Portable-$version"
           New-Item -ItemType Directory -Force $portable, "release-assets" | Out-Null
           Copy-Item "target/x86_64-pc-windows-msvc/release/ace-gui.exe" $portable
@@ -684,16 +580,8 @@ jobs:
           Copy-Item "target/x86_64-pc-windows-msvc/release/ace-gui.exe" "release-assets/$guiAsset"
           Copy-Item "target/x86_64-pc-windows-msvc/release/ace.exe" "release-assets/$cliAsset"
 
-          $includeSetup = $env:INSTALLER_SMOKE_OUTCOME -eq "success" -and $env:SETUP_BUILD_OUTCOME -eq "success" -and (Test-Path "dist/$setupName")
-          if ($includeSetup) {
-            Copy-Item "dist/$setupName" "release-assets/"
-            Write-Host "Installer smoke passed: Setup EXE will be included."
-          } else {
-            Write-Warning "Installer smoke did not pass (outcome: $env:INSTALLER_SMOKE_OUTCOME; setup build: $env:SETUP_BUILD_OUTCOME). Publishing portable-only assets; Setup remains diagnostic only."
-          }
 
           $hashTargets = @("release-assets/$portableName", "release-assets/$guiAsset", "release-assets/$cliAsset")
-          if (Test-Path "release-assets/$setupName") { $hashTargets += "release-assets/$setupName" }
           $hashLines = Get-FileHash $hashTargets -Algorithm SHA256 |
             ForEach-Object { "$($_.Hash) *$([System.IO.Path]::GetFileName($_.Path))" }
           [System.IO.File]::WriteAllLines((Join-Path $PWD "release-assets/SHA256SUMS.txt"), $hashLines, [System.Text.Encoding]::ASCII)
@@ -707,9 +595,7 @@ jobs:
             "Rust tests: $env:RUST_TESTS_OUTCOME",
             "PE audit: $env:PE_AUDIT_OUTCOME",
             "GUI screenshot: $env:GUI_SCREENSHOT_OUTCOME",
-            "Installer build: $env:SETUP_BUILD_OUTCOME",
-            "Installer smoke: $env:INSTALLER_SMOKE_OUTCOME",
-            "Setup included in release: $includeSetup",
+            "Explorer integration smoke: $env:EXPLORER_SMOKE_OUTCOME",
             "Portable package: included only because mandatory portable QA passed",
             "Binary artifact: uploaded before QA; see ACE-Windows-x64-Binaries-QA-PENDING artifact",
             "EXE status: built successfully; not a fully QA-verified release by itself"
@@ -754,6 +640,7 @@ jobs:
             "Clippy" = $env:CLIPPY_OUTCOME
             "Rust tests" = $env:RUST_TESTS_OUTCOME
             "PE audit" = $env:PE_AUDIT_OUTCOME
+            "Explorer integration smoke" = $env:EXPLORER_SMOKE_OUTCOME
           }
           $failed = @($required.GetEnumerator() | Where-Object { $_.Value -ne "success" })
           foreach ($item in $required.GetEnumerator()) {
