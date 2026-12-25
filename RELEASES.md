@@ -49,3 +49,11 @@ Windows release pipeline поддерживает один каноническ�
 ## Standalone EXE assets — pipeline rule added 2026-12-25
 
 For releases generated after this workflow change and passing mandatory portable QA, GitHub Release assets must include individual `ACE-GUI-<version>-win-x64.exe` and `ACE-CLI-<version>-win-x64.exe`, as well as portable ZIP and checksums. The existing v1.0.1 Release was verified to have portable ZIP, RELEASE-QA.txt and SHA256SUMS.txt but no standalone EXE files; attachment status for any subsequent run must be confirmed from the GitHub Release API.
+
+
+## v1.0.1 — опубликованный GitHub Release (проверено 2026-12-25)
+
+- Tag: [v1.0.1](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/tag/v1.0.1).
+- Release опубликован 2026-12-24; GitHub Release API подтверждает пять assets: GUI EXE, CLI EXE, portable ZIP, RELEASE-QA.txt и SHA256SUMS.txt.
+- Отдельные GUI и CLI EXE доступны непосредственно на странице релиза.
+- После каждого последующего `release.published`/`release.edited` workflow `.github/workflows/release-readme.yml` обязан обновлять блок последнего релиза в README и проверять записанное содержимое через GitHub API.

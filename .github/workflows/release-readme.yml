@@ -1,0 +1,130 @@
+name: Update README after GitHub Release
+
+on:
+  release:
+    types: [published, edited]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ace-readme-release
+  cancel-in-progress: false
+
+jobs:
+  update-readme:
+    if: github.event.release.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Synchronize README with the published Release
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const release = context.payload.release;
+            if (!release || !release.tag_name || !release.html_url) {
+              core.setFailed("Release event payload is missing tag_name or html_url.");
+              return;
+            }
+
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const path = "README.md";
+            const begin = "\x3c!-- BEGIN AUTO-RELEASE -->";
+            const end = "\x3c!-- END AUTO-RELEASE -->";
+
+            const date = release.published_at
+              ? new Date(release.published_at).toISOString().slice(0, 10)
+              : "дата публикации не указана";
+            const kind = release.prerelease ? "предварительный релиз" : "релиз";
+            const assets = (release.assets || [])
+              .filter(asset => asset && asset.name && asset.browser_download_url)
+              .sort((a, b) => a.name.localeCompare(b.name));
+
+            const lines = [
+              begin,
+              "## Последний релиз",
+              "",
+              "**[" + (release.name || release.tag_name) + "](" + release.html_url + ")** · " + kind + " · опубликован " + date,
+              ""
+            ];
+
+            if (assets.length === 0) {
+              lines.push("_К этому релизу пока не прикреплены файлы._", "");
+            } else {
+              for (const asset of assets) {
+                const safeName = asset.name.replaceAll("[", "\\\\[").replaceAll("]", "\\\\]");
+                const size = Number.isFinite(asset.size) ? " (" + (asset.size / 1048576).toFixed(2) + " MiB)" : "";
+                lines.push("- [" + safeName + "](" + asset.browser_download_url + ")" + size);
+              }
+              lines.push("");
+            }
+
+            lines.push("[Все релизы](https://github.com/" + owner + "/" + repo + "/releases)", "", end);
+            const block = lines.join("\\n");
+
+            let updated = false;
+            for (let attempt = 1; attempt <= 3; attempt++) {
+              const current = await github.rest.repos.getContent({
+                owner, repo, path, ref: "main"
+              });
+              if (Array.isArray(current.data) || current.data.type !== "file") {
+                throw new Error("README.md was not returned as a file.");
+              }
+
+              const original = Buffer.from(current.data.content, "base64").toString("utf8");
+              const beginCount = original.split(begin).length - 1;
+              const endCount = original.split(end).length - 1;
+              if (beginCount !== 1 || endCount !== 1) {
+                throw new Error("README.md must contain exactly one AUTO-RELEASE marker pair.");
+              }
+              const beginAt = original.indexOf(begin);
+              const endAt = original.indexOf(end);
+              if (endAt < beginAt) throw new Error("README AUTO-RELEASE markers are out of order.");
+
+              const next = original.slice(0, beginAt) + block + original.slice(endAt + end.length);
+              if (next === original) {
+                core.info("README already matches the published Release; no commit is needed.");
+                updated = true;
+                break;
+              }
+
+              try {
+                await github.rest.repos.createOrUpdateFileContents({
+                  owner,
+                  repo,
+                  path,
+                  branch: "main",
+                  sha: current.data.sha,
+                  message: "docs: update README for " + release.tag_name,
+                  content: Buffer.from(next, "utf8").toString("base64")
+                });
+                updated = true;
+                break;
+              } catch (error) {
+                if (attempt === 3 || ![409, 422].includes(error.status)) throw error;
+                core.warning("README changed concurrently; refetching and retrying (" + attempt + "/3).");
+              }
+            }
+
+            if (!updated) throw new Error("README update did not complete.");
+
+            const verify = await github.rest.repos.getContent({
+              owner, repo, path, ref: "main"
+            });
+            const verifiedText = Buffer.from(verify.data.content, "base64").toString("utf8");
+            const blockStart = verifiedText.indexOf(begin);
+            const blockEnd = verifiedText.indexOf(end);
+            const verifiedBlock = verifiedText.slice(blockStart, blockEnd + end.length);
+            if (blockStart < 0 || blockEnd < blockStart ||
+                !verifiedBlock.includes(release.tag_name) ||
+                !verifiedBlock.includes(release.html_url)) {
+              throw new Error("Post-write verification failed: README does not contain the published Release tag and URL.");
+            }
+
+            for (const asset of assets) {
+              if (!verifiedBlock.includes(asset.browser_download_url)) {
+                throw new Error("Post-write verification failed: missing asset link " + asset.name);
+              }
+            }
+
+            core.info("README verified on main for " + release.tag_name + "; " + assets.length + " real Release assets linked.");

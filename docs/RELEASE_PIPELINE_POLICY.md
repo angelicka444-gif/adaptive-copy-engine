@@ -55,3 +55,17 @@
 - Include both individual EXE files in the official GitHub Release alongside the portable ZIP. Include them in `SHA256SUMS.txt`.
 - These are the same binaries used inside the portable ZIP and share its exact commit/version. Do not upload QA-pending binaries as official Release assets.
 - Update the workflow, README, AGENTS, CURRENT_STATE and RELEASES together whenever this delivery rule changes.
+
+
+## 8. Автоматическая синхронизация README после публикации Release
+
+README на главной странице репозитория должен показывать фактическую информацию о последнем опубликованном GitHub Release, а не вручную поддерживаемые или устаревшие сведения.
+
+- Отдельный workflow `.github/workflows/release-readme.yml` запускается на событиях `release.published` и `release.edited`.
+- Источник истины — объект Release из GitHub API, а не Cargo.toml, локальные переменные или заранее прописанные ссылки. Использовать фактические `tag_name`, `published_at`, `html_url`, `assets[].name` и `assets[].browser_download_url`.
+- Workflow обновляет только блок README между `<!-- BEGIN AUTO-RELEASE -->` и `<!-- END AUTO-RELEASE -->`: название/версию, дату, страницу релиза, ссылки на каждый реально прикреплённый файл и ссылки на SHA256SUMS/RELEASE-QA, если они присутствуют.
+- При отсутствии assets явно сообщить об этом в README; никогда не генерировать фиктивные ссылки.
+- Запись выполняется непосредственно в `main` через GitHub Contents API и `GITHUB_TOKEN` с `contents: write`. Новые ветки и PR запрещены. После записи workflow повторно получает README и проверяет, что tag и ссылки совпадают с Release API.
+- Отсутствие маркеров, ошибка чтения/записи, конфликт или неуспешная проверка должны давать видимый failed workflow. Нельзя считать обновление выполненным только потому, что событие Release поступило.
+- Обновление README выполняется отдельным workflow после публикации Release, поэтому README не входит в tag commit самого релиза; tag остаётся привязан к исходному commit продукта. GitHub не запускает новые workflows от push, выполненного с `GITHUB_TOKEN`, что предотвращает цикл повторных сборок.
+- При изменении автоматизации синхронно обновлять README, AGENTS.md, RELEASES.md, CURRENT_STATE.md и эту политику.

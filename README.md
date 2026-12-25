@@ -4,15 +4,27 @@
 
 > **Цель:** ACE v1.0.1 — полноценное Windows x64 desktop-приложение с GUI, интеграцией Windows Explorer и установщиком. CLI-only релиз не считается выполнением цели.
 
+\x3c!-- BEGIN AUTO-RELEASE -->
+## Последний релиз
+
+**[ACE v1.0.1](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/tag/v1.0.1)** · опубликован 24.12.2026
+
+- [ACE GUI — Windows x64](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.1/ACE-GUI-1.0.1-win-x64.exe)
+- [ACE CLI — Windows x64](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.1/ACE-CLI-1.0.1-win-x64.exe)
+- [ACE Portable — ZIP](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.1/ACE-Portable-1.0.1-win-x64.zip)
+- [SHA-256 checksums](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.1/SHA256SUMS.txt)
+- [Release QA report](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.1/RELEASE-QA.txt)
+
+[Все релизы](https://github.com/angelicka444-gif/adaptive-copy-engine/releases)
+
+\x3c!-- END AUTO-RELEASE -->
+
 ## Текущее состояние main
 
-- Реализация PR #22 интегрирована в `main`: Rust CopyJob, GUI, CLI, ограниченное параллельное копирование, горячие клавиши, Windows Explorer integration и NSIS installer.
-- Основная логика копирования использует безопасную публикацию результата без перезаписи существующего файла по умолчанию, ограниченный потоковый ввод-вывод и обработку отмены. Точные ограничения и детали — в `CURRENT_STATE.md`, `TESTING.md` и `SECURITY.md`.
-- На проверенном до merge SHA прошли форматирование, Clippy, Rust tests, Windows x64 build, PE resource/subsystem checks и запуск GUI в CI.
-- Windows installer/Explorer smoke-test в последнем workflow был **отменён**, а не пройден. Полная runtime-проверка на реальных Windows 10/11 не подтверждена.
-- REQ-017…REQ-021 (иконка EXE, GUI subsystem, объяснение стратегии, фактические worker counters, управление Explorer integration) внесены в код, но остаются **QA pending** до успешных проверок.
-- Explorer registry reads use direct Win32 registry APIs, including literal wildcard class keys. Windows CI also uploads a separate emergency EXE bundle immediately after a successful Windows build/installer stage, before Explorer smoke tests; the bundle is not an official release.
-- **GitHub Release не опубликован.** Не считать CI-сборку подтверждением готового релиза или полной совместимости.
+- В `main` находится реализация на stable Rust: GUI, CLI, CopyJob, ограниченное параллельное копирование, Windows Explorer integration и NSIS installer.
+- Последний опубликованный GitHub Release и прямые ссылки на его файлы автоматически поддерживаются в блоке «Последний релиз» выше.
+- Статусы проверок конкретной версии публикуются в `RELEASE-QA.txt` соответствующего релиза; не переносить результаты старых Actions runs на новый commit.
+- Hosted Windows CI не доказывает runtime-совместимость на реальных Windows 10/11 компьютерах. Это ограничение необходимо указывать отдельно.
 - Физическая топология дисков не определяется; для неизвестных устройств используется консервативный план. Не заявлять ускорение без сравнительных измерений.
 - Продуктовая реализация — stable Rust. C++17 — legacy reference, новые функции на C++ не разрабатывать.
 
@@ -42,8 +54,8 @@
 ## Обязательный workflow
 
 - Разработка ведётся непосредственно в `main`. Новые ветки, PR и временные ветки запрещены; существующие ветки, кроме `main`, подлежат удалению при наличии соответствующего инструмента и доступа.
-- После каждой правки исходников, тестов, CI, конфигурации, ресурсов, установщика, Explorer-интеграции или документации обновлять README и затронутую документацию в том же commit.
-- GitHub Actions публикует скриншоты и пакеты как workflow artifacts/Release assets; CI не создаёт ветки для публикации файлов.
+- После каждой правки исходников, тестов, CI, конфигурации, ресурсов, установщика, Explorer-интеграции или документации обновлять README и затронутую документацию в том же commit. После каждого опубликованного GitHub Release отдельный `release-readme.yml` автоматически обновляет блок `AUTO-RELEASE` в README на `main`.
+- GitHub Actions публикует скриншоты и пакеты как workflow artifacts/Release assets; CI не создаёт ветки для публикации файлов. Событие `release.published`/`release.edited` запускает отдельную синхронизацию версии, даты и всех доступных ссылок на Release assets в README.
 - Проверки и публикацию описывать только по фактическим результатам. Не выдавать отменённые, ожидающие или локальные проверки за успешные.
 
 ## Принципы

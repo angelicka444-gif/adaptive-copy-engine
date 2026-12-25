@@ -164,3 +164,11 @@ Rust-коммиты существовали на remote branch `rust/strategy-p
 - Verified run #149 (`51646369311`) at commit `028b0944ecd1f7e83f8ca7f620b1fe7570965187`: Windows package workflow completed successfully; fmt, Clippy, tests, PE audit, GUI screenshot, Setup build, installer smoke and Release publishing all reported success.
 - Official GitHub Release `v1.0.1` currently includes portable ZIP, SHA256SUMS.txt and RELEASE-QA.txt. It did not include standalone EXE assets at the time checked.
 - Workflow enhancement is being applied on main so subsequent passing portable QA attaches versioned GUI and CLI EXEs individually and hashes them. Actual attachment requires the resulting Actions run to complete and release API verification.
+
+
+## Актуализация 2026-12-25 — релиз и README automation
+
+- Актуальный `main` на момент записи: `50025a57b7a486f03b3aa5755d1b3fbd1dfc691e`; Windows package run #150 (`51702865520`) завершился success.
+- GitHub Release `v1.0.1` опубликован. Через Release API подтверждены отдельные assets GUI EXE, CLI EXE, portable ZIP, RELEASE-QA.txt и SHA256SUMS.txt.
+- В README приведён в порядок раздел текущего состояния; блок последнего релиза выделен маркерами AUTO-RELEASE.
+- Добавляется отдельный workflow `.github/workflows/release-readme.yml`: он синхронизирует README после публикации/редактирования Release, используя реальные метаданные и ссылки из GitHub API, записывает изменение в main и проверяет его повторным чтением.

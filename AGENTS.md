@@ -74,3 +74,14 @@ ACE v1.0.0 должен быть выпущен не позднее 2026-12-31 �
 ## Standalone EXE publication rule
 
 After mandatory portable QA passes, the canonical Windows package workflow must attach `ace-gui.exe` and `ace.exe` as separate versioned assets to the official GitHub Release, alongside the portable ZIP, and include both in SHA256SUMS.txt. Never call QA-pending artifacts official release assets. Update README.md, CURRENT_STATE.md, RELEASES.md and docs/RELEASE_PIPELINE_POLICY.md with workflow changes.
+
+
+## Автоматическое обновление README при каждом GitHub Release
+
+- Каждый опубликованный GitHub Release обязан автоматически обновлять управляемый блок `<!-- BEGIN AUTO-RELEASE -->` … `<!-- END AUTO-RELEASE -->` в README.md ветки `main`.
+- Для этого используется отдельный workflow `.github/workflows/release-readme.yml`, реагирующий на `release.published` и `release.edited`. Он получает фактические данные Release через GitHub API: tag/version, publication date, release URL и полный список реально прикреплённых assets с прямыми download URLs.
+- Workflow заменяет только содержимое управляемого блока, сохраняет остальной README, коммитит изменение непосредственно в `main` через `GITHUB_TOKEN` с `contents: write` и затем повторно читает README для проверки.
+- Если маркеры отсутствуют/дублируются, README недоступен, API update не прошёл или проверка после записи не подтверждает tag и ссылки, workflow обязан завершиться failure. Нельзя молча пропускать обновление и объявлять задачу успешной.
+- Не подменять отсутствие Release assets выдуманными ссылками: явно написать в блоке, что у релиза пока нет прикреплённых файлов.
+- Не создавать ветки и PR. Коммит автоматизации через `GITHUB_TOKEN` не должен запускать повторную сборку; package workflow остаётся отдельным процессом.
+- При изменении структуры блока или workflow обновлять этот раздел, README и `docs/RELEASE_PIPELINE_POLICY.md`.
