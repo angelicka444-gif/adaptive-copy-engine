@@ -69,3 +69,8 @@ ACE v1.0.0 должен быть выпущен не позднее 2026-12-31 �
 
 
 Дополнение к политике CI: `continue-on-error` на независимых QA steps не должен маскировать итоговый статус. В конце workflow выполнить обязательный итоговый gate: при провале build/fmt/Clippy/tests/PE audit завершить run с failure после всех независимых этапов и публикации доступного QA-pending EXE artifact. RELEASE-QA.txt должен включать фактический outcome upload step.
+
+
+## Standalone EXE publication rule
+
+After mandatory portable QA passes, the canonical Windows package workflow must attach `ace-gui.exe` and `ace.exe` as separate versioned assets to the official GitHub Release, alongside the portable ZIP, and include both in SHA256SUMS.txt. Never call QA-pending artifacts official release assets. Update README.md, CURRENT_STATE.md, RELEASES.md and docs/RELEASE_PIPELINE_POLICY.md with workflow changes.

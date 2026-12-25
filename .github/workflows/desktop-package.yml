@@ -678,6 +678,11 @@ jobs:
           Copy-Item "README.md", "CHANGELOG.md", "VERSIONING.md" $portable
           Set-Content -LiteralPath (Join-Path $portable "ACE-VERSION.txt") -Value $version -Encoding ascii
           Compress-Archive -Path "$portable/*" -DestinationPath "release-assets/$portableName" -Force
+          # Publish both standalone binaries as individual official Release assets.
+          $guiAsset = "ACE-GUI-$version-win-x64.exe"
+          $cliAsset = "ACE-CLI-$version-win-x64.exe"
+          Copy-Item "target/x86_64-pc-windows-msvc/release/ace-gui.exe" "release-assets/$guiAsset"
+          Copy-Item "target/x86_64-pc-windows-msvc/release/ace.exe" "release-assets/$cliAsset"
 
           $includeSetup = $env:INSTALLER_SMOKE_OUTCOME -eq "success" -and $env:SETUP_BUILD_OUTCOME -eq "success" -and (Test-Path "dist/$setupName")
           if ($includeSetup) {
@@ -687,7 +692,7 @@ jobs:
             Write-Warning "Installer smoke did not pass (outcome: $env:INSTALLER_SMOKE_OUTCOME; setup build: $env:SETUP_BUILD_OUTCOME). Publishing portable-only assets; Setup remains diagnostic only."
           }
 
-          $hashTargets = @("release-assets/$portableName")
+          $hashTargets = @("release-assets/$portableName", "release-assets/$guiAsset", "release-assets/$cliAsset")
           if (Test-Path "release-assets/$setupName") { $hashTargets += "release-assets/$setupName" }
           $hashLines = Get-FileHash $hashTargets -Algorithm SHA256 |
             ForEach-Object { "$($_.Hash) *$([System.IO.Path]::GetFileName($_.Path))" }

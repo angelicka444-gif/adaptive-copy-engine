@@ -88,3 +88,8 @@ Windows EXE загружаются отдельным artifact сразу пос
 
 
 Итоговый статус Actions остаётся честным: независимые QA steps продолжают работу после ошибок, но финальный mandatory-QA gate завершает run с failure при провале build/fmt/Clippy/tests/PE audit. Уже загруженный QA-pending EXE artifact при этом сохраняется.
+
+
+### Отдельные EXE в GitHub Release
+
+После прохождения обязательного portable QA официальный релиз содержит также отдельные файлы `ACE-GUI-<version>-win-x64.exe` и `ACE-CLI-<version>-win-x64.exe` наряду с portable ZIP. Их SHA-256 включены в `SHA256SUMS.txt`. Скачать: [GitHub Releases](https://github.com/angelicka444-gif/adaptive-copy-engine/releases).

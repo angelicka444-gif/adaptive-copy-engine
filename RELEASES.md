@@ -44,3 +44,8 @@ Windows release pipeline поддерживает один каноническ�
 
 
 Итог Actions: независимые QA steps не прерываются при ошибках, однако финальный mandatory portable QA gate выставляет failure, если обязательные проверки не прошли. Upload outcome бинарного artifact включается в RELEASE-QA.txt.
+
+
+## Standalone EXE assets — pipeline rule added 2026-12-25
+
+For releases generated after this workflow change and passing mandatory portable QA, GitHub Release assets must include individual `ACE-GUI-<version>-win-x64.exe` and `ACE-CLI-<version>-win-x64.exe`, as well as portable ZIP and checksums. The existing v1.0.1 Release was verified to have portable ZIP, RELEASE-QA.txt and SHA256SUMS.txt but no standalone EXE files; attachment status for any subsequent run must be confirmed from the GitHub Release API.

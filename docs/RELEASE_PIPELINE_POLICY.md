@@ -47,3 +47,11 @@
 
 - Финальный step `Enforce mandatory portable QA result` обязан завершаться ошибкой, если build/fmt/Clippy/tests/PE audit не прошли. Это сохраняет честный красный итог Actions при `continue-on-error`, не прерывая независимые проверки и не удаляя EXE artifact.
 - RELEASE-QA.txt фиксирует и результат непосредственной загрузки бинарного artifact.
+
+
+## 7. Standalone EXE assets in the official Release
+
+- When mandatory portable QA passes, copy `ace-gui.exe` and `ace.exe` from that exact Windows build into `release-assets/` as versioned standalone files (`ACE-GUI-<version>-win-x64.exe` and `ACE-CLI-<version>-win-x64.exe`).
+- Include both individual EXE files in the official GitHub Release alongside the portable ZIP. Include them in `SHA256SUMS.txt`.
+- These are the same binaries used inside the portable ZIP and share its exact commit/version. Do not upload QA-pending binaries as official Release assets.
+- Update the workflow, README, AGENTS, CURRENT_STATE and RELEASES together whenever this delivery rule changes.

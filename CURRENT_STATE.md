@@ -157,3 +157,10 @@ Rust-коммиты существовали на remote branch `rust/strategy-p
 
 
 Уточнение реализации pipeline: все обязательные portable gates продолжают выполняться независимо, а финальный step возвращает общий Actions run в failure при провале build/fmt/Clippy/tests/PE audit. Так ошибки не скрываются из статуса run и не отменяют уже загруженный QA-pending EXE artifact. RELEASE-QA.txt содержит фактический upload outcome.
+
+
+## Standalone EXE delivery update — 2026-12-25
+
+- Verified run #149 (`51646369311`) at commit `028b0944ecd1f7e83f8ca7f620b1fe7570965187`: Windows package workflow completed successfully; fmt, Clippy, tests, PE audit, GUI screenshot, Setup build, installer smoke and Release publishing all reported success.
+- Official GitHub Release `v1.0.1` currently includes portable ZIP, SHA256SUMS.txt and RELEASE-QA.txt. It did not include standalone EXE assets at the time checked.
+- Workflow enhancement is being applied on main so subsequent passing portable QA attaches versioned GUI and CLI EXEs individually and hashes them. Actual attachment requires the resulting Actions run to complete and release API verification.
