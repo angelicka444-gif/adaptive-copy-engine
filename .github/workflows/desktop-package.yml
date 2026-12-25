@@ -561,7 +561,6 @@ jobs:
           CLIPPY_OUTCOME: ${{ steps.clippy.outcome }}
           RUST_TESTS_OUTCOME: ${{ steps.rust_tests.outcome }}
           PE_AUDIT_OUTCOME: ${{ steps.pe_audit.outcome }}
-          EXPLORER_SMOKE_OUTCOME: ${{ steps.explorer_smoke.outcome }}
           GUI_SCREENSHOT_OUTCOME: ${{ steps.gui_screenshot.outcome }}
           EXPLORER_SMOKE_OUTCOME: ${{ steps.explorer_smoke.outcome }}
         run: |
