@@ -90,3 +90,5 @@ After mandatory portable QA passes, the canonical Windows package workflow must 
 ### Важное дополнение: релизы, созданные самим GitHub Actions
 
 GitHub не запускает downstream workflows на события, вызванные стандартным `GITHUB_TOKEN`. Поэтому автоматизация README обязана иметь два пути запуска: `release.published`/`release.edited` для ручной публикации/редактирования и `workflow_run.completed` успешного `Windows desktop package` для релизов, созданных CI. При `workflow_run` получать актуальный опубликованный релиз через GitHub API, а не ожидать вложенный release payload. Не считать одну только подписку на событие `release` достаточной.
+
+- Дополнительно workflow сверяет блок README при каждом push в main и поддерживает ручной `workflow_dispatch`; эти пути самовосстановления используют latest published Release API. Автоматический коммит README помечается `[skip ci]`, чтобы не запускать повторную сборку.

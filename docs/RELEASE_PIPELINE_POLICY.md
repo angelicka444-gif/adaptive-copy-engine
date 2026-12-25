@@ -74,3 +74,6 @@ README на главной странице репозитория должен 
 ### Дополнение к разделу 8: release workflow использует GITHUB_TOKEN
 
 Публикация через `softprops/action-gh-release` с `GITHUB_TOKEN` не гарантирует запуск отдельного workflow на событии `release.published`, поскольку GitHub подавляет downstream workflow events, инициированные этим токеном. Поэтому `.github/workflows/release-readme.yml` дополнительно слушает `workflow_run.completed` канонического `Windows desktop package`. Только успешный package run вызывает синхронизацию; при failure/cancelled README не обновляется. При этом прямые `release.published` и `release.edited` остаются для ручных публикаций и изменений.
+
+
+Дополнительно updater проверяет актуальность блока при push в main и допускает ручной `workflow_dispatch`. Его собственный commit README содержит `[skip ci]`, чтобы не запускать packaging workflow повторно.
