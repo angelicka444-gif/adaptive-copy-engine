@@ -48,6 +48,7 @@
 - [Тестирование и критерии QA](TESTING.md)
 - [Дорожная карта](ROADMAP.md)
 - [Правила для агентов](AGENTS.md)
+- [Контекст проекта для агентов](AI_CONTEXT.md)
 - [Политика portable release pipeline](docs/RELEASE_PIPELINE_POLICY.md)
 - [Версионирование](VERSIONING.md)
 - [Changelog](CHANGELOG.md)

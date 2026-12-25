@@ -1,5 +1,7 @@
 # ACE — AI project context
 
+Repository: github.com/angelicka444-gif/adaptive-copy-engine
+
 ## Current product
 ACE is a Windows x64 desktop application written in stable Rust/Cargo. It has a Russian eframe/egui GUI, a separate CLI, file/tree CopyJob and Windows Explorer integration.
 
