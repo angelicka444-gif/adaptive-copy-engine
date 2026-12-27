@@ -590,7 +590,7 @@ jobs:
             "Registry::HKEY_CURRENT_USER/Software/Classes/Directory/Background/shell/ACE.Paste"
           )
           foreach ($key in $keys) {
-            if (!(Test-Path $key)) { throw "Installer did not register Explorer key: $key" }
+            if (!(Test-Path -LiteralPath $key)) { throw "Installer did not register Explorer key: $key" }
             if ((Get-ItemProperty -LiteralPath $key -Name "ACE.Owner" -ErrorAction Stop)."ACE.Owner" -ne "Adaptive Copy Engine") { throw "Explorer ownership marker missing: $key" }
           }
           # Reinstall into the same per-user directory to exercise upgrade behavior.
@@ -601,7 +601,7 @@ jobs:
           $remove = Start-Process -FilePath $uninstaller -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART") -Wait -PassThru
           if ($remove.ExitCode -ne 0) { throw "Uninstall failed: $($remove.ExitCode)" }
           foreach ($key in $keys) {
-            if (Test-Path (Join-Path $key "command")) { throw "Uninstall left an active ACE Explorer command behind: $key" }
+            if (Test-Path -LiteralPath "$key\\command") { throw "Uninstall left an active ACE Explorer command behind: $key" }
             $verb = Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue
             if ($null -ne $verb -and $verb.PSObject.Properties.Name -contains "MUIVerb") { throw "Uninstall left an active ACE Explorer verb behind: $key" }
           }
