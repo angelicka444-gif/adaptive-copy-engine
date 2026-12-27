@@ -37,7 +37,8 @@
 ## Скачать
 
 Откройте [последний GitHub Release](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/latest):
-- `ACE-GUI-…-win-x64.exe` — графическое приложение.
+- `ACE-Setup-…-win-x64.exe` — установщик для текущего пользователя Windows (основной вариант).
+- `ACE-GUI-…-win-x64.exe` — графическое приложение без установки.
 - `ACE-CLI-…-win-x64.exe` — консольная версия.
 - `ACE-Portable-…-win-x64.zip` — portable-комплект.
 
