@@ -4,8 +4,8 @@
 
 ## Продукт и поставка
 - ACE — Windows x64 desktop-приложение с русским GUI, CLI и интеграцией Windows Explorer.
-- Единственный формат распространения — portable ZIP и отдельные EXE в GitHub Releases.
-- Пользователь распаковывает архив и запускает приложение. Explorer-интеграция управляется из настроек ACE в HKCU.
+- Поставка: per-user Windows x64 Setup EXE с ярлыками, регистрацией Explorer и очисткой при удалении; portable ZIP и отдельные EXE остаются дополнительными вариантами.
+- Setup устанавливает приложение без повышения прав в LocalAppData\\Programs, регистрирует только принадлежащие ACE HKCU-команды через само приложение и удаляет их при деинсталляции.
 
 ## Код
 - Stable Rust/Cargo; GUI: src/bin/ace-gui.rs, CLI: src/bin/ace.rs.
@@ -14,6 +14,7 @@
 - Не заявлять защиту от TOCTOU или поддержку ОС без соответствующих тестов.
 
 ## Выпуск
+- Installer: installer/ACE.iss (Inno Setup); Windows workflow проверяет установку, повторную установку/обновление и удаление в тестовом профиле.
 - Канонический Windows workflow: .github/workflows/desktop-package.yml.
 - Обязательные gates: fmt, Clippy, Rust tests, Windows x64 build, PE audit и Explorer smoke.
 - GUI screenshot — отдельный артефакт из реально запущенного ACE.
