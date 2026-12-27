@@ -1,6 +1,7 @@
 # ACE — дорожная карта portable Windows Desktop
 
 ## Обязательный продукт
+- Per-user Windows x64 Setup EXE, ярлыки, Explorer registration, uninstall cleanup и безопасная upgrade/reinstall семантика.
 - Stable Rust/Cargo, безопасное копирование файлов и рекурсивных каталогов.
 - Русский GUI с очередью, прогрессом, отменой, конфликтами, ошибками и результатами по каждому файлу.
 - Drag-and-drop файлов и каталогов.
