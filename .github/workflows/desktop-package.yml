@@ -610,7 +610,7 @@ jobs:
 
       - name: Prepare portable ZIP and checksums
         id: prepare_release_assets
-        if: always() && steps.format.outcome == 'success' && steps.clippy.outcome == 'success' && steps.rust_tests.outcome == 'success' && steps.build_windows.outcome == 'success' && steps.pe_audit.outcome == 'success' && steps.explorer_smoke.outcome == 'success' && steps.installer.outcome == 'success'
+        if: always() && steps.format.outcome == 'success' && steps.clippy.outcome == 'success' && steps.rust_tests.outcome == 'success' && steps.build_windows.outcome == 'success' && steps.pe_audit.outcome == 'success' && steps.gui_screenshot.outcome == 'success' && steps.explorer_smoke.outcome == 'success' && steps.installer.outcome == 'success'
         shell: pwsh
         env:
           BUILD_OUTCOME: ${{ steps.build_windows.outcome }}
