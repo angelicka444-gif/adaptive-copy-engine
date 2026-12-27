@@ -21,13 +21,13 @@
 <!-- BEGIN AUTO-RELEASE -->
 ## Последний релиз
 
-**[ACE v1.0.1](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/tag/v1.0.1)** · релиз · опубликован 2026-12-24
+**[ACE v1.0.2](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/tag/v1.0.2)** · релиз · опубликован 2026-12-27
 
-- [ACE-CLI-1.0.1-win-x64.exe](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.1/ACE-CLI-1.0.1-win-x64.exe) (0.29 MiB)
-- [ACE-GUI-1.0.1-win-x64.exe](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.1/ACE-GUI-1.0.1-win-x64.exe) (12.54 MiB)
-- [ACE-Portable-1.0.1-win-x64.zip](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.1/ACE-Portable-1.0.1-win-x64.zip) (5.47 MiB)
-- [RELEASE-QA.txt](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.1/RELEASE-QA.txt) (0.00 MiB)
-- [SHA256SUMS.txt](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.1/SHA256SUMS.txt) (0.00 MiB)
+- [ACE-CLI-1.0.2-win-x64.exe](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.2/ACE-CLI-1.0.2-win-x64.exe) (0.29 MiB)
+- [ACE-GUI-1.0.2-win-x64.exe](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.2/ACE-GUI-1.0.2-win-x64.exe) (12.54 MiB)
+- [ACE-Portable-1.0.2-win-x64.zip](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.2/ACE-Portable-1.0.2-win-x64.zip) (5.47 MiB)
+- [RELEASE-QA.txt](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.2/RELEASE-QA.txt) (0.00 MiB)
+- [SHA256SUMS.txt](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.2/SHA256SUMS.txt) (0.00 MiB)
 
 [Все релизы](https://github.com/angelicka444-gif/adaptive-copy-engine/releases)
 
