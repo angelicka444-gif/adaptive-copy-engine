@@ -3,7 +3,7 @@
 - Completed Windows x64 Release build, Rust formatting, Clippy and test gates.
 - Verified PE resources and GUI/console subsystem selection.
 - Captured a real Windows GUI screenshot and smoke-tested portable Explorer integration.
-- Published portable ZIP, standalone GUI and CLI executables, QA report and SHA-256 checksums.
+- Prepared the portable ZIP, standalone GUI and CLI executables, QA report and SHA-256 checksums; official publication follows the merge to `main`.
 - Reduced repeated per-file planning overhead in batch copy by reusing the worker's planned buffer budget.
 
 ## 2026-12-25 — Portable-only distribution
