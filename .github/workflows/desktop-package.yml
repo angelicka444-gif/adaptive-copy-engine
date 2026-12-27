@@ -329,8 +329,20 @@ jobs:
           )
           # Exercise the actual GUI registry-management implementation: register,
           # status, remove, status, re-register, status. GUI exe has no console.
-          & $gui --integration-self-test
-          if ($LASTEXITCODE -ne 0) { throw "GUI Explorer integration lifecycle self-test failed: $LASTEXITCODE" }
+          # A GUI-subsystem executable does not reliably populate PowerShell's
+          # $LASTEXITCODE. Start it as a process and inspect its native ExitCode.
+          $lifecycleInfo = [System.Diagnostics.ProcessStartInfo]::new()
+          $lifecycleInfo.FileName = $gui
+          $lifecycleInfo.UseShellExecute = $false
+          [void]$lifecycleInfo.ArgumentList.Add("--integration-self-test")
+          $lifecycleProcess = [System.Diagnostics.Process]::Start($lifecycleInfo)
+          if (!$lifecycleProcess.WaitForExit(30000)) {
+            Stop-Process -Id $lifecycleProcess.Id -Force -ErrorAction SilentlyContinue
+            throw "GUI Explorer integration lifecycle self-test timed out after 30 seconds"
+          }
+          if ($lifecycleProcess.ExitCode -ne 0) {
+            throw "GUI Explorer integration lifecycle self-test failed with native exit code $($lifecycleProcess.ExitCode)"
+          }
 
           $commandKey = "Registry::HKEY_CURRENT_USER\Software\Classes\*\shell\ACE.Copy\command"
           $command = (Get-Item -LiteralPath $commandKey).GetValue("")
@@ -632,6 +644,7 @@ jobs:
           CLIPPY_OUTCOME: ${{ steps.clippy.outcome }}
           RUST_TESTS_OUTCOME: ${{ steps.rust_tests.outcome }}
           PE_AUDIT_OUTCOME: ${{ steps.pe_audit.outcome }}
+          EXPLORER_SMOKE_OUTCOME: ${{ steps.explorer_smoke.outcome }}
         run: |
           $required = @{
             "Windows build" = $env:BUILD_OUTCOME

@@ -1,3 +1,11 @@
+## v1.0.2 — Portable Windows release (2026-12-27)
+
+- Completed Windows x64 Release build, Rust formatting, Clippy and test gates.
+- Verified PE resources and GUI/console subsystem selection.
+- Captured a real Windows GUI screenshot and smoke-tested portable Explorer integration.
+- Prepared the portable ZIP, standalone GUI and CLI executables, QA report and SHA-256 checksums; official publication follows the merge to `main`.
+- Reduced repeated per-file planning overhead in batch copy by reusing the worker's planned buffer budget.
+
 ## 2026-12-25 — Portable-only distribution
 - Standardized ACE delivery on portable Windows x64 binaries and ZIP.
 - Kept Explorer integration as an in-app, per-user feature.
@@ -16,7 +24,6 @@
 - Applied the same clamp to invalid-workload fallback.
 - Added regression coverage; 16/16 assertions pass under GCC Release, Clang Release and GCC ASan+UBSan on Linux.
 
-
 ## 2026-12-07 — Initial workload scanner increment
 - Added ScanWorkload and WorkloadAccumulator in C++17.
 - Added deterministic tests for recursive/non-recursive enumeration, exact byte/file counts, inclusive size thresholds, invalid threshold ordering, missing root, overflow without corrupting the prior summary, and symlink-cycle avoidance.
@@ -25,15 +32,13 @@
 - The full repository CMake build was not executed in this environment. No Windows, access-denied ACL, disappearing-file race, or physical-device tests were performed.
 - Not a product release; no licence decision was made.
 
-
 ## 2026-12-07 — Independent QA audit
 - Audited the published scanner implementation, root CMake registration, test cases, status docs and Git history.
 - Opened issue #1 for exact-root build validation and deterministic iterator/access/race failure testing.
-- Added docs/QA_HANDOFF_2026-12-07.md with the verified HEAD, source blob SHAs, limitations, current Windows baseline and next-session acceptance criteria.
+- Added docs/QA_HANDOFF_2026-12-07.md with the verified HEAD, source blob SHAs, current Windows baseline and next-session acceptance criteria.
 - Corrected PROJECT_STATUS.md: scanner is implemented; prior standalone harness results are not a full root-project build. The current environment could not resolve github.com for a local clone, so no build was claimed.
 - GitHub Actions Repository integrity run 47749369408 passed; no compile/test workflow result was found for audited HEAD.
 - No source code was changed, no binary/release/tag was produced, and no Windows/Shell/physical-device test was performed.
-
 
 ## v1.0.1 — Release candidate (2026-12-24; QA pending)
 
