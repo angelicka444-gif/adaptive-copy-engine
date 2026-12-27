@@ -11,7 +11,8 @@
 - **CLI:** отдельный консольный исполняемый файл `ace.exe`.
 - **Движок:** библиотека Rust с CopyJob, сканированием и ограниченным параллельным копированием.
 - **Windows Explorer:** контекстные команды для выбранных файлов/папок и вставки в каталог; интеграцией управляют из настроек ACE. Windows workflow проверяет реальные shell verbs и file-drop clipboard.
-- **Доставка:** portable GUI/CLI EXE и ZIP.
+- **Установка:** per-user Windows x64 Setup EXE с ярлыками, Explorer registration и очисткой при удалении.
+- **Дополнительно:** portable GUI/CLI EXE и ZIP.
 
 Распакуйте portable ZIP в удобную папку и запускайте ace-gui.exe. Интеграция Explorer использует per-user настройки ACE.
 
