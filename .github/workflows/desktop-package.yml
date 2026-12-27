@@ -644,6 +644,7 @@ jobs:
           CLIPPY_OUTCOME: ${{ steps.clippy.outcome }}
           RUST_TESTS_OUTCOME: ${{ steps.rust_tests.outcome }}
           PE_AUDIT_OUTCOME: ${{ steps.pe_audit.outcome }}
+          EXPLORER_SMOKE_OUTCOME: ${{ steps.explorer_smoke.outcome }}
         run: |
           $required = @{
             "Windows build" = $env:BUILD_OUTCOME
