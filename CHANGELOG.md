@@ -1,3 +1,11 @@
+# Changelog
+
+## [1.0.3] — 2026-12-27
+- Добавлен per-user Windows x64 Setup EXE на Inno Setup.
+- Установка создаёт ярлыки и регистрирует принадлежащие ACE команды Explorer через приложение.
+- Деинсталляция удаляет только активные ACE-команды; чужие записи реестра не затрагиваются.
+- Windows CI проверяет установку, повторную установку и очистку при удалении.
+
 ## v1.0.2 — Portable Windows release (2026-12-27)
 
 - Completed Windows x64 Release build, Rust formatting, Clippy and test gates.
