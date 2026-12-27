@@ -1302,15 +1302,17 @@ fn main() -> eframe::Result {
     #[cfg(windows)]
     if let Some(mode) = std::env::args_os().nth(1) {
         let result = match mode.to_string_lossy().as_ref() {
-            "--install-explorer" => install_explorer_integration(),
-            "--remove-explorer" => remove_explorer_integration(),
-            _ => return run_gui(),
+            "--install-explorer" => Some(install_explorer_integration()),
+            "--remove-explorer" => Some(remove_explorer_integration()),
+            _ => None,
         };
-        if let Err(error) = result {
-            eprintln!("{error}");
-            std::process::exit(11);
+        if let Some(result) = result {
+            if let Err(error) = result {
+                eprintln!("{error}");
+                std::process::exit(11);
+            }
+            return Ok(());
         }
-        return Ok(());
     }
 
     #[cfg(windows)]
