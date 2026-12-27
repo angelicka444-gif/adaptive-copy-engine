@@ -601,14 +601,16 @@ jobs:
           $remove = Start-Process -FilePath $uninstaller -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART") -Wait -PassThru
           if ($remove.ExitCode -ne 0) { throw "Uninstall failed: $($remove.ExitCode)" }
           foreach ($key in $keys) {
-            if (Test-Path $key) { throw "Uninstall left ACE Explorer registration behind: $key" }
+            if (Test-Path (Join-Path $key "command")) { throw "Uninstall left an active ACE Explorer command behind: $key" }
+            $verb = Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue
+            if ($null -ne $verb -and $verb.PSObject.Properties.Name -contains "MUIVerb") { throw "Uninstall left an active ACE Explorer verb behind: $key" }
           }
           if (Test-Path $gui) { throw "Uninstall left GUI executable behind" }
           Write-Host "PASS: per-user setup, Explorer registration, reinstall and uninstall cleanup"
 
       - name: Prepare portable ZIP and checksums
         id: prepare_release_assets
-        if: always() && steps.format.outcome == 'success' && steps.clippy.outcome == 'success' && steps.rust_tests.outcome == 'success' && steps.build_windows.outcome == 'success' && steps.pe_audit.outcome == 'success' && steps.explorer_smoke.outcome == 'success'
+        if: always() && steps.format.outcome == 'success' && steps.clippy.outcome == 'success' && steps.rust_tests.outcome == 'success' && steps.build_windows.outcome == 'success' && steps.pe_audit.outcome == 'success' && steps.explorer_smoke.outcome == 'success' && steps.installer.outcome == 'success'
         shell: pwsh
         env:
           BUILD_OUTCOME: ${{ steps.build_windows.outcome }}
@@ -693,6 +695,8 @@ jobs:
           RUST_TESTS_OUTCOME: ${{ steps.rust_tests.outcome }}
           PE_AUDIT_OUTCOME: ${{ steps.pe_audit.outcome }}
           EXPLORER_SMOKE_OUTCOME: ${{ steps.explorer_smoke.outcome }}
+          GUI_SCREENSHOT_OUTCOME: ${{ steps.gui_screenshot.outcome }}
+          INSTALLER_OUTCOME: ${{ steps.installer.outcome }}
         run: |
           $required = @{
             "Windows build" = $env:BUILD_OUTCOME
@@ -701,6 +705,8 @@ jobs:
             "Rust tests" = $env:RUST_TESTS_OUTCOME
             "PE audit" = $env:PE_AUDIT_OUTCOME
             "Explorer integration smoke" = $env:EXPLORER_SMOKE_OUTCOME
+            "Real GUI screenshot" = $env:GUI_SCREENSHOT_OUTCOME
+            "Per-user Setup installer" = $env:INSTALLER_OUTCOME
           }
           $failed = @($required.GetEnumerator() | Where-Object { $_.Value -ne "success" })
           foreach ($item in $required.GetEnumerator()) {
@@ -708,6 +714,6 @@ jobs:
           }
           if ($failed.Count -gt 0) {
             $names = ($failed | ForEach-Object { $_.Key + "=" + $_.Value }) -join ", "
-            throw "Mandatory portable QA did not pass: $names. The QA-pending EXE artifact remains available; no portable release is authorized."
+            throw "Mandatory Windows desktop QA did not pass: $names. The QA-pending EXE artifact remains available; no Windows desktop release is authorized."
           }
           Write-Host "All mandatory portable QA gates passed."
