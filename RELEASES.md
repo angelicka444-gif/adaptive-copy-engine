@@ -1,13 +1,17 @@
 # История выпусков ACE
 
+## v1.0.2
+Опубликованный GitHub Release от 2026-12-27. Содержит GUI EXE, CLI EXE, portable ZIP, QA report и SHA-256; Setup EXE в этой версии отсутствует:
+https://github.com/angelicka444-gif/adaptive-copy-engine/releases/tag/v1.0.2
+
 ## v1.0.1
 Опубликованный GitHub Release. Состав и ссылки на фактические assets находятся на странице релиза:
 https://github.com/angelicka444-gif/adaptive-copy-engine/releases/tag/v1.0.1
 
 ## Текущая политика
-Будущие версии распространяются только portable: GUI EXE, CLI EXE, portable ZIP, RELEASE-QA.txt и SHA256SUMS.txt.
+Основной способ поставки — per-user Windows x64 Setup EXE. Дополнительно могут публиковаться portable GUI/CLI EXE и ZIP. Каждый релиз содержит инструкции, RELEASE-QA.txt и SHA256SUMS.txt.
 
-QA-pending artifacts не считаются релизом. Для официального релиза обязательны успешные portable QA gates и проверка скачиваемых assets.
+QA-pending artifacts не считаются релизом. Для официального релиза обязательны успешные Windows build, installer install/reinstall/uninstall smoke, Explorer smoke, GUI screenshot, Rust quality gates и проверка скачиваемых assets.
 
 
 ## v1.0.3 (подготовка)
