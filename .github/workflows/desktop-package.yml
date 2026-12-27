@@ -602,7 +602,7 @@ jobs:
           $remove = Start-Process -FilePath $uninstaller -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART") -Wait -PassThru
           if ($remove.ExitCode -ne 0) { throw "Uninstall failed: $($remove.ExitCode)" }
           foreach ($key in $keys) {
-            if (Test-Path -LiteralPath "$key\\command") { throw "Uninstall left an active ACE Explorer command behind: $key" }
+            if (Test-Path -LiteralPath ($key + "\command")) { throw "Uninstall left an active ACE Explorer command behind: $key" }
             $verb = Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue
             if ($null -ne $verb -and $verb.PSObject.Properties.Name -contains "MUIVerb") { throw "Uninstall left an active ACE Explorer verb behind: $key" }
           }
