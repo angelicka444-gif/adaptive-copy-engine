@@ -449,10 +449,22 @@ where
             name: temp_name.clone(),
         };
 
-        let planned_size = planned_buffer_size(initial_length);
-        let buffer_size = buffer_limit_bytes
-            .map(|limit| planned_size.min(limit.max(64 * 1024)))
-            .unwrap_or(planned_size);
+        // Batch execution already measured host resources and divided its
+        // memory budget between workers. Re-querying sysinfo and rebuilding a
+        // StrategyPlanner plan for every file adds avoidable overhead to
+        // many-small-files workloads. Reuse that worker budget directly.
+        let buffer_size = match buffer_limit_bytes {
+            Some(limit) => {
+                let size_target = initial_length
+                    .div_ceil(64)
+                    .clamp(64 * 1024, COPY_BUFFER_BYTES as u64);
+                usize::try_from(size_target)
+                    .unwrap_or(64 * 1024)
+                    .min(limit.max(64 * 1024))
+                    .clamp(64 * 1024, COPY_BUFFER_BYTES)
+            }
+            None => planned_buffer_size(initial_length),
+        };
         let mut buffer = vec![0_u8; buffer_size];
         let mut bytes_copied = 0_u64;
         loop {
