@@ -1596,6 +1596,82 @@ fn main() -> eframe::Result {
     #[cfg(windows)]
     if std::env::args_os()
         .nth(1)
+        .is_some_and(|arg| arg == "--probe-alt-v-execute")
+    {
+        let Some(destination) = std::env::args_os().nth(2) else {
+            std::process::exit(6);
+        };
+        let Some(report_path) = std::env::args_os().nth(3) else {
+            std::process::exit(6);
+        };
+
+        let mut app = AceApp::default();
+        let settings = HotkeySettings::default();
+        app.hotkey_settings = settings.clone();
+        app.hotkey_runtime = Some(HotkeyRuntime::start(settings));
+        app.destination_dir = PathBuf::from(destination).display().to_string();
+
+        let registration_deadline = std::time::Instant::now() + Duration::from_secs(3);
+        while !app.hotkey_status.contains("зарегистрировано 2")
+            && std::time::Instant::now() < registration_deadline
+        {
+            app.poll_hotkeys();
+            thread::sleep(Duration::from_millis(10));
+        }
+        if !app.hotkey_status.contains("зарегистрировано 2") {
+            let diagnostic = format!(
+                "Alt+V hotkey registration failed: {}",
+                app.hotkey_status
+            );
+            let _ = std::fs::write(&report_path, diagnostic);
+            std::process::exit(8);
+        }
+
+        hotkeys::inject_default_alt_v();
+        let start_deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while !app.running && std::time::Instant::now() < start_deadline {
+            app.poll_hotkeys();
+            thread::sleep(Duration::from_millis(10));
+        }
+        if !app.running {
+            let diagnostic = format!(
+                "Alt+V did not start the copy queue. Status: {}; Hotkey status: {}",
+                app.status, app.hotkey_status
+            );
+            let _ = std::fs::write(&report_path, diagnostic);
+            std::process::exit(8);
+        }
+
+        let copy_deadline = std::time::Instant::now() + Duration::from_secs(30);
+        while app.running && std::time::Instant::now() < copy_deadline {
+            app.poll_worker();
+            thread::sleep(Duration::from_millis(10));
+        }
+        if app.running {
+            if let Some(cancel) = &app.cancel_flag {
+                cancel.store(true, Ordering::Release);
+            }
+            let cleanup_deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while app.running && std::time::Instant::now() < cleanup_deadline {
+                app.poll_worker();
+                thread::sleep(Duration::from_millis(10));
+            }
+            let _ = std::fs::write(
+                &report_path,
+                "Alt+V started copy, but the operation did not finish within 30 seconds.",
+            );
+            std::process::exit(9);
+        }
+
+        if std::fs::write(&report_path, app.completed.join("\n")).is_err() {
+            std::process::exit(7);
+        }
+        return Ok(());
+    }
+
+    #[cfg(windows)]
+    if std::env::args_os()
+        .nth(1)
         .is_some_and(|arg| arg == "--probe-alt-v")
     {
         let Some(output_path) = std::env::args_os().nth(2) else {

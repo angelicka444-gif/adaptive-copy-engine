@@ -83,3 +83,5 @@ Hosted Windows CI доказывает поведение только на runn
 - Assert that the PasteResult contains both the exact selected file path and directory path from CF_HDROP. A clipboard-only read probe is not sufficient for this acceptance test.
 
 - The capture script itself sets the stress window to 576×520 outer pixels; screenshot width must be at least 540 px and height at least 450 px. Do not silently resize the stress capture back to the standard wide window.
+
+- The full Alt+V smoke must use the GUI event handler itself: PasteResult adds the clipboard paths to the queue and starts the copy. Verify a separate destination receives the selected file and nested directory with identical contents.

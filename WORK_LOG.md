@@ -69,3 +69,8 @@
 - The Windows screenshot helper previously resized the stress window back to 920×640, overriding the compact initial window size. It now forces a 576×520 outer window (about 560 px client width).
 - Updated screenshot validity bounds to 540×450 so the narrow-window capture is accepted without weakening the minimum supported client size.
 - The Alt+V smoke helper now includes the probe's output-file diagnostic in its failure message.
+
+## 2026-12-28 — Alt+V full GUI execution smoke
+- Added a Windows probe that starts the actual AceApp hotkey runtime, waits for both default hotkeys to register, injects Alt+V, and then polls the same GUI event handler used during normal operation.
+- The probe requires the PasteResult event to auto-start CopyJob, waits for the queue to finish, and writes the result report.
+- Windows smoke verifies that the Alt+V-selected file and nested directory are copied to a dedicated destination and that both contents are unchanged.

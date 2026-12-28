@@ -476,13 +476,20 @@ jobs:
           if ($clipboardText -notmatch [regex]::Escape($sampleFile)) { throw "CF_HDROP did not return selected file path" }
           if ($clipboardText -notmatch [regex]::Escape($sourceDir)) { throw "CF_HDROP did not return selected directory path" }
 
-          Write-Host "Running real Alt+V RegisterHotKey + CF_HDROP probe"
-          $altVOutput = Join-Path $testRoot "alt-v-hotkey-paths.txt"
-          Invoke-AceGuiProbe @("--probe-alt-v", $altVOutput) "Alt+V global hotkey/CF_HDROP probe"
-          if (!(Test-Path $altVOutput)) { throw "Alt+V hotkey probe did not create its result file" }
+          Write-Host "Running full Alt+V -> GUI queue -> automatic CopyJob probe"
+          $altVDestination = Join-Path $testRoot "Alt V Destination"
+          New-Item -ItemType Directory -Force $altVDestination | Out-Null
+          $altVOutput = Join-Path $testRoot "alt-v-hotkey-copy-report.txt"
+          Invoke-AceGuiProbe @("--probe-alt-v-execute", $altVDestination, $altVOutput) "Alt+V global hotkey and automatic copy probe"
+          if (!(Test-Path $altVOutput)) { throw "Alt+V hotkey copy probe did not create its report" }
           $altVText = Get-Content -LiteralPath $altVOutput -Raw
-          if ($altVText -notmatch [regex]::Escape($sampleFile)) { throw "Alt+V did not return the selected file path" }
-          if ($altVText -notmatch [regex]::Escape($sourceDir)) { throw "Alt+V did not return the selected directory path" }
+          $altVCopiedFile = Join-Path $altVDestination "selected file.txt"
+          $altVCopiedNestedFile = Join-Path $altVDestination "Selected Folder/nested file.txt"
+          if (!(Test-Path -LiteralPath $altVCopiedFile -PathType Leaf)) { throw "Alt+V did not automatically copy the selected file" }
+          if (!(Test-Path -LiteralPath $altVCopiedNestedFile -PathType Leaf)) { throw "Alt+V did not automatically copy the selected directory tree" }
+          if ((Get-Content -LiteralPath $altVCopiedFile -Raw).Trim() -ne "ACE Explorer argument test") { throw "Alt+V changed the selected file contents" }
+          if ((Get-Content -LiteralPath $altVCopiedNestedFile -Raw).Trim() -ne "folder payload") { throw "Alt+V changed nested file contents" }
+          if ($altVText -notmatch "Итог:") { throw "Alt+V copy did not report a completed queue: $altVText" }
 
           Write-Host "Running folder-background paste probe"
           $pasteOutput = Join-Path $testRoot "paste-here-result.txt"

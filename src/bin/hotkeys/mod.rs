@@ -242,8 +242,6 @@ impl Drop for HotkeyRuntime {
 /// Runs the real global Alt+V registration and event path against the current
 /// CF_HDROP clipboard. Used by the Windows release smoke test.
 pub fn probe_alt_v_with_clipboard() -> Result<Vec<PathBuf>, String> {
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::keybd_event;
-
     let runtime = HotkeyRuntime::start(HotkeySettings::default());
     let registration_deadline = Instant::now() + Duration::from_secs(3);
     let mut registered = false;
@@ -269,12 +267,7 @@ pub fn probe_alt_v_with_clipboard() -> Result<Vec<PathBuf>, String> {
 
     // Inject the exact default chord after registration. The hotkey thread
     // waits for key release before reading CF_HDROP, just as it does at runtime.
-    unsafe {
-        keybd_event(0x12, 0, 0, 0); // Alt down
-        keybd_event(0x56, 0, 0, 0); // V down
-        keybd_event(0x56, 0, 0x0002, 0); // V up
-        keybd_event(0x12, 0, 0x0002, 0); // Alt up
-    }
+    inject_default_alt_v();
 
     let dispatch_deadline = Instant::now() + Duration::from_secs(4);
     while Instant::now() < dispatch_deadline {
@@ -294,6 +287,17 @@ pub fn probe_alt_v_with_clipboard() -> Result<Vec<PathBuf>, String> {
     }
 
     Err("Alt+V was registered but did not dispatch a PasteResult event.".to_owned())
+}
+
+#[cfg(windows)]
+pub fn inject_default_alt_v() {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::keybd_event;
+    unsafe {
+        keybd_event(0x12, 0, 0, 0); // Alt down
+        keybd_event(0x56, 0, 0, 0); // V down
+        keybd_event(0x56, 0, 0x0002, 0); // V up
+        keybd_event(0x12, 0, 0x0002, 0); // Alt up
+    }
 }
 
 #[cfg(windows)]
