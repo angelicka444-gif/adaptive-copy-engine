@@ -27,11 +27,3 @@ cargo build --release --bins
 
 Hosted Windows CI доказывает поведение только на runner. Он не подтверждает runtime совместимость физических Windows 10 22H2/Windows 11 устройств.
 
-
-## Per-user Setup acceptance
-- Setup EXE is x64-only and installs under the current user's LocalAppData without elevation.
-- Start Menu shortcut is created; optional desktop shortcut follows the selected task.
-- Setup invokes ACE's ownership-aware Explorer registration command.
-- Reinstall/upgrade to the same AppId and directory succeeds without duplicating or overwriting foreign registry entries.
-- Uninstall removes only active ACE-owned shell commands and installed files/shortcuts.
-- Verify Setup EXE is present in the official Release and its hash is listed in SHA256SUMS.txt.
