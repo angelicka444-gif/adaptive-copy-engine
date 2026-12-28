@@ -552,20 +552,18 @@ fn read_file_drop_clipboard() -> Result<Vec<PathBuf>, String> {
 
 impl AceApp {
     fn new() -> Self {
+        let mut app = Self::default();
+        app.status = "Добавьте файлы или перетащите их в окно ACE.".to_owned();
+
         #[cfg(windows)]
-        let hotkey_settings = HotkeySettings::load();
-        #[cfg(windows)]
-        let hotkey_runtime = Some(HotkeyRuntime::start(hotkey_settings.clone()));
-        Self {
-            status: "Добавьте файлы или перетащите их в окно ACE.".to_owned(),
-            #[cfg(windows)]
-            hotkey_settings,
-            #[cfg(windows)]
-            hotkey_runtime,
-            #[cfg(windows)]
-            hotkey_status: "Запуск регистрации горячих клавиш…".to_owned(),
-            ..Self::default()
+        {
+            let hotkey_settings = HotkeySettings::load();
+            app.hotkey_runtime = Some(HotkeyRuntime::start(hotkey_settings.clone()));
+            app.hotkey_settings = hotkey_settings;
+            app.hotkey_status = "Запуск регистрации горячих клавиш…".to_owned();
         }
+
+        app
     }
 
     fn refresh_integration_status(&mut self) {
