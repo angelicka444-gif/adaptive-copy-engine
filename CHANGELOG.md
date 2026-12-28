@@ -77,3 +77,8 @@ QA этого исходного изменения должен быть под
 - Added file-backed clipboard diagnostics for GUI-subsystem smoke tests.
 - Centralized product versioning in Cargo.toml; setup, portable archive and release tags are derived from that value.
 - Full Windows QA is pending; this entry is not a claim that the release passed.
+
+## GUI layout follow-up — v1.0.5
+- Убрана горизонтальная прокрутка главной страницы: длинные подписи в настройках, интеграции Explorer, плане копирования, путях и результатах переносятся по строкам.
+- Очередь и выполнение/результаты разложены вертикально на полноширинные секции, чтобы содержимое не сжималось в две узкие колонки и не выталкивало элементы за пределы окна.
+- Заголовок и управляющие элементы размещены отдельными строками; длинные результаты остаются доступны через вертикальную прокрутку.

@@ -52,3 +52,8 @@
 - Added a completed-task counter to the live executor telemetry. It advances as each file copy attempt finishes, including per-file failures, and is delivered to the GUI immediately.
 - The GUI consumes the monotonic counter without double-counting the summary outcome events; this makes the queue-wide progress bar move during execution, including for zero-byte files.
 - Extended the executor observer test to assert intermediate completed-task updates and the final total.
+
+## 2026-12-28 — remove horizontal GUI overflow
+- Inspected the hosted GUI stress screenshot: the previous two-axis scroll area exposed a horizontal scrollbar and the long settings hint was clipped to the right.
+- Changed the main viewport to vertical-only scrolling, stacked the queue and execution/results sections as full-width cards, and added wrapping labels for long settings, Explorer status, paths, planner details and results.
+- Split the header into title and control rows so the settings/status buttons do not force the title line wider than the client area.

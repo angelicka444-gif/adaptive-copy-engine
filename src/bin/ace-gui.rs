@@ -970,24 +970,25 @@ impl eframe::App for AceApp {
                     .inner_margin(egui::Margin::same(18)),
             )
             .show(ui, |ui| {
-                egui::ScrollArea::both()
+                egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.label(
-                            egui::RichText::new("ACE")
-                                .size(27.0)
-                                .strong()
-                                .color(egui::Color32::WHITE),
-                        );
-                        ui.label(
-                            egui::RichText::new(format!("Adaptive Copy Engine  /  Копирование файлов  ·  v{}", env!("CARGO_PKG_VERSION")))
-                                .size(12.5)
-                                .color(muted),
-                        );
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.vertical(|ui| {
+                    ui.label(
+                        egui::RichText::new("ACE")
+                            .size(27.0)
+                            .strong()
+                            .color(egui::Color32::WHITE),
+                    );
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "Adaptive Copy Engine  /  Копирование файлов  ·  v{}",
+                            env!("CARGO_PKG_VERSION")
+                        ))
+                        .size(12.5)
+                        .color(muted),
+                    );
+                    ui.horizontal(|ui| {
                         let (label, color) = if self.running {
                             ("В РАБОТЕ", accent)
                         } else {
@@ -1002,8 +1003,14 @@ impl eframe::App for AceApp {
                                     egui::RichText::new(label).size(10.5).strong().color(color),
                                 );
                             });
-
-                        if ui.button(if self.show_settings { "Закрыть настройки" } else { "Настройки" }).clicked() {
+                        if ui
+                            .button(if self.show_settings {
+                                "Закрыть настройки"
+                            } else {
+                                "Настройки"
+                            })
+                            .clicked()
+                        {
                             self.show_settings = !self.show_settings;
                             self.refresh_integration_status();
                         }
@@ -1019,7 +1026,7 @@ impl eframe::App for AceApp {
                         .inner_margin(egui::Margin::same(14))
                         .show(ui, |ui| {
                             ui.label(egui::RichText::new("ГЛОБАЛЬНЫЕ ГОРЯЧИЕ КЛАВИШИ").strong().color(accent));
-                            ui.label(egui::RichText::new(&self.hotkey_status).size(10.5).color(muted));
+                            ui.add(egui::Label::new(egui::RichText::new(&self.hotkey_status).size(10.5).color(muted)).wrap());
                             let mut changed = false;
                             changed |= ui.checkbox(&mut self.hotkey_settings.intercept_ctrl, "Использовать Ctrl+C / Ctrl+V в ACE (выключено по умолчанию)").changed();
                             changed |= ui.checkbox(&mut self.hotkey_settings.custom_enabled, "Включить пользовательские сочетания (включено по умолчанию)").changed();
@@ -1029,7 +1036,7 @@ impl eframe::App for AceApp {
                                 ui.label("Вставить:");
                                 changed |= ui.add(egui::TextEdit::singleline(&mut self.hotkey_settings.paste_key).desired_width(112.0).char_limit(24)).changed();
                             });
-                            ui.label(egui::RichText::new("Поддерживаются Ctrl, Alt, Shift или Win вместе с буквой, цифрой либо F1–F24. По умолчанию: Alt+C и Alt+V. Старые настройки C/V автоматически преобразуются в Alt+C/Alt+V. При конфликте сочетание не регистрируется; обычные Ctrl+C/Ctrl+V передаются Windows, когда в буфере нет списка файлов.").size(10.0).color(muted));
+                            ui.add(egui::Label::new(egui::RichText::new("Поддерживаются Ctrl, Alt, Shift или Win вместе с буквой, цифрой либо F1–F24. По умолчанию: Alt+C и Alt+V. Старые настройки C/V автоматически преобразуются в Alt+C/Alt+V. При конфликте сочетание не регистрируется; обычные Ctrl+C/Ctrl+V передаются Windows, когда в буфере нет списка файлов.").size(10.0).color(muted)).wrap());
                             if changed {
                                 self.apply_hotkey_settings();
                             }
@@ -1044,9 +1051,9 @@ impl eframe::App for AceApp {
                         .inner_margin(egui::Margin::same(14))
                         .show(ui, |ui| {
                             ui.label(egui::RichText::new("ИНТЕГРАЦИЯ WINDOWS EXPLORER").strong().color(accent));
-                            ui.label(egui::RichText::new(&self.integration_status).size(11.5));
+                            ui.add(egui::Label::new(egui::RichText::new(&self.integration_status).size(11.5)).wrap());
                             if !self.integration_message.is_empty() {
-                                ui.label(egui::RichText::new(&self.integration_message).size(10.5).color(muted));
+                                ui.add(egui::Label::new(egui::RichText::new(&self.integration_message).size(10.5).color(muted)).wrap());
                             }
                             ui.horizontal(|ui| {
                                 let add = ui.add_enabled(!self.running, egui::Button::new("Добавить интеграцию"));
@@ -1081,9 +1088,9 @@ impl eframe::App for AceApp {
                                     }
                                 }
                             });
-                            ui.label(egui::RichText::new(
+                            ui.add(egui::Label::new(egui::RichText::new(
                                 "Регистрация выполняется только для текущего пользователя Windows и не требует прав администратора."
-                            ).size(10.0).color(muted));
+                            ).size(10.0).color(muted)).wrap());
                         });
                     ui.add_space(12.0);
                 }
@@ -1175,8 +1182,8 @@ impl eframe::App for AceApp {
                 ui.add_space(14.0);
 
                 let mut remove_queue_item = None;
-                ui.columns(2, |columns| {
-                    columns[0].vertical(|ui| {
+                ui.vertical(|ui| {
+                    ui.vertical(|ui| {
                         ui.horizontal(|ui| {
                             ui.label(
                                 egui::RichText::new(format!("Очередь  ·  {}", self.files.len()))
@@ -1234,12 +1241,12 @@ impl eframe::App for AceApp {
                                                         .monospace()
                                                         .color(accent),
                                                     );
-                                                    ui.label(
+                                                    ui.add(egui::Label::new(
                                                         path.file_name()
                                                             .unwrap_or_default()
                                                             .to_string_lossy()
                                                             .to_string(),
-                                                    );
+                                                    ).wrap());
                                                     if ui.add_enabled(!self.running, egui::Button::new("×"))
                                                         .on_hover_text("Убрать из очереди")
                                                         .clicked()
@@ -1247,7 +1254,7 @@ impl eframe::App for AceApp {
                                                         remove_queue_item = Some(index);
                                                     }
                                                 });
-                                                ui.label(
+                                                ui.add(egui::Label::new(
                                                     egui::RichText::new(
                                                         path.parent()
                                                             .unwrap_or(path)
@@ -1256,7 +1263,7 @@ impl eframe::App for AceApp {
                                                     )
                                                     .size(10.0)
                                                     .color(muted),
-                                                );
+                                                ).wrap());
                                                 ui.separator();
                                             }
                                         }
@@ -1264,7 +1271,7 @@ impl eframe::App for AceApp {
                             });
                     });
 
-                    columns[1].vertical(|ui| {
+                    ui.vertical(|ui| {
                         ui.label(egui::RichText::new("Выполнение").size(15.0).strong());
                         egui::Frame::new()
                             .fill(surface)
@@ -1280,7 +1287,7 @@ impl eframe::App for AceApp {
                                             .color(accent),
                                     );
                                     ui.add_space(5.0);
-                                    ui.label(self.current_file.as_ref().map_or_else(
+                                    ui.add(egui::Label::new(self.current_file.as_ref().map_or_else(
                                         || "Подготовка…".to_owned(),
                                         |path| {
                                             path.file_name()
@@ -1288,7 +1295,7 @@ impl eframe::App for AceApp {
                                                 .to_string_lossy()
                                                 .to_string()
                                         },
-                                    ));
+                                    )).wrap());
                                     let fraction = if self.current_total == 0 {
                                         0.0
                                     } else {
@@ -1320,21 +1327,21 @@ impl eframe::App for AceApp {
                                         plan.file_count,
                                         format_bytes(plan.total_bytes)
                                     )).size(10.5).color(muted));
-                                    ui.label(egui::RichText::new(plan_rationale(&plan.plan)).size(10.5));
-                                    ui.label(egui::RichText::new(format!(
+                                    ui.add(egui::Label::new(egui::RichText::new(plan_rationale(&plan.plan)).size(10.5)).wrap());
+                                    ui.add(egui::Label::new(egui::RichText::new(format!(
                                         "CPU: {} логических · доступная ОЗУ: {}",
                                         plan.logical_processors,
                                         format_bytes(plan.available_memory_bytes)
-                                    )).size(10.0).color(muted));
-                                    ui.label(egui::RichText::new(format!(
+                                    )).size(10.0).color(muted)).wrap());
+                                    ui.add(egui::Label::new(egui::RichText::new(format!(
                                         "Источник: {}",
                                         device_label(&plan.source_device)
-                                    )).size(10.0).color(muted));
-                                    ui.label(egui::RichText::new(format!(
+                                    )).size(10.0).color(muted)).wrap());
+                                    ui.add(egui::Label::new(egui::RichText::new(format!(
                                         "Назначение: {} · физическая связь: {}",
                                         device_label(&plan.destination_device),
                                         topology_label(plan.plan.topology)
-                                    )).size(10.0).color(muted));
+                                    )).size(10.0).color(muted)).wrap());
                                     if self.total_files > 0 {
                                         let queue_fraction = (self.completed_files as f32
                                             / self.total_files as f32)
@@ -1348,16 +1355,16 @@ impl eframe::App for AceApp {
                                         )).size(10.0).color(muted));
                                     }
                                     ui.separator();
-                                    ui.label(egui::RichText::new(format!(
+                                    ui.add(egui::Label::new(egui::RichText::new(format!(
                                         "Параллельность: активно {} из {} потоков · ожидают {} · ёмкость I/O-очереди {} · буфер на поток {}",
                                         self.executor.active_workers,
                                         self.executor.planned_workers,
                                         self.executor.queued_tasks,
                                         self.executor.queue_capacity,
                                         format_bytes(plan.per_worker_buffer_bytes as u64)
-                                    )).size(10.5));
+                                    )).size(10.5)).wrap());
                                 }
-                                ui.label(egui::RichText::new(&self.status).size(11.5));
+                                ui.add(egui::Label::new(egui::RichText::new(&self.status).size(11.5)).wrap());
                                 ui.add_space(8.0);
                                 if self.running {
                                     if ui
@@ -1407,7 +1414,7 @@ impl eframe::App for AceApp {
                                             );
                                         } else {
                                             for line in &self.completed {
-                                                ui.label(egui::RichText::new(line).size(10.5));
+                                                ui.add(egui::Label::new(egui::RichText::new(line).size(10.5)).wrap());
                                             }
                                         }
                                     });

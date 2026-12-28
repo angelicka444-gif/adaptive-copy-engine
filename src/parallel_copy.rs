@@ -609,8 +609,7 @@ mod tests {
         let sources = (0..8)
             .map(|index| {
                 let source = temp.path().join(format!("payload-{index:02}.bin"));
-                fs::write(&source, vec![index as u8; 2 * 1024 * 1024])
-                    .expect("write source");
+                fs::write(&source, vec![index as u8; 2 * 1024 * 1024]).expect("write source");
                 source
             })
             .collect::<Vec<_>>();

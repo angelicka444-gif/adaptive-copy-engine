@@ -50,3 +50,6 @@
 
 ## Live whole-queue progress
 - The bounded executor publishes the number of tasks completed as each worker finishes. GUI queue progress uses this live monotonic count; it no longer waits for the entire batch's final report.
+
+## GUI layout correction
+- Main page uses vertical-only scrolling; queue and execution/result cards are full-width stacked sections. Long helper text, integration messages, source/destination paths and result rows use wrapped labels instead of expanding the content width.

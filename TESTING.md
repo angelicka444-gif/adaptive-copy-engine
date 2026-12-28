@@ -67,3 +67,8 @@ Hosted Windows CI доказывает поведение только на runn
 ## Live queue progress
 - Observe executor telemetry during a multi-file copy and verify completed_tasks increases before the whole batch returns.
 - Verify the final count equals the number of attempted file tasks, failure outcomes are included as processed tasks, and the GUI never moves the displayed count backwards when parallel worker events arrive out of order.
+
+## GUI narrow-window and overflow regression
+- Run the GUI stress screenshot with settings open, long help text, destination path, 28 queue entries and 32 long result lines.
+- Confirm no horizontal scrollbar is needed; all content wraps within the client width and remains reachable by vertical scrolling.
+- Verify queue and execution/results cards remain full width at the minimum supported window size and status/action controls do not push past the right edge.
