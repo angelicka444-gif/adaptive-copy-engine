@@ -839,10 +839,7 @@ mod windows_hotkey_tests {
         let dispatch_deadline = Instant::now() + Duration::from_secs(3);
         let mut dispatched = false;
         while Instant::now() < dispatch_deadline {
-            if matches!(
-                runtime.try_recv(),
-                Some(HotkeyEvent::PasteResult(_))
-            ) {
+            if matches!(runtime.try_recv(), Some(HotkeyEvent::PasteResult(_))) {
                 dispatched = true;
                 break;
             }
