@@ -38,6 +38,13 @@ pub struct CopyBatchReport {
     pub outcomes: Vec<FileCopyOutcome>,
 }
 
+/// Physical source and destination devices used for this copy plan.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct CopyDeviceEndpoints {
+    pub source: DeviceEndpoint,
+    pub destination: DeviceEndpoint,
+}
+
 /// Immutable snapshot of the real plan selected immediately before file workers start.
 #[derive(Clone, Debug)]
 pub struct CopyExecutionPlan {
@@ -260,8 +267,7 @@ where
     copy_paths_parallel_with_observer_and_devices(
         sources,
         destination_root,
-        DeviceEndpoint::default(),
-        DeviceEndpoint::default(),
+        CopyDeviceEndpoints::default(),
         cancelled,
         progress,
         on_plan,
@@ -273,8 +279,7 @@ where
 pub fn copy_paths_parallel_with_observer_and_devices<F, P, S>(
     sources: &[PathBuf],
     destination_root: &Path,
-    source_device: DeviceEndpoint,
-    destination_device: DeviceEndpoint,
+    devices: CopyDeviceEndpoints,
     cancelled: &AtomicBool,
     progress: F,
     on_plan: P,
@@ -320,7 +325,13 @@ where
     } = collector;
 
     let host = host_resources();
-    let plan = StrategyPlanner::build(&source_device, &destination_device, workload, host, limits);
+    let plan = StrategyPlanner::build(
+        &devices.source,
+        &devices.destination,
+        workload,
+        host,
+        limits,
+    );
     if !plan.input_valid {
         return Err(invalid_input(
             "StrategyPlanner rejected inconsistent workload data",
@@ -335,8 +346,8 @@ where
 
     on_plan(&CopyExecutionPlan {
         plan: plan.clone(),
-        source_device: source_device.clone(),
-        destination_device: destination_device.clone(),
+        source_device: devices.source.clone(),
+        destination_device: devices.destination.clone(),
         file_count: workload.file_count,
         total_bytes: workload.total_bytes,
         logical_processors: host.logical_processors,
@@ -600,8 +611,10 @@ mod tests {
         let report = copy_paths_parallel_with_observer_and_devices(
             std::slice::from_ref(&source),
             &destination,
-            source_device.clone(),
-            destination_device.clone(),
+            CopyDeviceEndpoints {
+                source: source_device.clone(),
+                destination: destination_device.clone(),
+            },
             &AtomicBool::new(false),
             |_, _, _| {},
             |plan| {
