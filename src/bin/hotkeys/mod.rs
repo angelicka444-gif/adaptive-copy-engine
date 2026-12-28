@@ -120,14 +120,13 @@ fn parse_hotkey(value: &str) -> Option<(u32, u32)> {
     let key = parts[parts.len() - 1].to_ascii_uppercase();
     let virtual_key = if key.len() == 1 && key.as_bytes()[0].is_ascii_alphanumeric() {
         key.as_bytes()[0] as u32
-    } else if let Some(number) = key.strip_prefix('F').and_then(|n| n.parse::<u32>().ok()) {
+    } else {
+        let number = key.strip_prefix('F')?.parse::<u32>().ok()?;
         if (1..=24).contains(&number) {
             0x70 + number - 1
         } else {
             return None;
         }
-    } else {
-        return None;
     };
     Some((modifiers, virtual_key))
 }
@@ -758,11 +757,11 @@ mod windows_hotkey_tests {
         let mut registered = false;
 
         while Instant::now() < deadline {
-            if let Some(HotkeyEvent::Status(status)) = runtime.try_recv() {
-                if status.contains("зарегистрировано 2") {
-                    registered = true;
-                    break;
-                }
+            if let Some(HotkeyEvent::Status(status)) = runtime.try_recv()
+                && status.contains("зарегистрировано 2")
+            {
+                registered = true;
+                break;
             }
             thread::sleep(Duration::from_millis(10));
         }
