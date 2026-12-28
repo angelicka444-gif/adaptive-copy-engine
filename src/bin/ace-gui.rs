@@ -705,7 +705,9 @@ impl AceApp {
         // Preserve a message that races with try_iter draining the channel. In
         // particular, never consume and discard Finished just to test disconnect.
         let mut worker_disconnected = false;
-        if self.running && let Some(receiver) = &self.receiver {
+        if self.running
+            && let Some(receiver) = &self.receiver
+        {
             match receiver.try_recv() {
                 Ok(event) => events.push(event),
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
