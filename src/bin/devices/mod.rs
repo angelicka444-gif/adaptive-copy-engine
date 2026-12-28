@@ -422,6 +422,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn volume_guid_uses_extended_namespace_and_drive_letter_uses_device_namespace() {
+        assert_eq!(
+            volume_device_path(
+                r"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\"
+            )
+            .as_deref(),
+            Some(r"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}")
+        );
+        assert_eq!(volume_device_path(r"C:\").as_deref(), Some(r"\\.\C:"));
+    }
+
+    #[test]
     fn detected_endpoint_has_a_consistent_identity_format() {
         let path = std::env::current_exe().expect("current executable path");
         let endpoint = detect_endpoint(&path);
