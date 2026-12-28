@@ -2,6 +2,7 @@ use adaptive_copy_engine::strategy::{DeviceEndpoint, StorageKind};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+#[cfg(any(windows, test))]
 fn parse_seek_penalty_descriptor(bytes: &[u8]) -> Option<bool> {
     bytes.get(8).map(|value| *value != 0)
 }
