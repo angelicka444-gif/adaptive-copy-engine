@@ -81,3 +81,5 @@ Hosted Windows CI доказывает поведение только на runn
 - Create a native CF_HDROP clipboard payload containing one file and one directory.
 - Start the GUI-subsystem Alt+V probe, verify that both default hotkeys are registered, inject Alt+V, and require a PasteResult event before timeout.
 - Assert that the PasteResult contains both the exact selected file path and directory path from CF_HDROP. A clipboard-only read probe is not sufficient for this acceptance test.
+
+- The capture script itself sets the stress window to 576×520 outer pixels; screenshot width must be at least 540 px and height at least 450 px. Do not silently resize the stress capture back to the standard wide window.

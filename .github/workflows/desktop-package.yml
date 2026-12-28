@@ -255,13 +255,13 @@ jobs:
             # MainWindowHandle can refer to a tiny helper window on hosted runners.
             # Enumerate visible top-level windows owned by this process and size the titled ACE window.
             [AceWindow]::ShowWindow($hwnd, 9) | Out-Null
-            [AceWindow]::SetWindowPos($hwnd, [IntPtr]::Zero, 40, 40, 920, 640, 0x0040 -bor 0x0004) | Out-Null
+            [AceWindow]::SetWindowPos($hwnd, [IntPtr]::Zero, 40, 40, 576, 520, 0x0040 -bor 0x0004) | Out-Null
             [AceWindow]::SetForegroundWindow($hwnd) | Out-Null
             Start-Sleep -Seconds 2
             $rect = New-Object AceWindow+RECT
             if (![AceWindow]::GetWindowRect($hwnd, [ref]$rect)) { throw "Could not read ACE GUI window bounds for HWND $hwnd" }
             $w = $rect.Right - $rect.Left; $h = $rect.Bottom - $rect.Top
-            if ($w -lt 700 -or $h -lt 450) {
+            if ($w -lt 540 -or $h -lt 450) {
               throw "ACE GUI window bounds remain invalid after sizing: RECT=($($rect.Left),$($rect.Top),$($rect.Right),$($rect.Bottom)); size=${w}x${h}; HWND=$hwnd; title=$([AceWindow]::Title($hwnd))"
             }
             $bitmap = New-Object System.Drawing.Bitmap($w, $h)
@@ -272,7 +272,7 @@ jobs:
             } finally { $graphics.Dispose(); $bitmap.Dispose() }
             if (!(Test-Path "artifacts/ACE-GUI-Screenshot.png")) { throw "Screenshot file was not created" }
             $image = [System.Drawing.Image]::FromFile((Join-Path $PWD "artifacts/ACE-GUI-Screenshot.png"))
-            try { if ($image.Width -lt 700 -or $image.Height -lt 450) { throw "Screenshot dimensions invalid: $($image.Width)x$($image.Height)" } }
+            try { if ($image.Width -lt 540 -or $image.Height -lt 450) { throw "Screenshot dimensions invalid: $($image.Width)x$($image.Height)" } }
             finally { $image.Dispose() }
           } finally { if (!$proc.HasExited) { Stop-Process -Id $proc.Id -Force } }
       - name: Upload standalone GUI screenshot
@@ -463,7 +463,10 @@ jobs:
               Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
               throw "$ProbeName did not exit within 15 seconds"
             }
-            if ($process.ExitCode -ne 0) { throw "$ProbeName failed with exit code $($process.ExitCode)" }
+            if ($process.ExitCode -ne 0) {
+              $diagnostic = if (Test-Path $Arguments[-1]) { Get-Content -LiteralPath $Arguments[-1] -Raw } else { "" }
+              throw "$ProbeName failed with exit code $($process.ExitCode). Diagnostic: $diagnostic"
+            }
           }
           Write-Host "Running file-backed CF_HDROP read probe"
           $clipboardOutput = Join-Path $testRoot "clipboard-paths.txt"

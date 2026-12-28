@@ -64,3 +64,8 @@
 - Added a GUI-subsystem probe command that starts the actual HotkeyRuntime with default Alt+C/Alt+V, verifies both registrations, injects Alt+V with Win32 keybd_event, and waits for the real PasteResult event.
 - Extended the Windows portable smoke after publishing a native CF_HDROP payload: invoke the hotkey probe and verify the returned file and directory paths match the clipboard contents.
 - This validates the global hotkey dispatch path in addition to the pre-existing CF_HDROP read and Explorer background-paste smoke.
+
+## 2026-12-28 — enforce narrow screenshot dimensions
+- The Windows screenshot helper previously resized the stress window back to 920×640, overriding the compact initial window size. It now forces a 576×520 outer window (about 560 px client width).
+- Updated screenshot validity bounds to 540×450 so the narrow-window capture is accepted without weakening the minimum supported client size.
+- The Alt+V smoke helper now includes the probe's output-file diagnostic in its failure message.
