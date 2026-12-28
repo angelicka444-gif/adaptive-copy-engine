@@ -583,7 +583,7 @@ jobs:
 
       - name: Prepare portable ZIP and checksums
         id: prepare_release_assets
-        if: always() && steps.format.outcome == 'success' && steps.clippy.outcome == 'success' && steps.rust_tests.outcome == 'success' && steps.build_windows.outcome == 'success' && steps.pe_audit.outcome == 'success' && steps.explorer_smoke.outcome == 'success'
+        if: always() && steps.format.outcome == 'success' && steps.clippy.outcome == 'success' && steps.rust_tests.outcome == 'success' && steps.build_windows.outcome == 'success' && steps.pe_audit.outcome == 'success' && steps.gui_screenshot.outcome == 'success' && steps.explorer_smoke.outcome == 'success'
         shell: pwsh
         env:
           BUILD_OUTCOME: ${{ steps.build_windows.outcome }}
@@ -671,6 +671,7 @@ jobs:
             "Clippy" = $env:CLIPPY_OUTCOME
             "Rust tests" = $env:RUST_TESTS_OUTCOME
             "PE audit" = $env:PE_AUDIT_OUTCOME
+            "GUI layout screenshot" = $env:GUI_SCREENSHOT_OUTCOME
             "Explorer integration smoke" = $env:EXPLORER_SMOKE_OUTCOME
           }
           $failed = @($required.GetEnumerator() | Where-Object { $_.Value -ne "success" })
