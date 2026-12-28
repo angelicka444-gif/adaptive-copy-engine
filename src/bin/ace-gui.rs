@@ -230,9 +230,20 @@ fn registry_key_exists(key: &str) -> bool {
 }
 
 #[cfg(any(windows, test))]
+fn split_registry_command(text: &str) -> Option<(&str, &str)> {
+    let command = text.trim().strip_prefix('"')?;
+    let (executable, arguments) = command.split_once('"')?;
+    Some((executable, arguments.trim()))
+}
+
+#[cfg(any(windows, test))]
 fn is_ace_registry_command_text(text: &str, expected_command: &str) -> bool {
-    let normalized = text.to_lowercase();
-    normalized.contains("ace-gui.exe") && normalized.contains(&expected_command.to_lowercase())
+    let Some((executable, arguments)) = split_registry_command(text) else {
+        return false;
+    };
+    let executable_name = executable.rsplit(['\\\\', '/']).next().unwrap_or(executable);
+    executable_name.eq_ignore_ascii_case("ace-gui.exe")
+        && arguments.eq_ignore_ascii_case(expected_command)
 }
 
 #[cfg(any(windows, test))]
@@ -241,10 +252,12 @@ fn registry_command_targets_executable(
     expected_command: &str,
     executable: &str,
 ) -> bool {
-    let normalized = text.to_lowercase().replace('/', "\\");
-    let expected_executable = executable.to_lowercase().replace('/', "\\");
-    normalized.contains(&expected_executable)
-        && normalized.contains(&expected_command.to_lowercase())
+    let Some((command_executable, arguments)) = split_registry_command(text) else {
+        return false;
+    };
+    let normalize_path = |path: &str| path.trim().replace('/', "\\\\").to_lowercase();
+    normalize_path(command_executable) == normalize_path(executable)
+        && arguments.eq_ignore_ascii_case(expected_command)
 }
 
 #[cfg(any(windows, test))]
@@ -1579,6 +1592,16 @@ mod registry_command_tests {
         assert!(!registry_command_targets_executable(
             old_install,
             "--from-explorer %*",
+            expected
+        ));
+        assert!(!registry_command_targets_executable(
+            r#""C:\Users\runner\Programs\ACE\ace-gui.exe.bak" --from-explorer %*"#,
+            "--from-explorer %*",
+            expected
+        ));
+        assert!(!registry_command_targets_executable(
+            current,
+            "--from-explorer %* --another-command",
             expected
         ));
     }
