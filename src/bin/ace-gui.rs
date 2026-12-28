@@ -10,7 +10,8 @@ use std::thread;
 use std::time::Duration;
 
 use adaptive_copy_engine::parallel_copy::{
-    CopyExecutionPlan, CopyExecutionState, copy_paths_parallel_with_observer_and_devices,
+    CopyDeviceEndpoints, CopyExecutionPlan, CopyExecutionState,
+    copy_paths_parallel_with_observer_and_devices,
 };
 use eframe::egui;
 use rfd::FileDialog;
@@ -872,8 +873,10 @@ fn run_copy_queue(
     let result = copy_paths_parallel_with_observer_and_devices(
         &files,
         &destination_dir,
-        source_device,
-        destination_device,
+        CopyDeviceEndpoints {
+            source: source_device,
+            destination: destination_device,
+        },
         cancelled.as_ref(),
         |source, copied, total| {
             let _ = progress_sender.send(WorkerEvent::Progress {
