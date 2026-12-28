@@ -2,6 +2,10 @@ use adaptive_copy_engine::strategy::{DeviceEndpoint, StorageKind};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+fn parse_seek_penalty_descriptor(bytes: &[u8]) -> Option<bool> {
+    bytes.get(8).map(|value| *value != 0)
+}
+
 /// Detects the physical storage behind an existing path. Unknown is returned
 /// whenever Windows cannot prove the mapping; ACE never guesses topology.
 pub fn detect_endpoint(path: &Path) -> DeviceEndpoint {
@@ -288,14 +292,26 @@ mod windows {
                 std::ptr::null_mut(),
             )
         };
-        if seek_ok == 0 || bytes_returned < 5 {
+        let buffer_len = std::mem::size_of_val(&seek_buffer);
+        if seek_ok == 0
+            || bytes_returned < 9
+            || bytes_returned as usize > buffer_len
+        {
             return StorageKind::Unknown;
         }
-        // DEVICE_SEEK_PENALTY_DESCRIPTOR.IncursSeekPenalty follows its 4-byte Version.
-        // SAFETY: the returned byte count is at least 5.
-        let incurs_seek_penalty =
-            unsafe { std::ptr::read_unaligned(seek_buffer.as_ptr().cast::<u8>().add(4)) };
-        if incurs_seek_penalty == 0 {
+        // DEVICE_SEEK_PENALTY_DESCRIPTOR is { DWORD Version, DWORD Size,
+        // BOOLEAN IncursSeekPenalty }; the flag is byte 8, not byte 4.
+        // SAFETY: bytes_returned is checked against the fixed output buffer.
+        let returned = unsafe {
+            std::slice::from_raw_parts(
+                seek_buffer.as_ptr().cast::<u8>(),
+                bytes_returned as usize,
+            )
+        };
+        let Some(incurs_seek_penalty) = parse_seek_penalty_descriptor(returned) else {
+            return StorageKind::Unknown;
+        };
+        if !incurs_seek_penalty {
             StorageKind::SataSsd
         } else {
             StorageKind::Hdd
@@ -377,6 +393,30 @@ mod windows {
             .collect::<Vec<_>>()
             .join(",");
         DeviceEndpoint { kind, physical_id }
+    }
+}
+
+#[cfg(test)]
+mod seek_penalty_descriptor_tests {
+    use super::parse_seek_penalty_descriptor;
+
+    #[test]
+    fn seek_penalty_flag_is_read_after_both_dword_header_fields() {
+        let mut descriptor = [0u8; 9];
+        descriptor[0..4].copy_from_slice(&12u32.to_le_bytes());
+        descriptor[4..8].copy_from_slice(&9u32.to_le_bytes());
+        descriptor[8] = 0;
+        assert_eq!(parse_seek_penalty_descriptor(&descriptor), Some(false));
+
+        descriptor[8] = 1;
+        assert_eq!(parse_seek_penalty_descriptor(&descriptor), Some(true));
+    }
+
+    #[test]
+    fn incomplete_seek_penalty_descriptor_is_unknown() {
+        let mut descriptor = [0u8; 8];
+        descriptor[4..8].copy_from_slice(&9u32.to_le_bytes());
+        assert_eq!(parse_seek_penalty_descriptor(&descriptor), None);
     }
 }
 
