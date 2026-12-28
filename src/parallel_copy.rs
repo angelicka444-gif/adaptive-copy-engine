@@ -331,7 +331,7 @@ where
     let queue_capacity = usize::try_from(plan.io_queue_depth.max(1)).unwrap_or(1);
     let per_worker_buffer = usize::try_from(plan.buffer_bytes_per_io_slot)
         .unwrap_or(MAX_WORKER_BUFFER_BYTES)
-        .clamp(MIN_WORKER_BUFFER_BYTES as usize, MAX_WORKER_BUFFER_BYTES);
+        .clamp(1, MAX_WORKER_BUFFER_BYTES);
 
     on_plan(&CopyExecutionPlan {
         plan: plan.clone(),
