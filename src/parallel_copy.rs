@@ -606,9 +606,15 @@ mod tests {
     #[test]
     fn caller_resolved_devices_reach_the_live_plan_and_executor() {
         let temp = TestDir::new();
-        let source = temp.path().join("payload.bin");
+        let sources = (0..8)
+            .map(|index| {
+                let source = temp.path().join(format!("payload-{index:02}.bin"));
+                fs::write(&source, vec![index as u8; 2 * 1024 * 1024])
+                    .expect("write source");
+                source
+            })
+            .collect::<Vec<_>>();
         let destination = temp.path().join("destination");
-        fs::write(&source, vec![7u8; 2 * 1024 * 1024]).expect("write source");
         fs::create_dir(&destination).expect("create destination");
         let source_device = DeviceEndpoint {
             kind: StorageKind::NvmeSsd,
@@ -621,7 +627,7 @@ mod tests {
         let observed = Mutex::new(None);
 
         let report = copy_paths_parallel_with_observer_and_devices(
-            std::slice::from_ref(&source),
+            &sources,
             &destination,
             CopyDeviceEndpoints {
                 source: source_device.clone(),
@@ -636,7 +642,9 @@ mod tests {
         )
         .expect("copy using detected endpoints");
 
-        assert_eq!(report.files_copied, 1);
+        assert_eq!(report.files_copied, 8);
+        assert_eq!(report.workers_used, 4);
+        assert_eq!(report.plan.io_queue_depth, 4);
         assert_eq!(
             report.plan.strategy,
             crate::strategy::TransferStrategy::AsyncPipeline
@@ -647,6 +655,8 @@ mod tests {
             .expect("live planner snapshot");
         assert_eq!(observed.source_device, source_device);
         assert_eq!(observed.destination_device, destination_device);
+        assert_eq!(observed.file_count, 8);
+        assert_eq!(observed.planned_workers, 4);
         assert_eq!(
             observed.plan.topology,
             crate::strategy::DeviceTopology::SeparatePhysicalDevices
