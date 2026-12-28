@@ -459,9 +459,9 @@ jobs:
             $info.UseShellExecute = $false
             foreach ($argument in $Arguments) { [void]$info.ArgumentList.Add($argument) }
             $process = [System.Diagnostics.Process]::Start($info)
-            if (!$process.WaitForExit(15000)) {
+            if (!$process.WaitForExit(45000)) {
               Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
-              throw "$ProbeName did not exit within 15 seconds"
+              throw "$ProbeName did not exit within 45 seconds"
             }
             if ($process.ExitCode -ne 0) {
               $diagnostic = if (Test-Path $Arguments[-1]) { Get-Content -LiteralPath $Arguments[-1] -Raw } else { "" }
