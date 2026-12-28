@@ -550,6 +550,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::strategy::StorageKind;
     use std::fs;
     use std::sync::atomic::{AtomicU64, Ordering};
 
