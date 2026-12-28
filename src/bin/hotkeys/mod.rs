@@ -250,7 +250,8 @@ pub fn probe_alt_v_with_clipboard() -> Result<Vec<PathBuf>, String> {
     while Instant::now() < registration_deadline {
         if let Some(event) = runtime.try_recv() {
             match event {
-                HotkeyEvent::Status(status) if status.contains("зарегистрировано 2") => {
+                HotkeyEvent::Status(status) if status.contains("зарегистрировано 2") =>
+                {
                     registered = true;
                     break;
                 }
