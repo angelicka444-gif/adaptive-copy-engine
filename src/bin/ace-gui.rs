@@ -977,7 +977,7 @@ impl eframe::App for AceApp {
                                     #[cfg(windows)]
                                     {
                                         self.integration_message = match remove_explorer_integration() {
-                                            Ok(()) => "Записи ACE удалены. Чужие ключи и значения не затронуты.".to_owned(),
+                                            Ok(()) => "Команды ACE отключены. Служебные метки оставлены для безопасной переустановки; чужие значения не затронуты.".to_owned(),
                                             Err(error) => format!("Не удалось удалить интеграцию: {error}"),
                                         };
                                         self.refresh_integration_status();

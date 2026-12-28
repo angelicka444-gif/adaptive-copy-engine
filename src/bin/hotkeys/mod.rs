@@ -283,16 +283,17 @@ fn register_hotkeys(
             paste = None;
         }
         if current.intercept_ctrl {
-            if copy == Some((0x0002, 0x43)) {
+            if copy == Some((0x0002, 0x43)) || copy == Some((0x0002, 0x56)) {
                 failures.push(
-                    "Пользовательское сочетание копирования совпадает с включённым Ctrl+C."
+                    "Пользовательское сочетание копирования конфликтует с перехватом Ctrl+C/Ctrl+V."
                         .to_owned(),
                 );
                 copy = None;
             }
-            if paste == Some((0x0002, 0x56)) {
+            if paste == Some((0x0002, 0x43)) || paste == Some((0x0002, 0x56)) {
                 failures.push(
-                    "Пользовательское сочетание вставки совпадает с включённым Ctrl+V.".to_owned(),
+                    "Пользовательское сочетание вставки конфликтует с перехватом Ctrl+C/Ctrl+V."
+                        .to_owned(),
                 );
                 paste = None;
             }
