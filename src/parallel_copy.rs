@@ -1,7 +1,7 @@
 use crate::copy_job::copy_file_with_buffer_limit;
 use crate::strategy::{
-    CopyPlan, DeviceEndpoint, HostResources, PlannerLimits, StrategyPlanner,
-    WorkloadClass, WorkloadSummary,
+    CopyPlan, DeviceEndpoint, HostResources, PlannerLimits, StrategyPlanner, WorkloadClass,
+    WorkloadSummary,
 };
 use std::fs::{self, Metadata};
 use std::io;
@@ -612,14 +612,20 @@ mod tests {
         .expect("copy using detected endpoints");
 
         assert_eq!(report.files_copied, 1);
-        assert_eq!(report.plan.strategy, crate::strategy::TransferStrategy::AsyncPipeline);
+        assert_eq!(
+            report.plan.strategy,
+            crate::strategy::TransferStrategy::AsyncPipeline
+        );
         let observed = observed
             .into_inner()
             .expect("take observed planner snapshot")
             .expect("live planner snapshot");
         assert_eq!(observed.source_device, source_device);
         assert_eq!(observed.destination_device, destination_device);
-        assert_eq!(observed.plan.topology, crate::strategy::DeviceTopology::SeparatePhysicalDevices);
+        assert_eq!(
+            observed.plan.topology,
+            crate::strategy::DeviceTopology::SeparatePhysicalDevices
+        );
     }
 
     #[test]
