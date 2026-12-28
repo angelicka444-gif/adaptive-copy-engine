@@ -160,7 +160,7 @@ mod windows {
         }
         let guid = trimmed.strip_prefix(r"\\?\")?;
         if guid.starts_with("Volume{") {
-            return Some(format!(r"\\.\{guid}"));
+            return Some(format!(r"\\?\{guid}"));
         }
         None
     }
@@ -276,13 +276,13 @@ mod windows {
                 std::ptr::null_mut(),
             )
         };
-        if seek_ok == 0 || bytes_returned < 9 {
+        if seek_ok == 0 || bytes_returned < 5 {
             return StorageKind::Unknown;
         }
-        // DEVICE_SEEK_PENALTY_DESCRIPTOR.IncursSeekPenalty is byte 8.
-        // SAFETY: the returned byte count is at least 9.
+        // DEVICE_SEEK_PENALTY_DESCRIPTOR.IncursSeekPenalty follows its 4-byte Version.
+        // SAFETY: the returned byte count is at least 5.
         let incurs_seek_penalty =
-            unsafe { std::ptr::read_unaligned(seek_buffer.as_ptr().cast::<u8>().add(8)) };
+            unsafe { std::ptr::read_unaligned(seek_buffer.as_ptr().cast::<u8>().add(4)) };
         if incurs_seek_penalty == 0 {
             StorageKind::SataSsd
         } else {
