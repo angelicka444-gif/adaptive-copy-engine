@@ -1,4 +1,5 @@
 use std::cmp::{max, min};
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum StorageKind {
@@ -102,12 +103,29 @@ pub struct CopyPlan {
     pub rationale: Vec<String>,
 }
 fn topology(a: &DeviceEndpoint, b: &DeviceEndpoint) -> DeviceTopology {
-    if a.physical_id.is_empty() || b.physical_id.is_empty() {
+    let source: BTreeSet<&str> = a
+        .physical_id
+        .split(',')
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .collect();
+    let destination: BTreeSet<&str> = b
+        .physical_id
+        .split(',')
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .collect();
+
+    if source.is_empty() || destination.is_empty() {
         DeviceTopology::Unknown
-    } else if a.physical_id == b.physical_id {
+    } else if source == destination {
         DeviceTopology::SamePhysicalDevice
-    } else {
+    } else if source.is_disjoint(&destination) {
         DeviceTopology::SeparatePhysicalDevices
+    } else {
+        // A multi-disk volume partially overlaps another endpoint. Treating it
+        // as either same-disk or separate-disk would be an unsafe assumption.
+        DeviceTopology::Unknown
     }
 }
 fn classify(w: WorkloadSummary, l: PlannerLimits) -> WorkloadClass {
@@ -185,56 +203,96 @@ impl StrategyPlanner {
         let network = s.kind == StorageKind::Network || d.kind == StorageKind::Network;
         let same = topo == DeviceTopology::SamePhysicalDevice;
         let separate = topo == DeviceTopology::SeparatePhysicalDevices;
+        let source_known = s.kind != StorageKind::Unknown && s.kind != StorageKind::Network;
+        let destination_known = d.kind != StorageKind::Unknown && d.kind != StorageKind::Network;
+        let device_kinds_known = source_known && destination_known;
         let hdd = s.kind == StorageKind::Hdd || d.kind == StorageKind::Hdd;
+        let removable = s.kind == StorageKind::RemovableFlash
+            || d.kind == StorageKind::RemovableFlash;
         let nvme = s.kind == StorageKind::NvmeSsd || d.kind == StorageKind::NvmeSsd;
-        let ssd = matches!(s.kind, StorageKind::SataSsd | StorageKind::NvmeSsd)
-            || matches!(d.kind, StorageKind::SataSsd | StorageKind::NvmeSsd);
+        let ssd_only = matches!(s.kind, StorageKind::SataSsd | StorageKind::NvmeSsd)
+            && matches!(d.kind, StorageKind::SataSsd | StorageKind::NvmeSsd);
+
         let depth;
         if network {
             p.strategy = TransferStrategy::NetworkBounded;
             depth = 2;
             p.conservative = true;
             p.rationale.push(
-                "At least one endpoint is a network resource; concurrency is deliberately bounded."
+                "At least one endpoint is remote/network storage; the network queue is capped at two."
                     .into(),
             );
-        } else if same && hdd {
+        } else if same && device_kinds_known && hdd {
             p.strategy = TransferStrategy::SameSpindleStaged;
             depth = 1;
-            p.conservative = false;
-            p.rationale.push("Source and destination resolve to the same physical HDD; avoid competing seeks by staging reads and writes.".into());
-        } else if same {
+            p.rationale.push(
+                "Both paths resolve to the same physical HDD; one worker avoids competing seek operations."
+                    .into(),
+            );
+        } else if same && device_kinds_known && ssd_only {
             p.strategy = TransferStrategy::SameDeviceBounded;
             depth = 2;
-            p.conservative = false;
-            p.rationale.push("Both paths resolve to the same physical device; keep a shallow queue to limit self-contention.".into());
-        } else if class == WorkloadClass::ManySmallFiles {
+            p.rationale.push(
+                "Both paths resolve to the same physical SSD; a shallow two-slot queue limits self-contention."
+                    .into(),
+            );
+        } else if same && device_kinds_known && removable {
+            p.strategy = TransferStrategy::SameDeviceBounded;
+            depth = 1;
+            p.rationale.push(
+                "Both paths resolve to the same removable flash device; use a single bounded I/O slot."
+                    .into(),
+            );
+        } else if separate && device_kinds_known && class == WorkloadClass::ManySmallFiles {
             p.strategy = TransferStrategy::MetadataBounded;
-            depth = 2;
-            p.conservative = false;
-            p.rationale.push("The workload is dominated by small files; metadata work is the likely bottleneck, not bulk bandwidth.".into());
-        } else if separate && hdd {
+            depth = if hdd || removable { 1 } else { 4 };
+            p.rationale.push(
+                "The workload is dominated by small files on distinct known devices; metadata concurrency is bounded by storage and CPU limits."
+                    .into(),
+            );
+            if hdd || removable {
+                p.rationale.push(
+                    "A rotational or removable endpoint reduces metadata workers to one to avoid seek/flash amplification."
+                        .into(),
+                );
+            }
+        } else if separate && device_kinds_known && hdd {
             p.strategy = TransferStrategy::IndependentReadWrite;
             depth = 2;
-            p.conservative = false;
-            p.rationale.push("Distinct physical devices allow bounded overlap of source reads and destination writes.".into());
-        } else if ssd {
+            p.rationale.push(
+                "Source and destination are distinct physical devices and at least one is an HDD; overlap reads and writes with a shallow queue."
+                    .into(),
+            );
+        } else if separate && device_kinds_known && ssd_only {
             p.strategy = TransferStrategy::AsyncPipeline;
-            depth = if nvme { 4 } else { 2 };
-            p.conservative = !separate;
-            p.rationale.push("Solid-state storage can benefit from overlapped asynchronous I/O; queue depth remains capped.".into());
+            depth = if nvme { 4 } else { 3 };
+            p.rationale.push(
+                "Source and destination are distinct SSD devices; use a bounded asynchronous copy pipeline (NVMe receives a slightly deeper queue)."
+                    .into(),
+            );
+        } else if separate && device_kinds_known && removable {
+            p.strategy = TransferStrategy::AsyncPipeline;
+            depth = 2;
+            p.rationale.push(
+                "A removable flash endpoint is involved; use a conservative two-slot pipeline."
+                    .into(),
+            );
         } else {
             p.strategy = TransferStrategy::ConservativeSingleQueue;
             depth = 1;
             p.conservative = true;
-            p.rationale.push("Device identity or characteristics are insufficiently known; use a single bounded queue.".into());
+            p.rationale.push(
+                if !device_kinds_known {
+                    "At least one storage type could not be established; use a single queue without assuming device performance."
+                } else {
+                    "Physical-device identity is unknown or ambiguous; use a single queue without assuming same-disk or separate-disk behavior."
+                }
+                .into(),
+            );
         }
+
         let depth = min(
-            if class == WorkloadClass::ManySmallFiles {
-                min(depth, 2)
-            } else {
-                depth
-            },
+            depth,
             max(1, l.max_io_queue_depth),
         );
         let (budget, unknown) = buffer_budget(h, l);
@@ -246,8 +304,10 @@ impl StrategyPlanner {
         p.buffer_bytes_per_io_slot = budget / u64::from(p.io_queue_depth);
         let cores = max(1, h.logical_processors);
         let workers = max(1, l.max_metadata_workers);
-        p.metadata_workers = if class == WorkloadClass::ManySmallFiles {
-            if hdd {
+        p.metadata_workers = if class == WorkloadClass::ManySmallFiles
+            && p.strategy == TransferStrategy::MetadataBounded
+        {
+            if hdd || removable {
                 1
             } else {
                 min(workers, max(1, cores / 2))
@@ -255,18 +315,12 @@ impl StrategyPlanner {
         } else {
             1
         };
-        if class == WorkloadClass::ManySmallFiles && hdd {
-            p.rationale.push("Small-file work involving an HDD is kept single-worker to avoid seek amplification.".into());
-        }
         if unknown {
             p.conservative = true;
             p.rationale.push(
-                "Available RAM telemetry is missing; a small fixed buffer budget is used.".into(),
+                "Available RAM telemetry is missing; a small fixed buffer budget is used."
+                    .into(),
             );
-        }
-        if topo == DeviceTopology::Unknown {
-            p.conservative = true;
-            p.rationale.push("Physical-device identity is unknown; no same-disk or separate-disk assumption is made.".into());
         }
         p
     }
@@ -294,6 +348,79 @@ mod tests {
             large_file_count: 0,
         }
     }
+    #[test]
+    fn multi_disk_identity_sets_compare_order_independently() {
+        assert_eq!(
+            topology(
+                &dev(StorageKind::NvmeSsd, "disk:2,disk:1"),
+                &dev(StorageKind::NvmeSsd, "disk:1,disk:2"),
+            ),
+            DeviceTopology::SamePhysicalDevice
+        );
+        assert_eq!(
+            topology(
+                &dev(StorageKind::NvmeSsd, "disk:1,disk:2"),
+                &dev(StorageKind::NvmeSsd, "disk:3"),
+            ),
+            DeviceTopology::SeparatePhysicalDevices
+        );
+    }
+
+    #[test]
+    fn partially_overlapping_disk_sets_are_unknown_and_conservative() {
+        let p = StrategyPlanner::build(
+            &dev(StorageKind::NvmeSsd, "disk:1,disk:2"),
+            &dev(StorageKind::NvmeSsd, "disk:2,disk:3"),
+            WorkloadSummary {
+                file_count: 10,
+                total_bytes: 2 * 1024 * 1024 * 1024,
+                small_file_count: 0,
+                large_file_count: 3,
+            },
+            host(),
+            PlannerLimits::default(),
+        );
+        assert_eq!(p.topology, DeviceTopology::Unknown);
+        assert_eq!(p.strategy, TransferStrategy::ConservativeSingleQueue);
+        assert_eq!(p.io_queue_depth, 1);
+    }
+
+    #[test]
+    fn unknown_device_type_never_selects_an_ssd_strategy() {
+        let p = StrategyPlanner::build(
+            &dev(StorageKind::Unknown, "disk:1"),
+            &dev(StorageKind::NvmeSsd, "disk:2"),
+            WorkloadSummary {
+                file_count: 10,
+                total_bytes: 2 * 1024 * 1024 * 1024,
+                small_file_count: 0,
+                large_file_count: 3,
+            },
+            host(),
+            PlannerLimits::default(),
+        );
+        assert_eq!(p.strategy, TransferStrategy::ConservativeSingleQueue);
+        assert!(p.conservative);
+    }
+
+    #[test]
+    fn separate_hdd_and_ssd_use_bounded_read_write_overlap() {
+        let p = StrategyPlanner::build(
+            &dev(StorageKind::Hdd, "disk:1"),
+            &dev(StorageKind::NvmeSsd, "disk:2"),
+            WorkloadSummary {
+                file_count: 10,
+                total_bytes: 2 * 1024 * 1024 * 1024,
+                small_file_count: 0,
+                large_file_count: 3,
+            },
+            host(),
+            PlannerLimits::default(),
+        );
+        assert_eq!(p.strategy, TransferStrategy::IndependentReadWrite);
+        assert_eq!(p.io_queue_depth, 2);
+    }
+
     #[test]
     fn empty_is_noop() {
         let p = StrategyPlanner::build(
