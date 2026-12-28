@@ -515,6 +515,7 @@ where
                             &on_state,
                             &active_workers,
                             &queued_tasks,
+                            &completed_tasks,
                             workers_used,
                             queue_capacity,
                         );
