@@ -1619,10 +1619,7 @@ fn main() -> eframe::Result {
             thread::sleep(Duration::from_millis(10));
         }
         if !app.hotkey_status.contains("зарегистрировано 2") {
-            let diagnostic = format!(
-                "Alt+V hotkey registration failed: {}",
-                app.hotkey_status
-            );
+            let diagnostic = format!("Alt+V hotkey registration failed: {}", app.hotkey_status);
             let _ = std::fs::write(&report_path, diagnostic);
             std::process::exit(8);
         }
