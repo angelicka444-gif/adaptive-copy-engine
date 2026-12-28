@@ -59,3 +59,8 @@
 - Split the header into title and control rows so the settings/status buttons do not force the title line wider than the client area.
 
 - The GUI stress screenshot now launches at 560×480 (minimum supported client width), not the standard 920×640 size, so the release gate exercises the narrowest supported layout.
+
+## 2026-12-28 — end-to-end Alt+V verification
+- Added a GUI-subsystem probe command that starts the actual HotkeyRuntime with default Alt+C/Alt+V, verifies both registrations, injects Alt+V with Win32 keybd_event, and waits for the real PasteResult event.
+- Extended the Windows portable smoke after publishing a native CF_HDROP payload: invoke the hotkey probe and verify the returned file and directory paths match the clipboard contents.
+- This validates the global hotkey dispatch path in addition to the pre-existing CF_HDROP read and Explorer background-paste smoke.

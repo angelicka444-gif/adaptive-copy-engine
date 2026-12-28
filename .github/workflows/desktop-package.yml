@@ -473,6 +473,14 @@ jobs:
           if ($clipboardText -notmatch [regex]::Escape($sampleFile)) { throw "CF_HDROP did not return selected file path" }
           if ($clipboardText -notmatch [regex]::Escape($sourceDir)) { throw "CF_HDROP did not return selected directory path" }
 
+          Write-Host "Running real Alt+V RegisterHotKey + CF_HDROP probe"
+          $altVOutput = Join-Path $testRoot "alt-v-hotkey-paths.txt"
+          Invoke-AceGuiProbe @("--probe-alt-v", $altVOutput) "Alt+V global hotkey/CF_HDROP probe"
+          if (!(Test-Path $altVOutput)) { throw "Alt+V hotkey probe did not create its result file" }
+          $altVText = Get-Content -LiteralPath $altVOutput -Raw
+          if ($altVText -notmatch [regex]::Escape($sampleFile)) { throw "Alt+V did not return the selected file path" }
+          if ($altVText -notmatch [regex]::Escape($sourceDir)) { throw "Alt+V did not return the selected directory path" }
+
           Write-Host "Running folder-background paste probe"
           $pasteOutput = Join-Path $testRoot "paste-here-result.txt"
           Invoke-AceGuiProbe @("--probe-paste-here-to", $destination, $pasteOutput) "Folder-background paste probe"

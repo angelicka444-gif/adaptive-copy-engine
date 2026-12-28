@@ -1596,6 +1596,34 @@ fn main() -> eframe::Result {
     #[cfg(windows)]
     if std::env::args_os()
         .nth(1)
+        .is_some_and(|arg| arg == "--probe-alt-v")
+    {
+        let Some(output_path) = std::env::args_os().nth(2) else {
+            std::process::exit(6);
+        };
+        match hotkeys::probe_alt_v_with_clipboard() {
+            Ok(paths) => {
+                let content = paths
+                    .iter()
+                    .map(|path| path.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                if std::fs::write(output_path, content).is_err() {
+                    std::process::exit(7);
+                }
+                return Ok(());
+            }
+            Err(error) => {
+                let diagnostic_path = std::env::args_os().nth(2).unwrap_or_default();
+                let _ = std::fs::write(diagnostic_path, error.as_bytes());
+                std::process::exit(8);
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    if std::env::args_os()
+        .nth(1)
         .is_some_and(|arg| arg == "--probe-clipboard-to")
     {
         let Some(output_path) = std::env::args_os().nth(2) else {

@@ -76,3 +76,8 @@ Hosted Windows CI доказывает поведение только на runn
 ## GUI minimum-width screenshot
 - The layout stress launch must open at 560×480 logical pixels, the minimum supported width, with settings expanded and long test content loaded.
 - Verify that all labels wrap, controls remain inside the client width, and there is no horizontal scrollbar; long pages remain reachable through vertical scrolling.
+
+## Alt+V global hotkey + CF_HDROP end-to-end
+- Create a native CF_HDROP clipboard payload containing one file and one directory.
+- Start the GUI-subsystem Alt+V probe, verify that both default hotkeys are registered, inject Alt+V, and require a PasteResult event before timeout.
+- Assert that the PasteResult contains both the exact selected file path and directory path from CF_HDROP. A clipboard-only read probe is not sufficient for this acceptance test.
