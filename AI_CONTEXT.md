@@ -29,3 +29,12 @@ Official Release assets: standalone GUI EXE, standalone CLI EXE, portable ZIP, Q
 
 ## Verification discipline
 Always fetch latest main, current PR heads and Actions runs. Tie every claim to exact SHA, run URL and timestamp. Hosted CI does not prove runtime compatibility on physical Windows 10/11 devices.
+
+
+## Hotkeys and Explorer details verified in source (2026-12-28)
+- Custom hotkeys support Ctrl/Alt/Shift/Win plus a letter, digit or F1–F24; old single-key C/V settings migrate to Alt+C/Alt+V.
+- Do not clear the clipboard to detect Explorer selection. Use clipboard sequence change and verify Explorer is still foreground.
+- Temporarily unregister the relevant RegisterHotKey IDs while synthesizing or forwarding shortcuts to avoid recursion.
+- Background paste command auto-starts CopyJob. QA must execute a real copy and compare file/tree contents.
+- Registry ownership requires exact quoted executable + exact arguments, with ACE owner and portable executable path markers. Delete only exact known ACE values.
+- GUI owns and joins the file worker; on drop signal cancellation then join; recover from channel disconnect.

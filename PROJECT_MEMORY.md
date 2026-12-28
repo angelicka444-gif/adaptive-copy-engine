@@ -71,3 +71,15 @@
 - Проверены отдельный scanner harness: GCC 14.2 Release, Clang 17 Release, GCC Debug ASan+UBSan; CTest 1/1 для каждого.
 - Win32 reparse-point detection добавлен по GetFileAttributesW / FILE_ATTRIBUTE_REPARSE_POINT; Windows build не выполнялся.
 - Полный root CMake build и точный GitHub snapshot ещё требуют независимой сборки. Данные ограничения описаны в TESTING.md и CURRENT_STATE.md.
+
+
+## Подтверждённое состояние ACE на 2026-12-28
+
+Версия исходников v1.0.3. Подтверждено по ветке main:
+- Русский GUI: очередь файлов/каталогов, per-item removal, progress/results; CopyJob вне UI-потока.
+- Worker lifecycle: AceApp сохраняет JoinHandle, при закрытии запрашивает cancellation и ждёт join; worker panic/channel disconnect обрабатывается в UI.
+- Global shortcuts через RegisterHotKey: defaults Alt+C / Alt+V; editable Ctrl/Alt/Shift/Win plus A–Z/0–9/F1–F24; optional Ctrl+C/V выключены по умолчанию; настройки в %APPDATA%/ACE/settings.ini.
+- Если ACE не выполнил файловое действие, стандартное сочетание пересылается активному приложению. Во время чтения выделения Explorer старое содержимое clipboard не удаляется.
+- Explorer background paste загружает CF_HDROP и запускает CopyJob. Registry ownership использует exact command/executable comparison, ACE.Owner and ACE.ExecutablePath; чужие значения сохраняются.
+- Windows workflow проверяет реальные shell verbs, clipboard CF_HDROP и выполнение копирования файла/вложенного каталога. Результаты считаются подтверждёнными только после успешного exact-commit QA.
+- Hosted Windows runner не доказывает физическую совместимость пользовательских Windows 10/11; конкретные сборки не объявлять проверенными без физического запуска.

@@ -15,6 +15,13 @@
 - Fail-closed symlink/reparse handling и handle-bound операции; не заявлять TOCTOU-защиту без реализации и тестов.
 - Unicode, длинные пути, пустые каталоги, fault injection, ошибки диска и отмена.
 
+## Реализовано в исходниках v1.0.3 (2026-12-28)
+- GUI: удаление элементов очереди, завершение worker при закрытии окна и recovery после panic/disconnect.
+- Hotkeys: пользовательские modifier chords, Alt+C/Alt+V defaults, опциональный Ctrl+C/V, сохранение настроек, conflict status и native shortcut fallback.
+- Explorer: выбранные файлы/папки, folder-background paste с автоматическим стартом CopyJob, точное владение per-user registry values.
+- Windows workflow выполняет реальную проверку background paste: копирует файл и вложенный файл каталога, сравнивает содержимое.
+- Следующий критерий готовности — зелёные exact-commit release gates и отдельный физический smoke на Windows 10/11.
+
 ## GUI и Explorer
 - Все операции с файлами выполняются вне UI thread.
 - Проверить drag-and-drop, context commands, clipboard paste, безопасное quoting и владение HKCU registry entries.
