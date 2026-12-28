@@ -444,8 +444,9 @@ fn app_from_command_line() -> AceApp {
                         if auto_start {
                             app.start_copy();
                         } else {
-                            app.status = "Файлы из буфера обмена готовы. Нажмите «Начать копирование»."
-                                .to_owned();
+                            app.status =
+                                "Файлы из буфера обмена готовы. Нажмите «Начать копирование»."
+                                    .to_owned();
                         }
                     }
                     Ok(_) => {
