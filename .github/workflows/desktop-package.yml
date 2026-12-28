@@ -488,6 +488,25 @@ jobs:
             throw "Paste-here did not load the selected folder from CF_HDROP"
           }
 
+          Write-Host "Running the real background-paste copy operation"
+          $executionReport = Join-Path $testRoot "paste-copy-report.txt"
+          Invoke-AceGuiProbe @("--probe-paste-here-execute", $destination, $executionReport) "Paste-here CopyJob execution probe"
+          $copiedSelectedFile = Join-Path $destination "selected file.txt"
+          $copiedNestedFile = Join-Path $destination "Selected Folder/nested file.txt"
+          if (!(Test-Path -LiteralPath $copiedSelectedFile -PathType Leaf)) {
+            throw "Explorer background paste did not copy the selected file"
+          }
+          if (!(Test-Path -LiteralPath $copiedNestedFile -PathType Leaf)) {
+            throw "Explorer background paste did not copy the selected directory tree"
+          }
+          if ((Get-Content -LiteralPath $copiedSelectedFile -Raw).Trim() -ne "ACE Explorer argument test") {
+            throw "Explorer background paste changed the selected file content"
+          }
+          if ((Get-Content -LiteralPath $copiedNestedFile -Raw).Trim() -ne "folder payload") {
+            throw "Explorer background paste changed the selected folder content"
+          }
+          Write-Host "Explorer background paste copied the real file and directory tree successfully"
+
           # Deliver a real CTRL+BREAK event to a separate console process group.
           # The CLI must exit with 130 and must not publish the destination file.
           Add-Type @'

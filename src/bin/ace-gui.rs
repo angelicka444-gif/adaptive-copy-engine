@@ -495,9 +495,13 @@ fn app_from_command_line() -> AceApp {
                 app.status = "Выберите папку назначения и нажмите «Начать копирование».".to_owned();
             }
         }
-        "--paste-here" | "--probe-paste-here" | "--probe-paste-here-to" => {
+        "--paste-here"
+        | "--probe-paste-here"
+        | "--probe-paste-here-to"
+        | "--probe-paste-here-execute" => {
             #[cfg(windows)]
-            let auto_start = mode.to_string_lossy() == "--paste-here";
+            let auto_start = mode.to_string_lossy() == "--paste-here"
+                || mode.to_string_lossy() == "--probe-paste-here-execute";
             let Some(destination) = args.next() else {
                 app.status = "Проводник не передал папку назначения.".to_owned();
                 return app;
@@ -1522,6 +1526,45 @@ fn main() -> eframe::Result {
                 std::process::exit(4);
             }
         }
+    }
+
+    #[cfg(windows)]
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--probe-paste-here-execute")
+    {
+        let mut app = app_from_command_line();
+        let Some(output_path) = std::env::args_os().nth(3) else {
+            std::process::exit(6);
+        };
+        if app.files.is_empty() || app.destination_dir.is_empty() || !app.running {
+            eprintln!("Paste-here did not start a copy operation from CF_HDROP");
+            std::process::exit(5);
+        }
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        while app.running && std::time::Instant::now() < deadline {
+            app.poll_worker();
+            thread::sleep(Duration::from_millis(10));
+        }
+
+        if app.running {
+            if let Some(cancel) = &app.cancel_flag {
+                cancel.store(true, Ordering::Release);
+            }
+            let cleanup_deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while app.running && std::time::Instant::now() < cleanup_deadline {
+                app.poll_worker();
+                thread::sleep(Duration::from_millis(10));
+            }
+            eprintln!("Paste-here copy operation did not finish within 30 seconds");
+            std::process::exit(9);
+        }
+
+        if std::fs::write(output_path, app.completed.join("\n")).is_err() {
+            std::process::exit(7);
+        }
+        return Ok(());
     }
 
     #[cfg(windows)]
