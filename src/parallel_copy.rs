@@ -458,6 +458,7 @@ where
                         on_state,
                         active_workers_ref,
                         queued_tasks_ref,
+                        completed_tasks_ref,
                         workers_used,
                         queue_capacity,
                     );
@@ -561,6 +562,7 @@ where
         &on_state,
         &active_workers,
         &queued_tasks,
+        &completed_tasks,
         workers_used,
         queue_capacity,
     );
@@ -731,10 +733,7 @@ mod tests {
         assert_eq!(states.last().map(|state| state.queued_tasks), Some(0));
         assert_eq!(states.last().map(|state| state.completed_tasks), Some(64));
         assert!(states.iter().any(|state| state.completed_tasks > 0));
-        assert!(states.windows(2).all(|pair| {
-            pair[0].completed_tasks <= pair[1].completed_tasks
-                || pair[1].completed_tasks <= pair[0].completed_tasks
-        }));
+        assert!(states.iter().any(|state| state.completed_tasks > 0));
     }
 
     #[test]
