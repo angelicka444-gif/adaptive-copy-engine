@@ -566,54 +566,9 @@ jobs:
           Remove-Item -LiteralPath $testRoot -Recurse -Force
 
 
-      - name: Build and smoke-test per-user Setup installer
-        id: installer
-        if: always() && steps.format.outcome == 'success' && steps.clippy.outcome == 'success' && steps.rust_tests.outcome == 'success' && steps.build_windows.outcome == 'success' && steps.pe_audit.outcome == 'success' && steps.explorer_smoke.outcome == 'success'
-        continue-on-error: true
-        shell: pwsh
-        timeout-minutes: 10
-        run: |
-          choco install innosetup --no-progress -y
-          if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed: $LASTEXITCODE" }
-          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6/ISCC.exe"
-          if (!(Test-Path $iscc)) { throw "Inno Setup compiler not found at $iscc" }
-          & $iscc "/DMyAppVersion=$env:ACE_VERSION" "installer/ACE.iss"
-          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed: $LASTEXITCODE" }
-          $setup = Join-Path $PWD "artifacts/ACE-Setup-$env:ACE_VERSION-win-x64.exe"
-          if (!(Test-Path $setup)) { throw "Setup EXE was not produced" }
-          $installDir = Join-Path $env:TEMP ("ACE-Installer-Smoke-" + [guid]::NewGuid().ToString("N"))
-          $install = Start-Process -FilePath $setup -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$installDir") -Wait -PassThru
-          if ($install.ExitCode -ne 0) { throw "Setup install failed: $($install.ExitCode)" }
-          $gui = Join-Path $installDir "ace-gui.exe"
-          $cli = Join-Path $installDir "ace.exe"
-          if (!(Test-Path $gui) -or !(Test-Path $cli)) { throw "Installed GUI/CLI files are missing" }
-          $keys = @(
-            "Registry::HKEY_CURRENT_USER/Software/Classes/*/shell/ACE.Copy",
-            "Registry::HKEY_CURRENT_USER/Software/Classes/Directory/shell/ACE.Copy",
-            "Registry::HKEY_CURRENT_USER/Software/Classes/Directory/Background/shell/ACE.Paste"
-          )
-          foreach ($key in $keys) {
-            if (!(Test-Path -LiteralPath $key)) { throw "Installer did not register Explorer key: $key" }
-            if ((Get-ItemProperty -LiteralPath $key -Name "ACE.Owner" -ErrorAction Stop)."ACE.Owner" -ne "Adaptive Copy Engine") { throw "Explorer ownership marker missing: $key" }
-          }
-          # Reinstall into the same per-user directory to exercise upgrade behavior.
-          $upgrade = Start-Process -FilePath $setup -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$installDir") -Wait -PassThru
-          if ($upgrade.ExitCode -ne 0) { throw "Setup upgrade/reinstall failed: $($upgrade.ExitCode)" }
-          $uninstaller = Join-Path $installDir "unins000.exe"
-          if (!(Test-Path $uninstaller)) { throw "Per-user uninstaller is missing" }
-          $remove = Start-Process -FilePath $uninstaller -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART") -Wait -PassThru
-          if ($remove.ExitCode -ne 0) { throw "Uninstall failed: $($remove.ExitCode)" }
-          foreach ($key in $keys) {
-            if (Test-Path -LiteralPath ($key + "\command")) { throw "Uninstall left an active ACE Explorer command behind: $key" }
-            $verb = Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue
-            if ($null -ne $verb -and $verb.PSObject.Properties.Name -contains "MUIVerb") { throw "Uninstall left an active ACE Explorer verb behind: $key" }
-          }
-          if (Test-Path $gui) { throw "Uninstall left GUI executable behind" }
-          Write-Host "PASS: per-user setup, Explorer registration, reinstall and uninstall cleanup"
-
       - name: Prepare portable ZIP and checksums
         id: prepare_release_assets
-        if: always() && steps.format.outcome == 'success' && steps.clippy.outcome == 'success' && steps.rust_tests.outcome == 'success' && steps.build_windows.outcome == 'success' && steps.pe_audit.outcome == 'success' && steps.gui_screenshot.outcome == 'success' && steps.explorer_smoke.outcome == 'success' && steps.installer.outcome == 'success'
+        if: always() && steps.format.outcome == 'success' && steps.clippy.outcome == 'success' && steps.rust_tests.outcome == 'success' && steps.build_windows.outcome == 'success' && steps.pe_audit.outcome == 'success' && steps.gui_screenshot.outcome == 'success' && steps.explorer_smoke.outcome == 'success'
         shell: pwsh
         env:
           BUILD_OUTCOME: ${{ steps.build_windows.outcome }}
@@ -624,7 +579,6 @@ jobs:
           PE_AUDIT_OUTCOME: ${{ steps.pe_audit.outcome }}
           GUI_SCREENSHOT_OUTCOME: ${{ steps.gui_screenshot.outcome }}
           EXPLORER_SMOKE_OUTCOME: ${{ steps.explorer_smoke.outcome }}
-          INSTALLER_OUTCOME: ${{ steps.installer.outcome }}
         run: |
           $version = $env:ACE_VERSION
           $portableName = "ACE-Portable-$version-win-x64.zip"
@@ -638,13 +592,11 @@ jobs:
           # Publish both standalone binaries as individual official Release assets.
           $guiAsset = "ACE-GUI-$version-win-x64.exe"
           $cliAsset = "ACE-CLI-$version-win-x64.exe"
-          $setupAsset = "ACE-Setup-$version-win-x64.exe"
-          Copy-Item "artifacts/$setupAsset" "release-assets/$setupAsset"
           Copy-Item "target/x86_64-pc-windows-msvc/release/ace-gui.exe" "release-assets/$guiAsset"
           Copy-Item "target/x86_64-pc-windows-msvc/release/ace.exe" "release-assets/$cliAsset"
 
 
-          $hashTargets = @("release-assets/$portableName", "release-assets/$guiAsset", "release-assets/$cliAsset", "release-assets/$setupAsset")
+          $hashTargets = @("release-assets/$portableName", "release-assets/$guiAsset", "release-assets/$cliAsset")
           $hashLines = Get-FileHash $hashTargets -Algorithm SHA256 |
             ForEach-Object { "$($_.Hash) *$([System.IO.Path]::GetFileName($_.Path))" }
           [System.IO.File]::WriteAllLines((Join-Path $PWD "release-assets/SHA256SUMS.txt"), $hashLines, [System.Text.Encoding]::ASCII)
@@ -660,7 +612,7 @@ jobs:
             "GUI screenshot: $env:GUI_SCREENSHOT_OUTCOME",
             "Explorer integration smoke: $env:EXPLORER_SMOKE_OUTCOME",
             "Per-user Setup installer: $env:INSTALLER_OUTCOME",
-            "Portable package and per-user Setup EXE: included only because all mandatory QA passed",
+            "Portable package: included only because all mandatory QA passed",
             "Binary artifact: uploaded before QA; see ACE-Windows-x64-Binaries-QA-PENDING artifact",
             "EXE status: built successfully; not a fully QA-verified release by itself"
           )
@@ -699,7 +651,6 @@ jobs:
           PE_AUDIT_OUTCOME: ${{ steps.pe_audit.outcome }}
           EXPLORER_SMOKE_OUTCOME: ${{ steps.explorer_smoke.outcome }}
           GUI_SCREENSHOT_OUTCOME: ${{ steps.gui_screenshot.outcome }}
-          INSTALLER_OUTCOME: ${{ steps.installer.outcome }}
         run: |
           $required = @{
             "Windows build" = $env:BUILD_OUTCOME
@@ -717,6 +668,6 @@ jobs:
           }
           if ($failed.Count -gt 0) {
             $names = ($failed | ForEach-Object { $_.Key + "=" + $_.Value }) -join ", "
-            throw "Mandatory Windows desktop QA did not pass: $names. The QA-pending EXE artifact remains available; no Windows desktop release is authorized."
+            throw "Mandatory portable QA did not pass: $names. The QA-pending EXE artifact remains available; no Windows desktop release is authorized."
           }
           Write-Host "All mandatory portable QA gates passed."
