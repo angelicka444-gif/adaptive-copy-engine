@@ -1,6 +1,6 @@
 use crate::copy_job::copy_file_with_buffer_limit;
 use crate::strategy::{
-    CopyPlan, DeviceEndpoint, HostResources, PlannerLimits, StorageKind, StrategyPlanner,
+    CopyPlan, DeviceEndpoint, HostResources, PlannerLimits, StrategyPlanner,
     WorkloadClass, WorkloadSummary,
 };
 use std::fs::{self, Metadata};
@@ -594,7 +594,7 @@ mod tests {
             kind: StorageKind::NvmeSsd,
             physical_id: "disk:2".to_owned(),
         };
-        let mut observed = None;
+        let observed = Mutex::new(None);
 
         let report = copy_paths_parallel_with_observer_and_devices(
             std::slice::from_ref(&source),
@@ -603,14 +603,19 @@ mod tests {
             destination_device.clone(),
             &AtomicBool::new(false),
             |_, _, _| {},
-            |plan| observed = Some(plan.clone()),
+            |plan| {
+                *observed.lock().expect("lock observed plan") = Some(plan.clone());
+            },
             |_| {},
         )
         .expect("copy using detected endpoints");
 
         assert_eq!(report.files_copied, 1);
         assert_eq!(report.plan.strategy, crate::strategy::TransferStrategy::AsyncPipeline);
-        let observed = observed.expect("live planner snapshot");
+        let observed = observed
+            .into_inner()
+            .expect("take observed planner snapshot")
+            .expect("live planner snapshot");
         assert_eq!(observed.source_device, source_device);
         assert_eq!(observed.destination_device, destination_device);
         assert_eq!(observed.plan.topology, crate::strategy::DeviceTopology::SeparatePhysicalDevices);
