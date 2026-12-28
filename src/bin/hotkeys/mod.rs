@@ -338,33 +338,66 @@ fn temporarily_unregister(id: i32, registered: &mut Vec<i32>) -> bool {
 }
 
 #[cfg(windows)]
-fn restore_ctrl_hotkey(id: i32, registered: &mut Vec<i32>, events: &Sender<HotkeyEvent>) {
+fn restore_registered_shortcut(
+    id: i32,
+    modifiers: u32,
+    key: u32,
+    label: &str,
+    registered: &mut Vec<i32>,
+    events: &Sender<HotkeyEvent>,
+) {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::RegisterHotKey;
-    let key = match id {
-        1 => 0x43,
-        2 => 0x56,
-        _ => return,
+    let restored = unsafe {
+        RegisterHotKey(
+            std::ptr::null_mut(),
+            id,
+            modifiers | 0x4000,
+            key,
+        )
     };
-    let restored = unsafe { RegisterHotKey(std::ptr::null_mut(), id, 0x0002 | 0x4000, key) };
     if restored != 0 {
         registered.push(id);
     } else {
-        let label = if id == 1 { "Ctrl+C" } else { "Ctrl+V" };
         let _ = events.send(HotkeyEvent::Status(format!(
-            "{label} не удалось повторно зарегистрировать после передачи команды Windows."
+            "{label}: не удалось повторно зарегистрировать сочетание после передачи команды Windows."
         )));
     }
 }
 
 #[cfg(windows)]
-fn send_standard_ctrl_key(key: u8) {
+fn restore_ctrl_hotkey(id: i32, registered: &mut Vec<i32>, events: &Sender<HotkeyEvent>) {
+    let (key, label) = match id {
+        1 => (0x43, "Ctrl+C"),
+        2 => (0x56, "Ctrl+V"),
+        _ => return,
+    };
+    restore_registered_shortcut(id, 0x0002, key, label, registered, events);
+}
+
+#[cfg(windows)]
+fn send_standard_shortcut(modifiers: u32, key: u32) {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::keybd_event;
+    let mut held_modifiers = Vec::new();
+    if modifiers & 0x0002 != 0 { held_modifiers.push(0x11); }
+    if modifiers & 0x0001 != 0 { held_modifiers.push(0x12); }
+    if modifiers & 0x0004 != 0 { held_modifiers.push(0x10); }
+    if modifiers & 0x0008 != 0 { held_modifiers.push(0x5b); }
+
     unsafe {
-        keybd_event(0x11, 0, 0, 0);
-        keybd_event(key, 0, 0, 0);
-        keybd_event(key, 0, 0x0002, 0);
-        keybd_event(0x11, 0, 0x0002, 0);
+        for modifier in &held_modifiers {
+            keybd_event(*modifier, 0, 0, 0);
+        }
+        keybd_event(key as u8, 0, 0, 0);
+        keybd_event(key as u8, 0, 0x0002, 0);
+        for modifier in held_modifiers.iter().rev() {
+            keybd_event(*modifier, 0, 0x0002, 0);
+        }
     }
+}
+
+#[cfg(windows)]
+fn send_standard_ctrl_key(key: u8) {
+    send_standard_shortcut(0x0002, u32::from(key));
 }
 
 #[cfg(windows)]
@@ -469,17 +502,37 @@ fn hotkey_thread(
             }
             match id {
                 1 | 3 => {
-                    // Simulated Ctrl+C is temporarily unregistered to prevent recursion.
-                    let ctrl_copy_was_registered = temporarily_unregister(1, &mut registered);
-                    if id == 1 && !foreground_is_explorer() {
-                        // Outside Explorer the opt-in Ctrl+C behaves exactly like Windows Ctrl+C.
-                        send_standard_ctrl_key(0x43);
+                    let shortcut = if id == 1 {
+                        Some((0x0002, 0x43))
                     } else {
+                        parse_hotkey(&settings.copy_key)
+                    };
+                    let Some((modifiers, key)) = shortcut else {
+                        continue;
+                    };
+                    let was_registered = temporarily_unregister(id, &mut registered);
+                    if foreground_is_explorer() {
                         let result = capture_explorer_selection();
+                        let failed = result.is_err();
                         let _ = events.send(HotkeyEvent::CopyResult(result));
+                        if failed && id == 3 {
+                            // No selected files: leave the original application shortcut intact.
+                            send_standard_shortcut(modifiers, key);
+                        }
+                    } else {
+                        // Outside Explorer, Alt+C / custom Ctrl+X etc. retains its native meaning.
+                        send_standard_shortcut(modifiers, key);
                     }
-                    if ctrl_copy_was_registered {
-                        restore_ctrl_hotkey(1, &mut registered, &events);
+                    if was_registered {
+                        let label = if id == 1 { "Ctrl+C" } else { "Копировать" };
+                        restore_registered_shortcut(
+                            id,
+                            modifiers,
+                            key,
+                            label,
+                            &mut registered,
+                            &events,
+                        );
                     }
                 }
                 2 => {
@@ -496,8 +549,29 @@ fn hotkey_thread(
                     }
                 }
                 4 => {
-                    let result = read_file_drop_clipboard();
-                    let _ = events.send(HotkeyEvent::PasteResult(result));
+                    let Some((modifiers, key)) = parse_hotkey(&settings.paste_key) else {
+                        continue;
+                    };
+                    let was_registered = temporarily_unregister(4, &mut registered);
+                    match read_file_drop_clipboard() {
+                        Ok(paths) => {
+                            let _ = events.send(HotkeyEvent::PasteResult(Ok(paths)));
+                        }
+                        Err(_) => {
+                            // Text clipboard or an unrelated app: pass the exact configured chord on.
+                            send_standard_shortcut(modifiers, key);
+                        }
+                    }
+                    if was_registered {
+                        restore_registered_shortcut(
+                            4,
+                            modifiers,
+                            key,
+                            "Вставить",
+                            &mut registered,
+                            &events,
+                        );
+                    }
                 }
                 _ => {}
             }
