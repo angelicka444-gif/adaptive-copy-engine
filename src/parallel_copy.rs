@@ -67,6 +67,7 @@ pub struct CopyExecutionState {
     pub active_workers: usize,
     pub planned_workers: usize,
     pub queued_tasks: usize,
+    pub completed_tasks: usize,
     pub queue_capacity: usize,
 }
 
@@ -74,6 +75,7 @@ fn notify_execution_state<F: Fn(CopyExecutionState)>(
     observer: &F,
     active: &AtomicUsize,
     queued: &AtomicUsize,
+    completed: &AtomicUsize,
     planned_workers: usize,
     queue_capacity: usize,
 ) {
@@ -81,6 +83,7 @@ fn notify_execution_state<F: Fn(CopyExecutionState)>(
         active_workers: active.load(Ordering::Acquire),
         planned_workers,
         queued_tasks: queued.load(Ordering::Acquire),
+        completed_tasks: completed.load(Ordering::Acquire),
         queue_capacity,
     });
 }
@@ -374,11 +377,13 @@ where
         mpsc::channel::<(PathBuf, Result<u64, (io::ErrorKind, String)>)>();
     let active_workers = AtomicUsize::new(0);
     let queued_tasks = AtomicUsize::new(0);
+    let completed_tasks = AtomicUsize::new(0);
     let queue_state_lock = Mutex::new(());
     notify_execution_state(
         &on_state,
         &active_workers,
         &queued_tasks,
+        &completed_tasks,
         workers_used,
         queue_capacity,
     );
@@ -391,6 +396,7 @@ where
             let on_state = &on_state;
             let active_workers_ref = &active_workers;
             let queued_tasks_ref = &queued_tasks;
+            let completed_tasks_ref = &completed_tasks;
             let queue_state_lock_ref = &queue_state_lock;
 
             scope.spawn(move || {
@@ -427,6 +433,7 @@ where
                         on_state,
                         active_workers_ref,
                         queued_tasks_ref,
+                        completed_tasks_ref,
                         workers_used,
                         queue_capacity,
                     );
@@ -445,6 +452,7 @@ where
                         .map_err(|error| (error.kind(), error.to_string()))
                     };
                     let _ = result_sender.send((task.source, result));
+                    completed_tasks_ref.fetch_add(1, Ordering::AcqRel);
                     active_workers_ref.fetch_sub(1, Ordering::AcqRel);
                     notify_execution_state(
                         on_state,
@@ -495,6 +503,7 @@ where
                             &on_state,
                             &active_workers,
                             &queued_tasks,
+                            &completed_tasks,
                             workers_used,
                             queue_capacity,
                         );
@@ -720,6 +729,12 @@ mod tests {
         );
         assert_eq!(states.last().map(|state| state.active_workers), Some(0));
         assert_eq!(states.last().map(|state| state.queued_tasks), Some(0));
+        assert_eq!(states.last().map(|state| state.completed_tasks), Some(64));
+        assert!(states.iter().any(|state| state.completed_tasks > 0));
+        assert!(states.windows(2).all(|pair| {
+            pair[0].completed_tasks <= pair[1].completed_tasks
+                || pair[1].completed_tasks <= pair[0].completed_tasks
+        }));
     }
 
     #[test]

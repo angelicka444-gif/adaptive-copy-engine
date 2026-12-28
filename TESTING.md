@@ -63,3 +63,7 @@ Hosted Windows CI доказывает поведение только на runn
 - The low byte of Size must never be treated as IncursSeekPenalty.
 - Test the parser with Size=9 and flag false/true, and verify truncated descriptors yield Unknown.
 - On actual Windows hardware, compare detected SATA SSD/HDD type against Device Manager/drive model and confirm a failed IOCTL leaves the endpoint Unknown.
+
+## Live queue progress
+- Observe executor telemetry during a multi-file copy and verify completed_tasks increases before the whole batch returns.
+- Verify the final count equals the number of attempted file tasks, failure outcomes are included as processed tasks, and the GUI never moves the displayed count backwards when parallel worker events arrive out of order.

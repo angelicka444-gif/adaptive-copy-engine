@@ -774,7 +774,6 @@ impl AceApp {
                         source.file_name().unwrap_or_default().to_string_lossy(),
                         bytes
                     ));
-                    self.completed_files = self.completed_files.saturating_add(1);
                     self.current_file = None;
                     self.current_bytes = 0;
                     self.current_total = 0;
@@ -784,7 +783,6 @@ impl AceApp {
                         "Ошибка: {} — {message}",
                         source.file_name().unwrap_or_default().to_string_lossy()
                     ));
-                    self.completed_files = self.completed_files.saturating_add(1);
                     self.current_file = None;
                     self.current_bytes = 0;
                     self.current_total = 0;
@@ -795,6 +793,9 @@ impl AceApp {
                     self.plan = Some(plan);
                 }
                 WorkerEvent::Executor(state) => {
+                    self.completed_files = self
+                        .completed_files
+                        .max(state.completed_tasks as u64);
                     self.executor = state;
                 }
                 WorkerEvent::Summary { description } => {

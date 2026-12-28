@@ -47,3 +47,6 @@
 - DEVICE_SEEK_PENALTY_DESCRIPTOR is read using its actual field order: Version at bytes 0–3, Size at bytes 4–7, IncursSeekPenalty at byte 8.
 - The parser rejects results shorter than 9 bytes or larger than the fixed returned buffer.
 - Unit tests cover both seek-penalty values and truncated descriptors.
+
+## Live whole-queue progress
+- The bounded executor publishes the number of tasks completed as each worker finishes. GUI queue progress uses this live monotonic count; it no longer waits for the entire batch's final report.

@@ -45,3 +45,10 @@
 - Rejects failed, truncated and out-of-buffer responses as Unknown.
 - Added deterministic parser tests for both Boolean values and truncated descriptors.
 - Version advanced to 1.0.5; the v1.0.4 release remains available, while this correction is gated through a fresh exact-commit build and test workflow.
+
+## 2026-12-28 — live whole-queue progress
+
+- The whole-queue progress counter previously received per-file outcome events only after the parallel batch returned, so its bar stayed at zero during the copy.
+- Added a completed-task counter to the live executor telemetry. It advances as each file copy attempt finishes, including per-file failures, and is delivered to the GUI immediately.
+- The GUI consumes the monotonic counter without double-counting the summary outcome events; this makes the queue-wide progress bar move during execution, including for zero-byte files.
+- Extended the executor observer test to assert intermediate completed-task updates and the final total.
