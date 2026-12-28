@@ -513,6 +513,13 @@ fn hotkey_thread(
                         continue;
                     };
                     let was_registered = temporarily_unregister(id, &mut registered);
+                    let ctrl_copy_was_registered = if id == 3 {
+                        // Explorer selection capture injects Ctrl+C. Suspend the optional
+                        // Ctrl+C handler too, otherwise it would recursively capture itself.
+                        temporarily_unregister(1, &mut registered)
+                    } else {
+                        false
+                    };
                     if foreground_is_explorer() {
                         let result = capture_explorer_selection();
                         let failed = result.is_err();
@@ -524,6 +531,9 @@ fn hotkey_thread(
                     } else {
                         // Outside Explorer, Alt+C / custom Ctrl+X etc. retains its native meaning.
                         send_standard_shortcut(modifiers, key);
+                    }
+                    if ctrl_copy_was_registered {
+                        restore_ctrl_hotkey(1, &mut registered, &events);
                     }
                     if was_registered {
                         let label = if id == 1 {
