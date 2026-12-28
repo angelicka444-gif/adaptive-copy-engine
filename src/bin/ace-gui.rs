@@ -1136,47 +1136,42 @@ impl eframe::App for AceApp {
                     .corner_radius(egui::CornerRadius::same(14))
                     .inner_margin(egui::Margin::same(14))
                     .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.vertical(|ui| {
-                                ui.label(
-                                    egui::RichText::new("Добавьте файлы и папки")
-                                        .size(16.0)
-                                        .strong()
-                                        .color(egui::Color32::WHITE),
-                                );
-                                ui.label(
-                                    egui::RichText::new(
-                                        "Перетащите сюда из Проводника или выберите вручную",
-                                    )
-                                    .size(12.0)
-                                    .color(muted),
-                                );
-                            });
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    if ui
-                                        .add_enabled(
-                                            !self.running,
-                                            egui::Button::new("+  Выбрать файлы"),
-                                        )
-                                        .clicked()
-                                        && let Some(paths) = FileDialog::new().pick_files()
-                                    {
-                                        self.add_files(paths);
-                                    }
-                                    if ui
-                                        .add_enabled(
-                                            !self.running,
-                                            egui::Button::new("+  Выбрать папку"),
-                                        )
-                                        .clicked()
-                                        && let Some(path) = FileDialog::new().pick_folder()
-                                    {
-                                        self.add_files([path]);
-                                    }
-                                },
+                        ui.vertical(|ui| {
+                            ui.label(
+                                egui::RichText::new("Добавьте файлы и папки")
+                                    .size(16.0)
+                                    .strong()
+                                    .color(egui::Color32::WHITE),
                             );
+                            ui.label(
+                                egui::RichText::new(
+                                    "Перетащите сюда из Проводника или выберите вручную",
+                                )
+                                .size(12.0)
+                                .color(muted),
+                            );
+                            ui.horizontal(|ui| {
+                                if ui
+                                    .add_enabled(
+                                        !self.running,
+                                        egui::Button::new("+  Выбрать файлы"),
+                                    )
+                                    .clicked()
+                                    && let Some(paths) = FileDialog::new().pick_files()
+                                {
+                                    self.add_files(paths);
+                                }
+                                if ui
+                                    .add_enabled(
+                                        !self.running,
+                                        egui::Button::new("+  Выбрать папку"),
+                                    )
+                                    .clicked()
+                                    && let Some(path) = FileDialog::new().pick_folder()
+                                {
+                                    self.add_files([path]);
+                                }
+                            });
                         });
                     });
                 ui.add_space(14.0);
