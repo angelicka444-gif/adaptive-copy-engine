@@ -36,7 +36,13 @@ pub fn detect_sources(paths: &[PathBuf]) -> DeviceEndpoint {
             return DeviceEndpoint::default();
         }
         kind = Some(endpoint.kind);
-        ids.extend(endpoint.physical_id.split(',').filter(|id| !id.is_empty()).map(str::to_owned));
+        ids.extend(
+            endpoint
+                .physical_id
+                .split(',')
+                .filter(|id| !id.is_empty())
+                .map(str::to_owned),
+        );
     }
     if ids.is_empty() {
         return DeviceEndpoint::default();
@@ -244,9 +250,7 @@ mod windows {
         }
         // SAFETY: the size check above guarantees the complete descriptor exists.
         let descriptor = unsafe {
-            std::ptr::read_unaligned(
-                descriptor_buffer.as_ptr().cast::<StorageDeviceDescriptor>(),
-            )
+            std::ptr::read_unaligned(descriptor_buffer.as_ptr().cast::<StorageDeviceDescriptor>())
         };
 
         const BUS_TYPE_USB: u32 = 7;
@@ -257,7 +261,10 @@ mod windows {
             return StorageKind::NvmeSsd;
         }
         if descriptor.removable_media != 0
-            && matches!(descriptor.bus_type, BUS_TYPE_USB | BUS_TYPE_SD | BUS_TYPE_MMC)
+            && matches!(
+                descriptor.bus_type,
+                BUS_TYPE_USB | BUS_TYPE_SD | BUS_TYPE_MMC
+            )
         {
             return StorageKind::RemovableFlash;
         }
@@ -358,13 +365,12 @@ mod windows {
         let Some(first_kind) = kinds.first().copied() else {
             return DeviceEndpoint::default();
         };
-        let kind = if first_kind != StorageKind::Unknown
-            && kinds.iter().all(|kind| *kind == first_kind)
-        {
-            first_kind
-        } else {
-            StorageKind::Unknown
-        };
+        let kind =
+            if first_kind != StorageKind::Unknown && kinds.iter().all(|kind| *kind == first_kind) {
+                first_kind
+            } else {
+                StorageKind::Unknown
+            };
         let physical_id = numbers
             .iter()
             .map(|number| format!("disk:{number}"))
@@ -383,7 +389,12 @@ mod tests {
         let path = std::env::current_exe().expect("current executable path");
         let endpoint = detect_endpoint(&path);
         if !endpoint.physical_id.is_empty() {
-            assert!(endpoint.physical_id.split(',').all(|id| id.starts_with("disk:")));
+            assert!(
+                endpoint
+                    .physical_id
+                    .split(',')
+                    .all(|id| id.starts_with("disk:"))
+            );
             assert_ne!(endpoint.kind, StorageKind::Network);
         }
     }
