@@ -1,13 +1,12 @@
 # ACE — дорожная карта Windows Desktop
 
 ## Обязательный продукт
-- Per-user Windows x64 Setup EXE, ярлыки, Explorer registration, uninstall cleanup и безопасная upgrade/reinstall семантика.
 - Stable Rust/Cargo, безопасное копирование файлов и рекурсивных каталогов.
 - Русский GUI с очередью, прогрессом, отменой, конфликтами, ошибками и результатами по каждому файлу.
 - Drag-and-drop файлов и каталогов.
 - Windows Explorer context actions и вставка из file-drop clipboard, если сценарий безопасно реализован.
 - Per-user Explorer integration управляется из настроек ACE; не затрагивать чужие записи.
-- Основная доставка: per-user Setup EXE, ярлыки, Explorer registration, uninstall cleanup и upgrade/reinstall. Portable GUI/CLI EXE и ZIP — дополнительные варианты.
+- Единственная доставка: portable GUI/CLI EXE и ZIP. Setup EXE/installer не входит в scope.
 
 ## Безопасность CopyJob
 - No-overwrite по умолчанию.
@@ -25,9 +24,9 @@
 ## Windows release pipeline
 1. Windows x64 release build.
 2. Немедленная загрузка QA-pending GUI/CLI EXE.
-3. Независимые fmt, Clippy, Rust tests, PE audit, Explorer smoke, installer install/reinstall/uninstall smoke и GUI screenshot.
+3. Независимые fmt, Clippy, Rust tests, PE audit, Explorer smoke и GUI screenshot.
 4. Portable ZIP и checksums только после обязательных gates.
-5. GitHub Release содержит Setup EXE, инструкции, RELEASE-QA.txt и SHA256SUMS.txt; portable ZIP и отдельные GUI/CLI EXE публикуются дополнительно.
+5. GitHub Release содержит portable ZIP, отдельные GUI/CLI EXE, инструкции, RELEASE-QA.txt и SHA256SUMS.txt.
 6. Проверить exact SHA, tag, список assets и фактическую доступность скачивания.
 
 ## Вне scope
