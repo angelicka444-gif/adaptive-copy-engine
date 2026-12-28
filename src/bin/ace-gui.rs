@@ -545,7 +545,7 @@ fn app_from_command_line() -> AceApp {
             app.files = (0..28)
                 .map(|index| {
                     PathBuf::from(format!(
-                        r"C:\ACE layout test\Selected folders\Nested directory {index:02}\A deliberately long file name used to exercise horizontal scrolling and clipping.txt"
+                        r"C:\ACE layout test\Selected folders\Nested directory {index:02}\A deliberately long file name used to exercise wrapped text in the minimum-width window.txt"
                     ))
                 })
                 .collect();
@@ -556,7 +556,7 @@ fn app_from_command_line() -> AceApp {
                     )
                 })
                 .collect();
-            app.status = "Проверка адаптивной компоновки: настройки, длинные пути, очередь и результаты должны оставаться внутри клиентской области окна и быть доступны через полосы прокрутки.".to_owned();
+            app.status = "Проверка узкого окна: настройки, длинные пути, очередь и результаты должны переноситься по строкам и оставаться доступны через вертикальную прокрутку.".to_owned();
             #[cfg(windows)]
             {
                 app.hotkey_status =
@@ -1028,8 +1028,8 @@ impl eframe::App for AceApp {
                             ui.label(egui::RichText::new("ГЛОБАЛЬНЫЕ ГОРЯЧИЕ КЛАВИШИ").strong().color(accent));
                             ui.add(egui::Label::new(egui::RichText::new(&self.hotkey_status).size(10.5).color(muted)).wrap());
                             let mut changed = false;
-                            changed |= ui.checkbox(&mut self.hotkey_settings.intercept_ctrl, "Использовать Ctrl+C / Ctrl+V в ACE (выключено по умолчанию)").changed();
-                            changed |= ui.checkbox(&mut self.hotkey_settings.custom_enabled, "Включить пользовательские сочетания (включено по умолчанию)").changed();
+                            changed |= ui.checkbox(&mut self.hotkey_settings.intercept_ctrl, "Перехватывать Ctrl+C / Ctrl+V (выключено по умолчанию)").changed();
+                            changed |= ui.checkbox(&mut self.hotkey_settings.custom_enabled, "Включить пользовательские сочетания (по умолчанию)").changed();
                             ui.horizontal(|ui| {
                                 ui.label("Копировать:");
                                 changed |= ui.add(egui::TextEdit::singleline(&mut self.hotkey_settings.copy_key).desired_width(112.0).char_limit(24)).changed();
@@ -1721,9 +1721,17 @@ fn main() -> eframe::Result {
         return Ok(());
     }
 
+    let layout_self_test = std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--ui-layout-self-test");
+    let initial_size = if layout_self_test {
+        [560.0, 480.0]
+    } else {
+        [920.0, 640.0]
+    };
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([920.0, 640.0])
+            .with_inner_size(initial_size)
             .with_min_inner_size([560.0, 360.0])
             .with_drag_and_drop(true),
         ..Default::default()

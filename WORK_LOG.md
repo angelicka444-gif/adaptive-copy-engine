@@ -57,3 +57,5 @@
 - Inspected the hosted GUI stress screenshot: the previous two-axis scroll area exposed a horizontal scrollbar and the long settings hint was clipped to the right.
 - Changed the main viewport to vertical-only scrolling, stacked the queue and execution/results sections as full-width cards, and added wrapping labels for long settings, Explorer status, paths, planner details and results.
 - Split the header into title and control rows so the settings/status buttons do not force the title line wider than the client area.
+
+- The GUI stress screenshot now launches at 560×480 (minimum supported client width), not the standard 920×640 size, so the release gate exercises the narrowest supported layout.

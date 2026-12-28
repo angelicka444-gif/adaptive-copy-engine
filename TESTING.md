@@ -72,3 +72,7 @@ Hosted Windows CI доказывает поведение только на runn
 - Run the GUI stress screenshot with settings open, long help text, destination path, 28 queue entries and 32 long result lines.
 - Confirm no horizontal scrollbar is needed; all content wraps within the client width and remains reachable by vertical scrolling.
 - Verify queue and execution/results cards remain full width at the minimum supported window size and status/action controls do not push past the right edge.
+
+## GUI minimum-width screenshot
+- The layout stress launch must open at 560×480 logical pixels, the minimum supported width, with settings expanded and long test content loaded.
+- Verify that all labels wrap, controls remain inside the client width, and there is no horizontal scrollbar; long pages remain reachable through vertical scrolling.

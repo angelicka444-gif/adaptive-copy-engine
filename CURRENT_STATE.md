@@ -53,3 +53,5 @@
 
 ## GUI layout correction
 - Main page uses vertical-only scrolling; queue and execution/result cards are full-width stacked sections. Long helper text, integration messages, source/destination paths and result rows use wrapped labels instead of expanding the content width.
+
+- The Windows layout stress screenshot uses the minimum supported 560 px window width with settings open and long queue/result content.
