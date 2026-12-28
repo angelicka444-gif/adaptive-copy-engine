@@ -442,7 +442,7 @@ fn remove_explorer_integration() -> Result<(), String> {
         // User-customized/foreign values inside the owned key are left untouched.
         let recorded_executable = registry_value(key, "ACE.ExecutablePath");
         let expected_icon = recorded_executable.as_deref().unwrap_or(&executable);
-        for (name, expected_value) in [("MUIVerb", *label), ("Icon", expected_icon)] {
+        for (name, expected_value) in [("MUIVerb", label), ("Icon", expected_icon)] {
             if registry_value(key, name).as_deref() == Some(expected_value) {
                 run_registry_command(&[
                     "delete".to_owned(),
@@ -1602,7 +1602,7 @@ fn main() -> eframe::Result {
             std::process::exit(5);
         }
         println!("destination={}", app.destination_dir);
-        for path in app.files {
+        for path in &app.files {
             println!("source={}", path.display());
         }
         return Ok(());

@@ -618,9 +618,8 @@ fn hotkey_thread(
 
 #[cfg(windows)]
 fn capture_explorer_selection() -> Result<Vec<PathBuf>, String> {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetClassNameW, GetClipboardSequenceNumber, GetForegroundWindow,
-    };
+    use windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow};
     let hwnd = unsafe { GetForegroundWindow() };
     if hwnd.is_null() {
         return Err("Нет активного окна Проводника.".to_owned());
