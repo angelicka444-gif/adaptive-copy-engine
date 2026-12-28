@@ -426,7 +426,7 @@ fn remove_explorer_integration() -> Result<(), String> {
         .display()
         .to_string();
 
-    for (key, expected_command, _) in explorer_registry_keys() {
+    for (key, expected_command, label) in explorer_registry_keys() {
         if !registry_key_exists(key) || !is_ace_registry_entry(key, expected_command, &executable) {
             continue;
         }
@@ -438,11 +438,15 @@ fn remove_explorer_integration() -> Result<(), String> {
             continue;
         }
 
-        // Remove only ACE's values. Keep ACE.Owner as a durable ownership marker:
-        // it allows a later reinstall to reuse the inert key without claiming a
-        // pre-existing third-party shell key.
-        for name in ["MUIVerb", "Icon", "MultiSelectModel"] {
-            if registry_value(key, name).is_some() {
+        // Remove a value only while it still contains the exact data ACE wrote.
+        // User-customized/foreign values inside the owned key are left untouched.
+        let recorded_executable = registry_value(key, "ACE.ExecutablePath");
+        let expected_icon = recorded_executable.as_deref().unwrap_or(&executable);
+        for (name, expected_value) in [
+            ("MUIVerb", *label),
+            ("Icon", expected_icon),
+        ] {
+            if registry_value(key, name).as_deref() == Some(expected_value) {
                 run_registry_command(&[
                     "delete".to_owned(),
                     key.to_owned(),
@@ -451,6 +455,17 @@ fn remove_explorer_integration() -> Result<(), String> {
                     "/f".to_owned(),
                 ])?;
             }
+        }
+        if expected_command == "--from-explorer %*"
+            && registry_value(key, "MultiSelectModel").as_deref() == Some("Player")
+        {
+            run_registry_command(&[
+                "delete".to_owned(),
+                key.to_owned(),
+                "/v".to_owned(),
+                "MultiSelectModel".to_owned(),
+                "/f".to_owned(),
+            ])?;
         }
 
         if command_is_ace {
@@ -737,8 +752,7 @@ impl AceApp {
                     self.cancel_flag = None;
                     if let Some(worker) = self.worker_thread.take() {
                         if worker.join().is_err() {
-                            self.status =
-                                "Поток копирования завершился аварийно.".to_owned();
+                            self.status = "Поток копирования завершился аварийно.".to_owned();
                         }
                     }
                     if self.status.starts_with("Отмена") {
@@ -766,7 +780,6 @@ impl Drop for AceApp {
         }
     }
 }
-
 
 fn run_copy_queue(
     files: Vec<PathBuf>,
