@@ -538,6 +538,30 @@ fn app_from_command_line() -> AceApp {
                 app.status = "Команда буфера обмена доступна только в Windows.".to_owned();
             }
         }
+        "--ui-layout-self-test" => {
+            app.show_settings = true;
+            app.destination_dir = r"C:\ACE layout test\A destination directory with a deliberately long path segment\Nested destination".to_owned();
+            app.files = (0..28)
+                .map(|index| {
+                    PathBuf::from(format!(
+                        r"C:\ACE layout test\Selected folders\Nested directory {index:02}\A deliberately long file name used to exercise horizontal scrolling and clipping.txt"
+                    ))
+                })
+                .collect();
+            app.completed = (0..32)
+                .map(|index| {
+                    format!(
+                        "Результат {index:02}: проверочная операция с длинным именем файла и вложенным путём — успешно, содержимое сверено."
+                    )
+                })
+                .collect();
+            app.status = "Проверка адаптивной компоновки: настройки, длинные пути, очередь и результаты должны оставаться внутри клиентской области окна и быть доступны через полосы прокрутки.".to_owned();
+            #[cfg(windows)]
+            {
+                app.hotkey_status = "Проверка интерфейса: горячие клавиши отображаются в панели настроек.".to_owned();
+                app.integration_message = "Проверочное сообщение для оценки переноса длинного текста внутри окна.".to_owned();
+            }
+        }
         _ => {
             app.status = "Неизвестный параметр запуска. Используйте обычный запуск ACE.".to_owned();
         }
@@ -1463,7 +1487,7 @@ fn plan_rationale(plan: &adaptive_copy_engine::strategy::CopyPlan) -> &'static s
             "Источник и назначение находятся на одном физическом устройстве. Неглубокая очередь ограничивает конкуренцию за I/O."
         }
         S::IndependentReadWrite => {
-            "Устройства чтения и записи определены как разные HDD. Выбрано ограниченное перекрытие чтения и записи."
+            "Источник и назначение определены как разные физические диски, причём участвует HDD. Включено ограниченное перекрытие чтения и записи."
         }
         S::AsyncPipeline => {
             "Для SSD выбран ограниченный I/O-конвейер. Это решение планировщика, а не гарантия ускорения."
