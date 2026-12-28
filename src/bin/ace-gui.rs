@@ -248,16 +248,18 @@ fn registry_command_targets_executable(
 }
 
 #[cfg(windows)]
-fn is_ace_registry_command(key: &str, expected_command: &str) -> bool {
+fn is_ace_registry_command(key: &str, expected_command: &str, executable: &str) -> bool {
     let command_key = format!("{key}\\command");
-    registry_default(&command_key)
-        .is_some_and(|text| is_ace_registry_command_text(&text, expected_command))
+    registry_default(&command_key).is_some_and(|text| {
+        is_ace_registry_command_text(&text, expected_command)
+            && registry_command_targets_executable(&text, expected_command, executable)
+    })
 }
 
 #[cfg(windows)]
-fn is_ace_registry_entry(key: &str, expected_command: &str, _executable: &str) -> bool {
-    registry_value(key, "ACE.Owner").is_some_and(|text| text.contains(ACE_REGISTRY_OWNER))
-        || is_ace_registry_command(key, expected_command)
+fn is_ace_registry_entry(key: &str, expected_command: &str, executable: &str) -> bool {
+    registry_value(key, "ACE.Owner").is_some_and(|text| text == ACE_REGISTRY_OWNER)
+        || is_ace_registry_command(key, expected_command, executable)
 }
 
 #[cfg(windows)]
@@ -297,12 +299,13 @@ fn install_explorer_integration() -> Result<(), String> {
             continue;
         }
         let owner_marked =
-            registry_value(key, "ACE.Owner").is_some_and(|text| text.contains(ACE_REGISTRY_OWNER));
+            registry_value(key, "ACE.Owner").is_some_and(|text| text == ACE_REGISTRY_OWNER);
         let command_key = format!("{key}\\command");
         let existing_command = registry_default(&command_key);
-        let command_is_ace = existing_command
-            .as_ref()
-            .is_some_and(|text| is_ace_registry_command_text(text, command));
+        let command_is_ace = existing_command.as_ref().is_some_and(|text| {
+            is_ace_registry_command_text(text, command)
+                && registry_command_targets_executable(text, command, &executable)
+        });
         let command_is_foreign = existing_command.is_some() && !command_is_ace;
         if command_is_foreign || (!owner_marked && !command_is_ace) {
             return Err(format!(
@@ -374,7 +377,7 @@ fn remove_explorer_integration() -> Result<(), String> {
         }
 
         let command_key = format!("{key}\\command");
-        let command_is_ace = is_ace_registry_command(key, expected_command);
+        let command_is_ace = is_ace_registry_command(key, expected_command, &executable);
         let command_is_foreign = registry_default(&command_key).is_some() && !command_is_ace;
         if command_is_foreign {
             continue;
@@ -426,6 +429,7 @@ fn app_from_command_line() -> AceApp {
             }
         }
         "--paste-here" | "--probe-paste-here" | "--probe-paste-here-to" => {
+            let auto_start = mode.to_string_lossy() == "--paste-here";
             let Some(destination) = args.next() else {
                 app.status = "Проводник не передал папку назначения.".to_owned();
                 return app;
@@ -437,8 +441,12 @@ fn app_from_command_line() -> AceApp {
                 match read_file_drop_clipboard() {
                     Ok(paths) if !paths.is_empty() => {
                         app.add_files(paths);
-                        app.status = "Файлы из буфера обмена готовы. Нажмите «Начать копирование»."
-                            .to_owned();
+                        if auto_start {
+                            app.start_copy();
+                        } else {
+                            app.status = "Файлы из буфера обмена готовы. Нажмите «Начать копирование»."
+                                .to_owned();
+                        }
                     }
                     Ok(_) => {
                         app.status = "В буфере обмена нет списка файлов.".to_owned();
@@ -828,15 +836,15 @@ impl eframe::App for AceApp {
                             ui.label(egui::RichText::new("ГЛОБАЛЬНЫЕ ГОРЯЧИЕ КЛАВИШИ").strong().color(accent));
                             ui.label(egui::RichText::new(&self.hotkey_status).size(10.5).color(muted));
                             let mut changed = false;
-                            changed |= ui.checkbox(&mut self.hotkey_settings.intercept_ctrl, "Перехватывать Ctrl+C / Ctrl+V для ACE (по умолчанию выключено)").changed();
-                            changed |= ui.checkbox(&mut self.hotkey_settings.custom_enabled, "Включить пользовательские сочетания (по умолчанию включено)").changed();
+                            changed |= ui.checkbox(&mut self.hotkey_settings.intercept_ctrl, "Использовать Ctrl+C / Ctrl+V в ACE (выключено по умолчанию)").changed();
+                            changed |= ui.checkbox(&mut self.hotkey_settings.custom_enabled, "Включить пользовательские сочетания (включено по умолчанию)").changed();
                             ui.horizontal(|ui| {
-                                ui.label("Копировать: Alt+");
-                                changed |= ui.add(egui::TextEdit::singleline(&mut self.hotkey_settings.copy_key).desired_width(42.0).char_limit(1)).changed();
-                                ui.label("Вставить: Alt+");
-                                changed |= ui.add(egui::TextEdit::singleline(&mut self.hotkey_settings.paste_key).desired_width(42.0).char_limit(1)).changed();
+                                ui.label("Копировать:");
+                                changed |= ui.add(egui::TextEdit::singleline(&mut self.hotkey_settings.copy_key).desired_width(112.0).char_limit(24)).changed();
+                                ui.label("Вставить:");
+                                changed |= ui.add(egui::TextEdit::singleline(&mut self.hotkey_settings.paste_key).desired_width(112.0).char_limit(24)).changed();
                             });
-                            ui.label(egui::RichText::new("Для переназначения укажите одну латинскую букву или цифру. Alt+C / Alt+V — значения по умолчанию. Ctrl+C берёт выделение из активного Проводника; Ctrl+V добавляет файлы из буфера в очередь и запускает копирование в выбранную папку.").size(10.0).color(muted));
+                            ui.label(egui::RichText::new("Поддерживаются Ctrl, Alt, Shift или Win вместе с буквой, цифрой либо F1–F24. По умолчанию: Alt+C и Alt+V. Старые настройки C/V автоматически преобразуются в Alt+C/Alt+V. При конфликте сочетание не регистрируется; обычные Ctrl+C/Ctrl+V передаются Windows, когда в буфере нет списка файлов.").size(10.0).color(muted));
                             if changed {
                                 self.apply_hotkey_settings();
                             }
@@ -981,6 +989,7 @@ impl eframe::App for AceApp {
                     });
                 ui.add_space(14.0);
 
+                let mut remove_queue_item = None;
                 ui.columns(2, |columns| {
                     columns[0].vertical(|ui| {
                         ui.horizontal(|ui| {
@@ -1046,6 +1055,12 @@ impl eframe::App for AceApp {
                                                             .to_string_lossy()
                                                             .to_string(),
                                                     );
+                                                    if ui.add_enabled(!self.running, egui::Button::new("×"))
+                                                        .on_hover_text("Убрать из очереди")
+                                                        .clicked()
+                                                    {
+                                                        remove_queue_item = Some(index);
+                                                    }
                                                 });
                                                 ui.label(
                                                     egui::RichText::new(
@@ -1193,6 +1208,12 @@ impl eframe::App for AceApp {
                             });
                     });
                 });
+                if let Some(index) = remove_queue_item {
+                    if index < self.files.len() {
+                        self.files.remove(index);
+                        self.status = "Элемент удалён из очереди.".to_owned();
+                    }
+                }
             });
     }
 }
