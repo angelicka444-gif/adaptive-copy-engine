@@ -793,9 +793,7 @@ impl AceApp {
                     self.plan = Some(plan);
                 }
                 WorkerEvent::Executor(state) => {
-                    self.completed_files = self
-                        .completed_files
-                        .max(state.completed_tasks as u64);
+                    self.completed_files = self.completed_files.max(state.completed_tasks as u64);
                     self.executor = state;
                 }
                 WorkerEvent::Summary { description } => {
