@@ -171,7 +171,7 @@ mod windows {
         }
     }
 
-    fn volume_device_path(volume_root: &str) -> Option<String> {
+    pub(super) fn volume_device_path(volume_root: &str) -> Option<String> {
         let trimmed = volume_root.trim_end_matches(['\\', '/']);
         if trimmed.as_bytes().get(1) == Some(&b':') {
             return Some(format!(r"\\.\{trimmed}"));
@@ -424,13 +424,16 @@ mod tests {
     #[test]
     fn volume_guid_uses_extended_namespace_and_drive_letter_uses_device_namespace() {
         assert_eq!(
-            volume_device_path(
+            super::windows::volume_device_path(
                 r"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\"
             )
             .as_deref(),
             Some(r"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}")
         );
-        assert_eq!(volume_device_path(r"C:\").as_deref(), Some(r"\\.\C:"));
+        assert_eq!(
+            super::windows::volume_device_path(r"C:\").as_deref(),
+            Some(r"\\.\C:")
+        );
     }
 
     #[test]
