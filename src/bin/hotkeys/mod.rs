@@ -382,6 +382,52 @@ fn foreground_is_explorer() -> bool {
 }
 
 #[cfg(windows)]
+fn wait_for_shortcut_release(id: i32, settings: &HotkeySettings, events: &Sender<HotkeyEvent>) -> bool {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+
+    let shortcut = match id {
+        1 => Some((0x0002, 0x43)),
+        2 => Some((0x0002, 0x56)),
+        3 if settings.custom_enabled => parse_hotkey(&settings.copy_key),
+        4 if settings.custom_enabled => parse_hotkey(&settings.paste_key),
+        _ => None,
+    };
+    let Some((modifiers, key)) = shortcut else {
+        return false;
+    };
+
+    let mut keys = vec![key as i32];
+    if modifiers & 0x0002 != 0 {
+        keys.push(0x11);
+    }
+    if modifiers & 0x0001 != 0 {
+        keys.push(0x12);
+    }
+    if modifiers & 0x0004 != 0 {
+        keys.push(0x10);
+    }
+    if modifiers & 0x0008 != 0 {
+        keys.push(0x5b);
+        keys.push(0x5c);
+    }
+
+    let deadline = Instant::now() + Duration::from_millis(900);
+    loop {
+        let any_down = keys.iter().any(|key| unsafe { GetAsyncKeyState(*key) } < 0);
+        if !any_down {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            let _ = events.send(HotkeyEvent::Status(
+                "Горячая клавиша не выполнена: отпустите все клавиши сочетания.".to_owned(),
+            ));
+            return false;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[cfg(windows)]
 fn hotkey_thread(
     mut settings: HotkeySettings,
     commands: Receiver<Command>,
@@ -412,6 +458,9 @@ fn hotkey_thread(
                 continue;
             }
             let id = message.wParam as i32;
+            if !wait_for_shortcut_release(id, &settings, &events) {
+                continue;
+            }
             match id {
                 1 | 3 => {
                     // Simulated Ctrl+C is temporarily unregistered to prevent recursion.
