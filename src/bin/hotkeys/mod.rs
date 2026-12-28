@@ -33,15 +33,25 @@ impl HotkeySettings {
 
     pub fn load() -> Self {
         let mut settings = Self::default();
-        let Some(path) = Self::settings_path() else { return settings; };
-        let Ok(contents) = std::fs::read_to_string(path) else { return settings; };
+        let Some(path) = Self::settings_path() else {
+            return settings;
+        };
+        let Ok(contents) = std::fs::read_to_string(path) else {
+            return settings;
+        };
         for line in contents.lines() {
-            let Some((key, value)) = line.split_once('=') else { continue; };
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
             match key.trim() {
                 "intercept_ctrl" => settings.intercept_ctrl = value.trim() == "true",
                 "custom_enabled" => settings.custom_enabled = value.trim() == "true",
-                "copy_key" => settings.copy_key = canonical_hotkey(value).unwrap_or(settings.copy_key),
-                "paste_key" => settings.paste_key = canonical_hotkey(value).unwrap_or(settings.paste_key),
+                "copy_key" => {
+                    settings.copy_key = canonical_hotkey(value).unwrap_or(settings.copy_key)
+                }
+                "paste_key" => {
+                    settings.paste_key = canonical_hotkey(value).unwrap_or(settings.paste_key)
+                }
                 _ => {}
             }
         }
@@ -51,14 +61,18 @@ impl HotkeySettings {
     pub fn save(&self) -> Result<(), String> {
         let path = Self::settings_path()
             .ok_or_else(|| "Переменная APPDATA недоступна; настройки не сохранены.".to_owned())?;
-        let copy = canonical_hotkey(&self.copy_key)
-            .ok_or_else(|| "Сочетание копирования задано неверно. Пример: Alt+C или Ctrl+Shift+C.".to_owned())?;
-        let paste = canonical_hotkey(&self.paste_key)
-            .ok_or_else(|| "Сочетание вставки задано неверно. Пример: Alt+V или Ctrl+Shift+V.".to_owned())?;
+        let copy = canonical_hotkey(&self.copy_key).ok_or_else(|| {
+            "Сочетание копирования задано неверно. Пример: Alt+C или Ctrl+Shift+C.".to_owned()
+        })?;
+        let paste = canonical_hotkey(&self.paste_key).ok_or_else(|| {
+            "Сочетание вставки задано неверно. Пример: Alt+V или Ctrl+Shift+V.".to_owned()
+        })?;
         if self.custom_enabled && parse_hotkey(&copy) == parse_hotkey(&paste) {
             return Err("Сочетания копирования и вставки должны отличаться.".to_owned());
         }
-        let parent = path.parent().ok_or_else(|| "Не удалось определить папку настроек.".to_owned())?;
+        let parent = path
+            .parent()
+            .ok_or_else(|| "Не удалось определить папку настроек.".to_owned())?;
         std::fs::create_dir_all(parent)
             .map_err(|e| format!("Не удалось создать папку настроек: {e}"))?;
         let content = format!(
@@ -70,12 +84,23 @@ impl HotkeySettings {
 }
 
 fn parse_hotkey(value: &str) -> Option<(u32, u32)> {
-    let compact = value.chars().filter(|c| !c.is_whitespace()).collect::<String>();
-    if compact.is_empty() { return None; }
+    let compact = value
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<String>();
+    if compact.is_empty() {
+        return None;
+    }
     // Older releases stored only "C"/"V"; preserve their Alt+C/Alt+V meaning.
-    let expanded = if compact.contains('+') { compact } else { format!("Alt+{compact}") };
+    let expanded = if compact.contains('+') {
+        compact
+    } else {
+        format!("Alt+{compact}")
+    };
     let parts = expanded.split('+').collect::<Vec<_>>();
-    if parts.len() < 2 || parts.iter().any(|part| part.is_empty()) { return None; }
+    if parts.len() < 2 || parts.iter().any(|part| part.is_empty()) {
+        return None;
+    }
     let mut modifiers = 0u32;
     for modifier in &parts[..parts.len() - 1] {
         let flag = match modifier.to_ascii_lowercase().as_str() {
@@ -85,30 +110,48 @@ fn parse_hotkey(value: &str) -> Option<(u32, u32)> {
             "win" | "windows" => 0x0008,
             _ => return None,
         };
-        if modifiers & flag != 0 { return None; }
+        if modifiers & flag != 0 {
+            return None;
+        }
         modifiers |= flag;
     }
     let key = parts[parts.len() - 1].to_ascii_uppercase();
     let virtual_key = if key.len() == 1 && key.as_bytes()[0].is_ascii_alphanumeric() {
         key.as_bytes()[0] as u32
     } else if let Some(number) = key.strip_prefix('F').and_then(|n| n.parse::<u32>().ok()) {
-        if (1..=24).contains(&number) { 0x70 + number - 1 } else { return None; }
-    } else { return None; };
+        if (1..=24).contains(&number) {
+            0x70 + number - 1
+        } else {
+            return None;
+        }
+    } else {
+        return None;
+    };
     Some((modifiers, virtual_key))
 }
 
 fn canonical_hotkey(value: &str) -> Option<String> {
     let (modifiers, key) = parse_hotkey(value)?;
     let mut parts = Vec::<String>::new();
-    if modifiers & 0x0002 != 0 { parts.push("Ctrl".to_owned()); }
-    if modifiers & 0x0001 != 0 { parts.push("Alt".to_owned()); }
-    if modifiers & 0x0004 != 0 { parts.push("Shift".to_owned()); }
-    if modifiers & 0x0008 != 0 { parts.push("Win".to_owned()); }
+    if modifiers & 0x0002 != 0 {
+        parts.push("Ctrl".to_owned());
+    }
+    if modifiers & 0x0001 != 0 {
+        parts.push("Alt".to_owned());
+    }
+    if modifiers & 0x0004 != 0 {
+        parts.push("Shift".to_owned());
+    }
+    if modifiers & 0x0008 != 0 {
+        parts.push("Win".to_owned());
+    }
     let key_name = if (0x41..=0x5a).contains(&key) || (0x30..=0x39).contains(&key) {
         char::from_u32(key)?.to_string()
     } else if (0x70..=0x87).contains(&key) {
         format!("F{}", key - 0x70 + 1)
-    } else { return None; };
+    } else {
+        return None;
+    };
     parts.push(key_name);
     Some(parts.join("+"))
 }
@@ -216,7 +259,9 @@ fn register_hotkeys(
 ) {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::UnregisterHotKey;
     for id in registered.drain(..) {
-        unsafe { UnregisterHotKey(std::ptr::null_mut(), id); }
+        unsafe {
+            UnregisterHotKey(std::ptr::null_mut(), id);
+        }
     }
 
     let mut failures = Vec::new();
@@ -229,27 +274,42 @@ fn register_hotkeys(
         let mut copy = parse_hotkey(&current.copy_key);
         let mut paste = parse_hotkey(&current.paste_key);
         if copy.is_some() && copy == paste {
-            failures.push("Сочетания копирования и вставки совпадают; оба не зарегистрированы.".to_owned());
+            failures.push(
+                "Сочетания копирования и вставки совпадают; оба не зарегистрированы.".to_owned(),
+            );
             copy = None;
             paste = None;
         }
         if current.intercept_ctrl {
             if copy == Some((0x0002, 0x43)) {
-                failures.push("Пользовательское сочетание копирования совпадает с включённым Ctrl+C.".to_owned());
+                failures.push(
+                    "Пользовательское сочетание копирования совпадает с включённым Ctrl+C."
+                        .to_owned(),
+                );
                 copy = None;
             }
             if paste == Some((0x0002, 0x56)) {
-                failures.push("Пользовательское сочетание вставки совпадает с включённым Ctrl+V.".to_owned());
+                failures.push(
+                    "Пользовательское сочетание вставки совпадает с включённым Ctrl+V.".to_owned(),
+                );
                 paste = None;
             }
         }
         register_one(
-            3, copy.map(|value| value.0).unwrap_or(0), copy.map(|value| value.1),
-            &format!("Копировать ({})", current.copy_key), registered, &mut failures,
+            3,
+            copy.map(|value| value.0).unwrap_or(0),
+            copy.map(|value| value.1),
+            &format!("Копировать ({})", current.copy_key),
+            registered,
+            &mut failures,
         );
         register_one(
-            4, paste.map(|value| value.0).unwrap_or(0), paste.map(|value| value.1),
-            &format!("Вставить ({})", current.paste_key), registered, &mut failures,
+            4,
+            paste.map(|value| value.0).unwrap_or(0),
+            paste.map(|value| value.1),
+            &format!("Вставить ({})", current.paste_key),
+            registered,
+            &mut failures,
         );
     }
 
@@ -265,8 +325,12 @@ fn register_hotkeys(
 #[cfg(windows)]
 fn temporarily_unregister(id: i32, registered: &mut Vec<i32>) -> bool {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::UnregisterHotKey;
-    if !registered.contains(&id) { return false; }
-    unsafe { UnregisterHotKey(std::ptr::null_mut(), id); }
+    if !registered.contains(&id) {
+        return false;
+    }
+    unsafe {
+        UnregisterHotKey(std::ptr::null_mut(), id);
+    }
     registered.retain(|registered_id| *registered_id != id);
     true
 }
@@ -274,7 +338,11 @@ fn temporarily_unregister(id: i32, registered: &mut Vec<i32>) -> bool {
 #[cfg(windows)]
 fn restore_ctrl_hotkey(id: i32, registered: &mut Vec<i32>, events: &Sender<HotkeyEvent>) {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::RegisterHotKey;
-    let key = match id { 1 => 0x43, 2 => 0x56, _ => return };
+    let key = match id {
+        1 => 0x43,
+        2 => 0x56,
+        _ => return,
+    };
     let restored = unsafe { RegisterHotKey(std::ptr::null_mut(), id, 0x0002 | 0x4000, key) };
     if restored != 0 {
         registered.push(id);
@@ -301,11 +369,16 @@ fn send_standard_ctrl_key(key: u8) {
 fn foreground_is_explorer() -> bool {
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow};
     let hwnd = unsafe { GetForegroundWindow() };
-    if hwnd.is_null() { return false; }
+    if hwnd.is_null() {
+        return false;
+    }
     let mut class_name = [0u16; 128];
     let length = unsafe { GetClassNameW(hwnd, class_name.as_mut_ptr(), class_name.len() as i32) };
     let class = String::from_utf16_lossy(&class_name[..length.max(0) as usize]);
-    matches!(class.as_str(), "CabinetWClass" | "ExploreWClass" | "Progman" | "WorkerW")
+    matches!(
+        class.as_str(),
+        "CabinetWClass" | "ExploreWClass" | "Progman" | "WorkerW"
+    )
 }
 
 #[cfg(windows)]
@@ -319,7 +392,9 @@ fn hotkey_thread(
     use windows_sys::Win32::UI::WindowsAndMessaging::{MSG, PM_REMOVE, PeekMessageW, WM_HOTKEY};
 
     let mut message = unsafe { std::mem::zeroed::<MSG>() };
-    unsafe { PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_REMOVE); }
+    unsafe {
+        PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_REMOVE);
+    }
     let mut registered: Vec<i32> = Vec::new();
     register_hotkeys(&settings, &mut registered, &events);
 
@@ -333,7 +408,9 @@ fn hotkey_thread(
             }
         }
         while unsafe { PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_REMOVE) } != 0 {
-            if message.message != WM_HOTKEY { continue; }
+            if message.message != WM_HOTKEY {
+                continue;
+            }
             let id = message.wParam as i32;
             match id {
                 1 | 3 => {
@@ -354,7 +431,9 @@ fn hotkey_thread(
                     // Text clipboard content is left to the focused Windows application.
                     let ctrl_paste_was_registered = temporarily_unregister(2, &mut registered);
                     match read_file_drop_clipboard() {
-                        Ok(paths) => { let _ = events.send(HotkeyEvent::PasteResult(Ok(paths))); }
+                        Ok(paths) => {
+                            let _ = events.send(HotkeyEvent::PasteResult(Ok(paths)));
+                        }
                         Err(_) => send_standard_ctrl_key(0x56),
                     }
                     if ctrl_paste_was_registered {
@@ -371,7 +450,9 @@ fn hotkey_thread(
         thread::sleep(Duration::from_millis(12));
     }
     for id in registered {
-        unsafe { UnregisterHotKey(std::ptr::null_mut(), id); }
+        unsafe {
+            UnregisterHotKey(std::ptr::null_mut(), id);
+        }
     }
 }
 
@@ -428,7 +509,10 @@ fn capture_explorer_selection() -> Result<Vec<PathBuf>, String> {
         }
         thread::sleep(Duration::from_millis(20));
     }
-    Err("Проводник не обновил список файлов в буфере обмена: возможно, ничего не выделено.".to_owned())
+    Err(
+        "Проводник не обновил список файлов в буфере обмена: возможно, ничего не выделено."
+            .to_owned(),
+    )
 }
 
 #[cfg(windows)]
@@ -480,7 +564,10 @@ mod tests {
     fn accepts_modifier_combinations_and_function_keys() {
         assert_eq!(parse_hotkey("Ctrl+Shift+X"), Some((0x0002 | 0x0004, 0x58)));
         assert_eq!(parse_hotkey("Alt+F12"), Some((0x0001, 0x7b)));
-        assert_eq!(canonical_hotkey("win+ctrl+f5").as_deref(), Some("Ctrl+Win+F5"));
+        assert_eq!(
+            canonical_hotkey("win+ctrl+f5").as_deref(),
+            Some("Ctrl+Win+F5")
+        );
     }
 
     #[test]
@@ -496,7 +583,13 @@ mod tests {
 
     #[test]
     fn canonicalization_is_order_independent() {
-        assert_eq!(canonical_hotkey("Win+Shift+Ctrl+X").as_deref(), Some("Ctrl+Shift+Win+X"));
-        assert_eq!(parse_hotkey("Win+Shift+Ctrl+X"), parse_hotkey("Ctrl+Shift+Win+X"));
+        assert_eq!(
+            canonical_hotkey("Win+Shift+Ctrl+X").as_deref(),
+            Some("Ctrl+Shift+Win+X")
+        );
+        assert_eq!(
+            parse_hotkey("Win+Shift+Ctrl+X"),
+            parse_hotkey("Ctrl+Shift+Win+X")
+        );
     }
 }
