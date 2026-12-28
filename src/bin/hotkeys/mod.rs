@@ -1,5 +1,5 @@
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
@@ -172,6 +172,7 @@ pub struct HotkeyRuntime {
     command_tx: Sender<Command>,
     event_rx: Receiver<HotkeyEvent>,
     stop: Arc<AtomicBool>,
+    repaint_context: Arc<Mutex<Option<eframe::egui::Context>>>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -181,10 +182,20 @@ impl HotkeyRuntime {
         let (event_tx, event_rx) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
         let thread_stop = Arc::clone(&stop);
+        let repaint_context = Arc::new(Mutex::new(None));
+        let thread_repaint_context = Arc::clone(&repaint_context);
         let fallback_events = event_tx.clone();
         let thread = match thread::Builder::new()
             .name("ace-global-hotkeys".to_owned())
-            .spawn(move || hotkey_thread(settings, command_rx, event_tx, thread_stop))
+            .spawn(move || {
+                hotkey_thread(
+                    settings,
+                    command_rx,
+                    event_tx,
+                    thread_stop,
+                    thread_repaint_context,
+                )
+            })
         {
             Ok(thread) => Some(thread),
             Err(error) => {
@@ -198,12 +209,21 @@ impl HotkeyRuntime {
             command_tx,
             event_rx,
             stop,
+            repaint_context,
             thread,
         }
     }
 
     pub fn configure(&self, settings: HotkeySettings) {
         let _ = self.command_tx.send(Command::Configure(settings));
+    }
+
+    pub fn set_repaint_context(&self, context: eframe::egui::Context) {
+        let mut current = self
+            .repaint_context
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *current = Some(context);
     }
 
     pub fn try_recv(&self) -> Option<HotkeyEvent> {
@@ -467,12 +487,23 @@ fn wait_for_shortcut_release(
     }
 }
 
+fn wake_egui(context: &Arc<Mutex<Option<eframe::egui::Context>>>) {
+    let context = context
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    if let Some(context) = context {
+        context.request_repaint();
+    }
+}
+
 #[cfg(windows)]
 fn hotkey_thread(
     mut settings: HotkeySettings,
     commands: Receiver<Command>,
     events: Sender<HotkeyEvent>,
     stop: Arc<AtomicBool>,
+    repaint_context: Arc<Mutex<Option<eframe::egui::Context>>>,
 ) {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::UnregisterHotKey;
     use windows_sys::Win32::UI::WindowsAndMessaging::{MSG, PM_REMOVE, PeekMessageW, WM_HOTKEY};
@@ -490,6 +521,7 @@ fn hotkey_thread(
                 Command::Configure(next) => {
                     settings = next;
                     register_hotkeys(&settings, &mut registered, &events);
+                    wake_egui(&repaint_context);
                 }
             }
         }
@@ -499,6 +531,7 @@ fn hotkey_thread(
             }
             let id = message.wParam as i32;
             if !wait_for_shortcut_release(id, &settings, &events) {
+                wake_egui(&repaint_context);
                 continue;
             }
             match id {
@@ -590,6 +623,9 @@ fn hotkey_thread(
                 }
                 _ => {}
             }
+            // mpsc::Receiver does not wake eframe's event loop. Explicitly ask
+            // egui to render the newly queued Copy/Paste/Status result now.
+            wake_egui(&repaint_context);
         }
         thread::sleep(Duration::from_millis(12));
     }
@@ -606,6 +642,7 @@ fn hotkey_thread(
     _commands: Receiver<Command>,
     events: Sender<HotkeyEvent>,
     stop: Arc<AtomicBool>,
+    _repaint_context: Arc<Mutex<Option<eframe::egui::Context>>>,
 ) {
     while !stop.load(Ordering::Acquire) {
         thread::sleep(Duration::from_millis(50));

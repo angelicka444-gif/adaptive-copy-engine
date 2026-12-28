@@ -888,6 +888,10 @@ fn run_copy_queue(
 
 impl eframe::App for AceApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        #[cfg(windows)]
+        if let Some(runtime) = &self.hotkey_runtime {
+            runtime.set_repaint_context(ui.ctx().clone());
+        }
         self.poll_worker();
         #[cfg(windows)]
         self.poll_hotkeys();
