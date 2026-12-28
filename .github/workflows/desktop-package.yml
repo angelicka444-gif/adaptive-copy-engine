@@ -231,7 +231,7 @@ jobs:
           $exe = Join-Path $PWD "target/x86_64-pc-windows-msvc/release/ace-gui.exe"
           $stdout = Join-Path $PWD "artifacts/ace-gui.stdout.log"
           $stderr = Join-Path $PWD "artifacts/ace-gui.stderr.log"
-          $proc = Start-Process -FilePath $exe -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          $proc = Start-Process -FilePath $exe -ArgumentList '--ui-layout-self-test' -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
           try {
             $deadline = (Get-Date).AddSeconds(30)
             $hwnd = [IntPtr]::Zero
