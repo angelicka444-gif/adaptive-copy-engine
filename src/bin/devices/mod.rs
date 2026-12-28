@@ -293,20 +293,14 @@ mod windows {
             )
         };
         let buffer_len = std::mem::size_of_val(&seek_buffer);
-        if seek_ok == 0
-            || bytes_returned < 9
-            || bytes_returned as usize > buffer_len
-        {
+        if seek_ok == 0 || bytes_returned < 9 || bytes_returned as usize > buffer_len {
             return StorageKind::Unknown;
         }
         // DEVICE_SEEK_PENALTY_DESCRIPTOR is { DWORD Version, DWORD Size,
         // BOOLEAN IncursSeekPenalty }; the flag is byte 8, not byte 4.
         // SAFETY: bytes_returned is checked against the fixed output buffer.
         let returned = unsafe {
-            std::slice::from_raw_parts(
-                seek_buffer.as_ptr().cast::<u8>(),
-                bytes_returned as usize,
-            )
+            std::slice::from_raw_parts(seek_buffer.as_ptr().cast::<u8>(), bytes_returned as usize)
         };
         let Some(incurs_seek_penalty) = parse_seek_penalty_descriptor(returned) else {
             return StorageKind::Unknown;
