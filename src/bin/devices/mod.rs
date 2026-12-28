@@ -2,6 +2,8 @@ use adaptive_copy_engine::strategy::{DeviceEndpoint, StorageKind};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+// The Win32 descriptor parser is only needed by the Windows storage probe;
+// unit tests keep it available on non-Windows hosts for deterministic checks.
 #[cfg(any(windows, test))]
 fn parse_seek_penalty_descriptor(bytes: &[u8]) -> Option<bool> {
     bytes.get(8).map(|value| *value != 0)
