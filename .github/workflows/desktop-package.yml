@@ -459,6 +459,7 @@ jobs:
             $info.UseShellExecute = $false
             foreach ($argument in $Arguments) { [void]$info.ArgumentList.Add($argument) }
             $process = [System.Diagnostics.Process]::Start($info)
+            # The Alt+V end-to-end path gets 30 seconds for CopyJob plus a 5-second cleanup window.
             if (!$process.WaitForExit(45000)) {
               Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
               throw "$ProbeName did not exit within 45 seconds"
