@@ -230,7 +230,7 @@ fn register_one(
 ) {
     let Some(key) = key else {
         failures.push(format!(
-            "{label}: допустимы только латинские буквы и цифры."
+            "{label}: используйте Ctrl, Alt, Shift или Win вместе с буквой, цифрой либо F1–F24."
         ));
         return;
     };
@@ -382,7 +382,11 @@ fn foreground_is_explorer() -> bool {
 }
 
 #[cfg(windows)]
-fn wait_for_shortcut_release(id: i32, settings: &HotkeySettings, events: &Sender<HotkeyEvent>) -> bool {
+fn wait_for_shortcut_release(
+    id: i32,
+    settings: &HotkeySettings,
+    events: &Sender<HotkeyEvent>,
+) -> bool {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
 
     let shortcut = match id {
