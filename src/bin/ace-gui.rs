@@ -496,6 +496,7 @@ fn app_from_command_line() -> AceApp {
             }
         }
         "--paste-here" | "--probe-paste-here" | "--probe-paste-here-to" => {
+            #[cfg(windows)]
             let auto_start = mode.to_string_lossy() == "--paste-here";
             let Some(destination) = args.next() else {
                 app.status = "Проводник не передал папку назначения.".to_owned();
@@ -704,15 +705,13 @@ impl AceApp {
         // Preserve a message that races with try_iter draining the channel. In
         // particular, never consume and discard Finished just to test disconnect.
         let mut worker_disconnected = false;
-        if self.running {
-            if let Some(receiver) = &self.receiver {
-                match receiver.try_recv() {
-                    Ok(event) => events.push(event),
-                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                        worker_disconnected = true;
-                    }
-                    Err(std::sync::mpsc::TryRecvError::Empty) => {}
+        if self.running && let Some(receiver) = &self.receiver {
+            match receiver.try_recv() {
+                Ok(event) => events.push(event),
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    worker_disconnected = true;
                 }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
             }
         }
 
@@ -1332,11 +1331,11 @@ impl eframe::App for AceApp {
                             });
                     });
                 });
-                if let Some(index) = remove_queue_item {
-                    if index < self.files.len() {
-                        self.files.remove(index);
-                        self.status = "Элемент удалён из очереди.".to_owned();
-                    }
+                if let Some(index) = remove_queue_item
+                    && index < self.files.len()
+                {
+                    self.files.remove(index);
+                    self.status = "Элемент удалён из очереди.".to_owned();
                 }
             });
     }
