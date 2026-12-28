@@ -275,7 +275,7 @@ fn registry_command_matches_owner(
 
 #[cfg(windows)]
 fn is_ace_registry_command(key: &str, expected_command: &str, executable: &str) -> bool {
-    let command_key = format!("{key}\\\\command");
+    let command_key = format!("{key}\\command");
     let owner_marked =
         registry_value(key, "ACE.Owner").is_some_and(|text| text == ACE_REGISTRY_OWNER);
     let recorded_executable = registry_value(key, "ACE.ExecutablePath");
