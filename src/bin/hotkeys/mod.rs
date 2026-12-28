@@ -347,14 +347,7 @@ fn restore_registered_shortcut(
     events: &Sender<HotkeyEvent>,
 ) {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::RegisterHotKey;
-    let restored = unsafe {
-        RegisterHotKey(
-            std::ptr::null_mut(),
-            id,
-            modifiers | 0x4000,
-            key,
-        )
-    };
+    let restored = unsafe { RegisterHotKey(std::ptr::null_mut(), id, modifiers | 0x4000, key) };
     if restored != 0 {
         registered.push(id);
     } else {
@@ -378,10 +371,18 @@ fn restore_ctrl_hotkey(id: i32, registered: &mut Vec<i32>, events: &Sender<Hotke
 fn send_standard_shortcut(modifiers: u32, key: u32) {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::keybd_event;
     let mut held_modifiers = Vec::new();
-    if modifiers & 0x0002 != 0 { held_modifiers.push(0x11); }
-    if modifiers & 0x0001 != 0 { held_modifiers.push(0x12); }
-    if modifiers & 0x0004 != 0 { held_modifiers.push(0x10); }
-    if modifiers & 0x0008 != 0 { held_modifiers.push(0x5b); }
+    if modifiers & 0x0002 != 0 {
+        held_modifiers.push(0x11);
+    }
+    if modifiers & 0x0001 != 0 {
+        held_modifiers.push(0x12);
+    }
+    if modifiers & 0x0004 != 0 {
+        held_modifiers.push(0x10);
+    }
+    if modifiers & 0x0008 != 0 {
+        held_modifiers.push(0x5b);
+    }
 
     unsafe {
         for modifier in &held_modifiers {
@@ -524,7 +525,11 @@ fn hotkey_thread(
                         send_standard_shortcut(modifiers, key);
                     }
                     if was_registered {
-                        let label = if id == 1 { "Ctrl+C" } else { "Копировать" };
+                        let label = if id == 1 {
+                            "Ctrl+C"
+                        } else {
+                            "Копировать"
+                        };
                         restore_registered_shortcut(
                             id,
                             modifiers,
