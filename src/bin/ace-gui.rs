@@ -241,7 +241,7 @@ fn is_ace_registry_command_text(text: &str, expected_command: &str) -> bool {
     let Some((executable, arguments)) = split_registry_command(text) else {
         return false;
     };
-    let executable_name = executable.rsplit(['\\\\', '/']).next().unwrap_or(executable);
+    let executable_name = executable.rsplit(['\\', '/']).next().unwrap_or(executable);
     executable_name.eq_ignore_ascii_case("ace-gui.exe")
         && arguments.eq_ignore_ascii_case(expected_command)
 }
@@ -255,7 +255,7 @@ fn registry_command_targets_executable(
     let Some((command_executable, arguments)) = split_registry_command(text) else {
         return false;
     };
-    let normalize_path = |path: &str| path.trim().replace('/', "\\\\").to_lowercase();
+    let normalize_path = |path: &str| path.trim().replace('/', "\\").to_lowercase();
     normalize_path(command_executable) == normalize_path(executable)
         && arguments.eq_ignore_ascii_case(expected_command)
 }
