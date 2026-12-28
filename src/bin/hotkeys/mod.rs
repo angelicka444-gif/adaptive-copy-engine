@@ -648,3 +648,62 @@ mod tests {
         );
     }
 }
+
+
+#[cfg(all(test, windows))]
+mod windows_hotkey_tests {
+    use super::{HotkeyEvent, HotkeyRuntime, HotkeySettings};
+    use std::thread;
+    use std::time::{Duration, Instant};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey};
+
+    #[test]
+    fn runtime_unregisters_custom_shortcuts_when_dropped() {
+        let settings = HotkeySettings {
+            intercept_ctrl: false,
+            custom_enabled: true,
+            copy_key: "Ctrl+Alt+Shift+F23".to_owned(),
+            paste_key: "Ctrl+Alt+Shift+F24".to_owned(),
+        };
+        let runtime = HotkeyRuntime::start(settings);
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let mut registered = false;
+
+        while Instant::now() < deadline {
+            if let Some(HotkeyEvent::Status(status)) = runtime.try_recv() {
+                if status.contains("зарегистрировано 2") {
+                    registered = true;
+                    break;
+                }
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+
+        assert!(
+            registered,
+            "ACE did not register both custom Windows hotkeys within three seconds"
+        );
+        drop(runtime);
+
+        let modifiers = 0x0001 | 0x0002 | 0x0004 | 0x4000;
+        let copy = unsafe {
+            RegisterHotKey(std::ptr::null_mut(), 20261, modifiers, 0x86)
+        };
+        assert_ne!(copy, 0, "ACE did not release Ctrl+Alt+Shift+F23 on shutdown");
+
+        let paste = unsafe {
+            RegisterHotKey(std::ptr::null_mut(), 20262, modifiers, 0x87)
+        };
+        if paste == 0 {
+            unsafe {
+                UnregisterHotKey(std::ptr::null_mut(), 20261);
+            }
+            panic!("ACE did not release Ctrl+Alt+Shift+F24 on shutdown");
+        }
+
+        unsafe {
+            UnregisterHotKey(std::ptr::null_mut(), 20261);
+            UnregisterHotKey(std::ptr::null_mut(), 20262);
+        }
+    }
+}
