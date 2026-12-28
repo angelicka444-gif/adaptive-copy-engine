@@ -15,7 +15,7 @@
 - Fail-closed symlink/reparse handling и handle-bound операции; не заявлять TOCTOU-защиту без реализации и тестов.
 - Unicode, длинные пути, пустые каталоги, fault injection, ошибки диска и отмена.
 
-## Реализовано в исходниках v1.0.4 (2026-12-28)
+## Реализовано в исходниках v1.0.5 (2026-12-28)
 - GUI: удаление элементов очереди, завершение worker при закрытии окна и recovery после panic/disconnect.
 - Hotkeys: пользовательские modifier chords, Alt+C/Alt+V defaults, опциональный Ctrl+C/V, сохранение настроек, conflict status и native shortcut fallback.
 - Explorer: выбранные файлы/папки, folder-background paste с автоматическим стартом CopyJob, точное владение per-user registry values.
@@ -42,3 +42,7 @@
 
 ## Вне scope
 Темы и polish, ACL/ADS и расширенные метаданные, pause/resume, auto-update, telemetry и глубокие benchmarks.
+
+## Storage discovery regression correction — v1.0.5
+- Исправлено чтение Win32 seek-penalty descriptor: флаг берётся с byte offset 8 после двух DWORD header fields.
+- Неполные ответы остаются Unknown; добавлены regression tests для SSD/HDD flag и truncated descriptor.

@@ -57,3 +57,9 @@ Hosted Windows CI доказывает поведение только на runn
 - Verify Alt+V registration, then inject the default chord and assert a PasteResult reaches the GUI event channel.
 - Verify CF_HDROP read retry, an explicit status on failure, and native Alt+V fallback when the clipboard does not contain file paths.
 - Verify a valid file-drop clipboard adds files and starts the copy using the selected destination directory.
+
+## Win32 storage descriptor field layout
+- Validate DEVICE_SEEK_PENALTY_DESCRIPTOR as two 32-bit header fields followed by the Boolean flag at byte offset 8.
+- The low byte of Size must never be treated as IncursSeekPenalty.
+- Test the parser with Size=9 and flag false/true, and verify truncated descriptors yield Unknown.
+- On actual Windows hardware, compare detected SATA SSD/HDD type against Device Manager/drive model and confirm a failed IOCTL leaves the endpoint Unknown.

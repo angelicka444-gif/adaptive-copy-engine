@@ -37,3 +37,11 @@
 - Added retry/diagnostics for Alt+V CF_HDROP handling and a Windows test that injects the default Alt+V chord and expects a paste-result event.
 - Changed the Windows screenshot step to open the layout stress mode and made screenshot outcome mandatory for portable release preparation and the final QA gate.
 - Hosted Windows CI and Rust checks are still pending for the final exact commit; physical Windows 10/11 and real-device performance measurements remain separate and are not claimed here.
+
+## 2026-12-28 — storage descriptor audit follow-up
+
+- Re-audited the Windows DEVICE_SEEK_PENALTY_DESCRIPTOR parser against the Win32 structure layout: Version (DWORD), Size (DWORD), IncursSeekPenalty (BOOLEAN).
+- Corrected the seek-penalty flag offset from byte 4 to byte 8. The earlier offset could interpret the low byte of Size as the flag and misclassify SATA SSD as HDD.
+- Rejects failed, truncated and out-of-buffer responses as Unknown.
+- Added deterministic parser tests for both Boolean values and truncated descriptors.
+- Version advanced to 1.0.5; the v1.0.4 release remains available, while this correction is gated through a fresh exact-commit build and test workflow.

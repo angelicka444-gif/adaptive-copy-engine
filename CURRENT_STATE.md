@@ -1,6 +1,6 @@
 # Текущее состояние ACE
 
-> **Последняя актуализация: 2026-12-28.** Актуально для исходников v1.0.4; результаты QA относятся только к точному commit и workflow run.
+> **Последняя актуализация: 2026-12-28.** Актуально для исходников v1.0.5; результаты QA относятся только к точному commit и workflow run.
 
 ## Продукт и поставка
 - ACE — Windows x64 desktop-приложение на stable Rust/Cargo с русским GUI и отдельным CLI.
@@ -42,3 +42,8 @@
 - Обязательные gates: fmt, Clippy -D warnings, Rust tests, Windows x64 build, PE audit, Explorer smoke и реальный GUI screenshot со стресс-компоновкой настроек/длинного содержимого.
 - Portable ZIP, GUI/CLI EXE, RELEASE-QA.txt и SHA256SUMS.txt публикуются только после обязательных gates.
 - Hosted Windows CI не заменяет физические runtime-испытания Windows 10 22H2 и Windows 11. Не заявлять поддержку конкретных пользовательских сборок без фактического тестирования.
+
+## Win32 seek-penalty descriptor correction (v1.0.5 source)
+- DEVICE_SEEK_PENALTY_DESCRIPTOR is read using its actual field order: Version at bytes 0–3, Size at bytes 4–7, IncursSeekPenalty at byte 8.
+- The parser rejects results shorter than 9 bytes or larger than the fixed returned buffer.
+- Unit tests cover both seek-penalty values and truncated descriptors.
