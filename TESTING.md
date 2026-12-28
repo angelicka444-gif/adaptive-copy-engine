@@ -39,3 +39,21 @@ Hosted Windows CI доказывает поведение только на runn
 - It runs the actual --probe-paste-here-execute path, which invokes the same app.start_copy() path as the Explorer background verb.
 - Assert the target contains the selected file and nested file from the selected directory, then compare their contents.
 - This is hosted Windows runner evidence; physical Windows 10/11 remain a separate check.
+
+
+## Physical storage and strategy planner
+- On Windows, resolve the source and destination volume GUIDs and enumerate every physical disk extent.
+- Query storage bus type, removable-media property and seek-penalty property; verify that failed/unsupported queries produce Unknown rather than a guessed SSD/HDD classification.
+- Exercise same-disk, disjoint-disk, multi-extent set equality, partial-overlap and missing-identity cases. Partial overlaps and unknown types must select the conservative single queue.
+- Verify that source/destination endpoints passed by the GUI are the same endpoints used by the live StrategyPlanner plan and executor.
+- Check queue depth, metadata-worker count and per-worker buffer allocation against the planner's configured caps. Do not infer speedup without measurements on the target hardware.
+
+## GUI layout and progress
+- The Windows screenshot run launches --ui-layout-self-test with settings open, long paths, 28 queue entries and 32 result rows.
+- The GUI layout screenshot is a mandatory release gate. Inspect that vertical and horizontal scrollbars keep all content reachable within the window.
+- Verify per-file byte progress and whole-queue completed/total file progress; failed files count as processed outcomes and cancelled pending files do not.
+
+## Alt+V paste
+- Verify Alt+V registration, then inject the default chord and assert a PasteResult reaches the GUI event channel.
+- Verify CF_HDROP read retry, an explicit status on failure, and native Alt+V fallback when the clipboard does not contain file paths.
+- Verify a valid file-drop clipboard adds files and starts the copy using the selected destination directory.
