@@ -1,7 +1,7 @@
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 #[cfg(windows)]
@@ -195,8 +195,7 @@ impl HotkeyRuntime {
                     thread_stop,
                     thread_repaint_context,
                 )
-            })
-        {
+            }) {
             Ok(thread) => Some(thread),
             Err(error) => {
                 let _ = fallback_events.send(HotkeyEvent::Status(format!(
