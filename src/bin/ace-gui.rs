@@ -695,11 +695,26 @@ impl AceApp {
     }
 
     fn poll_worker(&mut self) {
-        let events: Vec<WorkerEvent> = self
+        let mut events: Vec<WorkerEvent> = self
             .receiver
             .as_ref()
             .map(|receiver| receiver.try_iter().collect())
             .unwrap_or_default();
+
+        // Preserve a message that races with try_iter draining the channel. In
+        // particular, never consume and discard Finished just to test disconnect.
+        let mut worker_disconnected = false;
+        if self.running {
+            if let Some(receiver) = &self.receiver {
+                match receiver.try_recv() {
+                    Ok(event) => events.push(event),
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        worker_disconnected = true;
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {}
+                }
+            }
+        }
 
         for event in events {
             match event {
@@ -763,14 +778,7 @@ impl AceApp {
 
         // If the worker exits without sending Finished (for example, due to a panic),
         // release the queue and join the thread instead of leaving the UI stuck "running".
-        let worker_disconnected = self.running
-            && self.receiver.as_ref().is_some_and(|receiver| {
-                matches!(
-                    receiver.try_recv(),
-                    Err(std::sync::mpsc::TryRecvError::Disconnected)
-                )
-            });
-        if worker_disconnected {
+        if worker_disconnected && self.running {
             self.running = false;
             self.receiver = None;
             self.cancel_flag = None;
