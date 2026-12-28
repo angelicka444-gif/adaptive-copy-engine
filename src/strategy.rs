@@ -207,8 +207,8 @@ impl StrategyPlanner {
         let destination_known = d.kind != StorageKind::Unknown && d.kind != StorageKind::Network;
         let device_kinds_known = source_known && destination_known;
         let hdd = s.kind == StorageKind::Hdd || d.kind == StorageKind::Hdd;
-        let removable = s.kind == StorageKind::RemovableFlash
-            || d.kind == StorageKind::RemovableFlash;
+        let removable =
+            s.kind == StorageKind::RemovableFlash || d.kind == StorageKind::RemovableFlash;
         let nvme = s.kind == StorageKind::NvmeSsd || d.kind == StorageKind::NvmeSsd;
         let ssd_only = matches!(s.kind, StorageKind::SataSsd | StorageKind::NvmeSsd)
             && matches!(d.kind, StorageKind::SataSsd | StorageKind::NvmeSsd);
@@ -291,10 +291,7 @@ impl StrategyPlanner {
             );
         }
 
-        let depth = min(
-            depth,
-            max(1, l.max_io_queue_depth),
-        );
+        let depth = min(depth, max(1, l.max_io_queue_depth));
         let (budget, unknown) = buffer_budget(h, l);
         p.memory_was_unknown = unknown;
         p.total_buffer_budget_bytes = budget;
@@ -318,8 +315,7 @@ impl StrategyPlanner {
         if unknown {
             p.conservative = true;
             p.rationale.push(
-                "Available RAM telemetry is missing; a small fixed buffer budget is used."
-                    .into(),
+                "Available RAM telemetry is missing; a small fixed buffer budget is used.".into(),
             );
         }
         p
