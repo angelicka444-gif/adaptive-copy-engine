@@ -25,3 +25,15 @@
 - Registry ownership проверяет quoted executable и полную строку аргументов; сохраняет исходный путь portable EXE, удаляет только свои значения с ожидаемыми данными.
 - Добавлены unit/regression tests для hotkey parsing, registry exact matching/relocation, worker panic and Windows RegisterHotKey lifecycle.
 - Продуктовая версия повышена до 1.0.3. Релиз допускается только после exact-commit gates (fmt, Clippy, tests, Windows build, PE audit, screenshot, Explorer smoke); physical Win10/11 validation не подменяется hosted CI.
+
+
+## 2026-12-28 — physical storage planning, layout containment and Alt+V
+
+- Added a Windows device resolver that follows each path through its volume mount point to a volume GUID, obtains all physical disk extents, and queries storage bus/seek-penalty properties. Detection is fail-closed: inaccessible or ambiguous endpoints stay Unknown.
+- Passed detected source and destination endpoints into the actual GUI copy executor and StrategyPlanner. Multi-extent IDs are compared as sets; partial overlaps do not get misclassified as either same or separate.
+- Reworked strategy choice for network, same physical HDD/SSD, distinct HDD/SSD, metadata-heavy small-file work, removable flash, unknown types, and unknown topology. Queue depth, worker count and buffers remain bounded by configured CPU/memory limits.
+- Added live-plan coverage proving caller-provided endpoints reach the executor, and expanded planner tests for multi-disk, overlapping and unknown identities.
+- Wrapped the complete GUI page in two-axis scrolling, reduced minimum viewport size, added a queue-wide completion bar alongside per-file byte progress, and created a stress layout launch mode.
+- Added retry/diagnostics for Alt+V CF_HDROP handling and a Windows test that injects the default Alt+V chord and expects a paste-result event.
+- Changed the Windows screenshot step to open the layout stress mode and made screenshot outcome mandatory for portable release preparation and the final QA gate.
+- Hosted Windows CI and Rust checks are still pending for the final exact commit; physical Windows 10/11 and real-device performance measurements remain separate and are not claimed here.
