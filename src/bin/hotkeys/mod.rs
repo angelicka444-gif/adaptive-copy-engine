@@ -811,9 +811,6 @@ mod windows_hotkey_tests {
 
     #[test]
     fn pressing_default_alt_v_dispatches_a_paste_result() {
-        use super::{HotkeyEvent, HotkeyRuntime, HotkeySettings};
-        use std::thread;
-        use std::time::{Duration, Instant};
         use windows_sys::Win32::UI::Input::KeyboardAndMouse::keybd_event;
 
         let runtime = HotkeyRuntime::start(HotkeySettings::default());
