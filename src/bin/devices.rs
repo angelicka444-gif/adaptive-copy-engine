@@ -106,6 +106,11 @@ mod windows {
             buffer_length: u32,
         ) -> i32;
         fn GetDriveTypeW(root_path_name: *const u16) -> u32;
+        fn GetVolumeNameForVolumeMountPointW(
+            volume_mount_point: *const u16,
+            volume_name: *mut u16,
+            buffer_length: u32,
+        ) -> i32;
         fn CreateFileW(
             file_name: *const u16,
             desired_access: u32,
@@ -325,7 +330,26 @@ mod windows {
                 physical_id: String::new(),
             };
         }
-        let Some(volume_device) = volume_device_path(&root) else {
+        let mut volume_name = vec![0u16; 128];
+        // Resolve mount-point paths (including mounted folders) to the actual
+        // volume GUID before asking Windows for the physical disk extents.
+        // SAFETY: root is NUL-terminated and volume_name is a writable buffer.
+        let volume_name_ok = unsafe {
+            GetVolumeNameForVolumeMountPointW(
+                volume_root.as_ptr(),
+                volume_name.as_mut_ptr(),
+                volume_name.len() as u32,
+            )
+        };
+        if volume_name_ok == 0 {
+            return DeviceEndpoint::default();
+        }
+        let volume_name_end = volume_name
+            .iter()
+            .position(|unit| *unit == 0)
+            .unwrap_or(volume_name.len());
+        let volume_name = String::from_utf16_lossy(&volume_name[..volume_name_end]);
+        let Some(volume_device) = volume_device_path(&volume_name) else {
             return DeviceEndpoint::default();
         };
         let Some(numbers) = volume_disk_numbers(&volume_device) else {
