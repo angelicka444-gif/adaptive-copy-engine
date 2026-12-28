@@ -318,11 +318,6 @@ mod windows {
         if ok == 0 {
             return DeviceEndpoint::default();
         }
-        let end = volume_root
-            .iter()
-            .position(|unit| *unit == 0)
-            .unwrap_or(volume_root.len());
-        let root = String::from_utf16_lossy(&volume_root[..end]);
         // SAFETY: volume_root is NUL-terminated by GetVolumePathNameW on success.
         if unsafe { GetDriveTypeW(volume_root.as_ptr()) } == DRIVE_REMOTE {
             return DeviceEndpoint {
@@ -333,7 +328,7 @@ mod windows {
         let mut volume_name = vec![0u16; 128];
         // Resolve mount-point paths (including mounted folders) to the actual
         // volume GUID before asking Windows for the physical disk extents.
-        // SAFETY: root is NUL-terminated and volume_name is a writable buffer.
+        // SAFETY: volume_root is NUL-terminated and volume_name is a writable buffer.
         let volume_name_ok = unsafe {
             GetVolumeNameForVolumeMountPointW(
                 volume_root.as_ptr(),
