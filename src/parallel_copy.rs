@@ -42,6 +42,8 @@ pub struct CopyBatchReport {
 #[derive(Clone, Debug)]
 pub struct CopyExecutionPlan {
     pub plan: CopyPlan,
+    pub source_device: DeviceEndpoint,
+    pub destination_device: DeviceEndpoint,
     pub file_count: u64,
     pub total_bytes: u64,
     pub logical_processors: u32,
@@ -255,6 +257,34 @@ where
     P: Fn(&CopyExecutionPlan) + Sync,
     S: Fn(CopyExecutionState) + Sync,
 {
+    copy_paths_parallel_with_observer_and_devices(
+        sources,
+        destination_root,
+        DeviceEndpoint::default(),
+        DeviceEndpoint::default(),
+        cancelled,
+        progress,
+        on_plan,
+        on_state,
+    )
+}
+
+/// Executes the copy planner using storage endpoints resolved by the caller.
+pub fn copy_paths_parallel_with_observer_and_devices<F, P, S>(
+    sources: &[PathBuf],
+    destination_root: &Path,
+    source_device: DeviceEndpoint,
+    destination_device: DeviceEndpoint,
+    cancelled: &AtomicBool,
+    progress: F,
+    on_plan: P,
+    on_state: S,
+) -> io::Result<CopyBatchReport>
+where
+    F: Fn(&Path, u64, u64) + Sync,
+    P: Fn(&CopyExecutionPlan) + Sync,
+    S: Fn(CopyExecutionState) + Sync,
+{
     if cancelled.load(Ordering::Acquire) {
         return Err(io::Error::new(io::ErrorKind::Interrupted, "copy cancelled"));
     }
@@ -289,12 +319,8 @@ where
         ..
     } = collector;
 
-    let unknown_device = DeviceEndpoint {
-        kind: StorageKind::Unknown,
-        physical_id: String::new(),
-    };
     let host = host_resources();
-    let plan = StrategyPlanner::build(&unknown_device, &unknown_device, workload, host, limits);
+    let plan = StrategyPlanner::build(&source_device, &destination_device, workload, host, limits);
     if !plan.input_valid {
         return Err(invalid_input(
             "StrategyPlanner rejected inconsistent workload data",
@@ -309,6 +335,8 @@ where
 
     on_plan(&CopyExecutionPlan {
         plan: plan.clone(),
+        source_device: source_device.clone(),
+        destination_device: destination_device.clone(),
         file_count: workload.file_count,
         total_bytes: workload.total_bytes,
         logical_processors: host.logical_processors,
@@ -549,6 +577,43 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn caller_resolved_devices_reach_the_live_plan_and_executor() {
+        let temp = TestDir::new();
+        let source = temp.path().join("payload.bin");
+        let destination = temp.path().join("destination");
+        fs::write(&source, vec![7u8; 2 * 1024 * 1024]).expect("write source");
+        fs::create_dir(&destination).expect("create destination");
+        let source_device = DeviceEndpoint {
+            kind: StorageKind::NvmeSsd,
+            physical_id: "disk:1".to_owned(),
+        };
+        let destination_device = DeviceEndpoint {
+            kind: StorageKind::NvmeSsd,
+            physical_id: "disk:2".to_owned(),
+        };
+        let mut observed = None;
+
+        let report = copy_paths_parallel_with_observer_and_devices(
+            std::slice::from_ref(&source),
+            &destination,
+            source_device.clone(),
+            destination_device.clone(),
+            &AtomicBool::new(false),
+            |_, _, _| {},
+            |plan| observed = Some(plan.clone()),
+            |_| {},
+        )
+        .expect("copy using detected endpoints");
+
+        assert_eq!(report.files_copied, 1);
+        assert_eq!(report.plan.strategy, crate::strategy::TransferStrategy::AsyncPipeline);
+        let observed = observed.expect("live planner snapshot");
+        assert_eq!(observed.source_device, source_device);
+        assert_eq!(observed.destination_device, destination_device);
+        assert_eq!(observed.plan.topology, crate::strategy::DeviceTopology::SeparatePhysicalDevices);
     }
 
     #[test]
