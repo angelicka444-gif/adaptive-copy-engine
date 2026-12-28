@@ -585,11 +585,14 @@ fn hotkey_thread(
                 2 => {
                     // Text clipboard content is left to the focused Windows application.
                     let ctrl_paste_was_registered = temporarily_unregister(2, &mut registered);
-                    match read_file_drop_clipboard() {
+                    match read_file_drop_clipboard_with_retry() {
                         Ok(paths) => {
                             let _ = events.send(HotkeyEvent::PasteResult(Ok(paths)));
                         }
-                        Err(_) => send_standard_ctrl_key(0x56),
+                        Err(error) => {
+                            let _ = events.send(HotkeyEvent::PasteResult(Err(error)));
+                            send_standard_ctrl_key(0x56);
+                        }
                     }
                     if ctrl_paste_was_registered {
                         restore_ctrl_hotkey(2, &mut registered, &events);
@@ -600,12 +603,14 @@ fn hotkey_thread(
                         continue;
                     };
                     let was_registered = temporarily_unregister(4, &mut registered);
-                    match read_file_drop_clipboard() {
+                    match read_file_drop_clipboard_with_retry() {
                         Ok(paths) => {
                             let _ = events.send(HotkeyEvent::PasteResult(Ok(paths)));
                         }
-                        Err(_) => {
-                            // Text clipboard or an unrelated app: pass the exact configured chord on.
+                        Err(error) => {
+                            // Text clipboard or an unrelated app: report why ACE
+                            // did not start a copy, then preserve the native shortcut.
+                            let _ = events.send(HotkeyEvent::PasteResult(Err(error)));
                             send_standard_shortcut(modifiers, key);
                         }
                     }
@@ -715,6 +720,24 @@ fn read_file_drop_clipboard() -> Result<Vec<PathBuf>, String> {
     }
 }
 
+fn read_file_drop_clipboard_with_retry() -> Result<Vec<PathBuf>, String> {
+    let mut last_error = None;
+    for attempt in 0..4 {
+        match read_file_drop_clipboard() {
+            Ok(paths) => return Ok(paths),
+            Err(error) => {
+                last_error = Some(error);
+                if attempt < 3 {
+                    // Explorer/Office may publish CF_HDROP a moment after the
+                    // global hotkey is delivered. Retry without blocking the GUI.
+                    thread::sleep(Duration::from_millis(40));
+                }
+            }
+        }
+    }
+    Err(last_error.unwrap_or_else(|| "В буфере обмена нет списка файлов.".to_owned()))
+}
+
 #[cfg(not(windows))]
 fn read_file_drop_clipboard() -> Result<Vec<PathBuf>, String> {
     Err("Буфер обмена с файлами доступен только в Windows.".to_owned())
@@ -723,6 +746,12 @@ fn read_file_drop_clipboard() -> Result<Vec<PathBuf>, String> {
 #[cfg(test)]
 mod tests {
     use super::{HotkeySettings, canonical_hotkey, parse_hotkey};
+
+    #[test]
+    fn default_alt_v_is_a_valid_global_paste_chord() {
+        let settings = HotkeySettings::default();
+        assert_eq!(parse_hotkey(&settings.paste_key), Some((0x0001, 0x56)));
+    }
 
     #[test]
     fn defaults_are_ctrl_off_and_alt_c_v_on() {
@@ -779,6 +808,51 @@ mod windows_hotkey_tests {
     use std::thread;
     use std::time::{Duration, Instant};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey};
+
+    #[test]
+    fn pressing_default_alt_v_dispatches_a_paste_result() {
+        use super::{HotkeyEvent, HotkeyRuntime, HotkeySettings};
+        use std::thread;
+        use std::time::{Duration, Instant};
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::keybd_event;
+
+        let runtime = HotkeyRuntime::start(HotkeySettings::default());
+        let registration_deadline = Instant::now() + Duration::from_secs(3);
+        let mut registered = false;
+        while Instant::now() < registration_deadline {
+            if let Some(HotkeyEvent::Status(status)) = runtime.try_recv()
+                && status.contains("зарегистрировано 2")
+            {
+                registered = true;
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(registered, "default Alt+C and Alt+V were not registered");
+
+        // Inject Alt+V as a normal keyboard chord. Whether the test clipboard
+        // contains files or text, the event loop must report a PasteResult.
+        unsafe {
+            keybd_event(0x12, 0, 0, 0); // Alt down
+            keybd_event(0x56, 0, 0, 0); // V down
+            keybd_event(0x56, 0, 0x0002, 0); // V up
+            keybd_event(0x12, 0, 0x0002, 0); // Alt up
+        }
+
+        let dispatch_deadline = Instant::now() + Duration::from_secs(3);
+        let mut dispatched = false;
+        while Instant::now() < dispatch_deadline {
+            if matches!(
+                runtime.try_recv(),
+                Some(HotkeyEvent::PasteResult(_))
+            ) {
+                dispatched = true;
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(dispatched, "Alt+V did not dispatch a paste result");
+    }
 
     #[test]
     fn runtime_unregisters_custom_shortcuts_when_dropped() {
