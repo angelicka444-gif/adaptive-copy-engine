@@ -747,12 +747,13 @@ impl AceApp {
                     self.running = false;
                     self.receiver = None;
                     self.cancel_flag = None;
-                    if let Some(worker) = self.worker_thread.take() {
-                        if worker.join().is_err() {
-                            self.status = "Поток копирования завершился аварийно.".to_owned();
-                        }
-                    }
-                    if self.status.starts_with("Отмена") {
+                    let worker_panicked = self
+                        .worker_thread
+                        .take()
+                        .is_some_and(|worker| worker.join().is_err());
+                    if worker_panicked {
+                        self.status = "Поток копирования завершился аварийно.".to_owned();
+                    } else if self.status.starts_with("Отмена") {
                         self.status =
                             "Операция отменена. Уже завершённые файлы сохранены.".to_owned();
                     } else {
@@ -760,6 +761,31 @@ impl AceApp {
                     }
                 }
             }
+        }
+
+        // If the worker exits without sending Finished (for example, due to a panic),
+        // release the queue and join the thread instead of leaving the UI stuck "running".
+        let worker_disconnected = self.running
+            && self.receiver.as_ref().is_some_and(|receiver| {
+                matches!(
+                    receiver.try_recv(),
+                    Err(std::sync::mpsc::TryRecvError::Disconnected)
+                )
+            });
+        if worker_disconnected {
+            self.running = false;
+            self.receiver = None;
+            self.cancel_flag = None;
+            let worker_panicked = self
+                .worker_thread
+                .take()
+                .is_some_and(|worker| worker.join().is_err());
+            self.status = if worker_panicked {
+                "Поток копирования завершился аварийно; очередь остановлена.".to_owned()
+            } else {
+                "Поток копирования остановился без итогового события; очередь остановлена."
+                    .to_owned()
+            };
         }
     }
 }
@@ -1550,6 +1576,33 @@ fn main() -> eframe::Result {
             Ok(Box::new(initial_app))
         }),
     )
+}
+
+#[cfg(test)]
+mod gui_worker_tests {
+    use super::AceApp;
+    use std::sync::mpsc;
+    use std::thread;
+
+    #[test]
+    fn panicked_worker_does_not_leave_gui_running_forever() {
+        let (sender, receiver) = mpsc::channel();
+        drop(sender);
+
+        let mut app = AceApp::default();
+        app.receiver = Some(receiver);
+        app.running = true;
+        app.worker_thread = Some(thread::spawn(|| {
+            panic!("simulated worker failure");
+        }));
+
+        app.poll_worker();
+
+        assert!(!app.running);
+        assert!(app.receiver.is_none());
+        assert!(app.worker_thread.is_none());
+        assert!(app.status.contains("аварийно"));
+    }
 }
 
 #[cfg(test)]
