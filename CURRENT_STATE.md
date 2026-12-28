@@ -1,6 +1,6 @@
 # Текущее состояние ACE
 
-> **Последняя актуализация: 2026-12-28.** Актуально для исходников v1.0.3; результаты QA относятся только к точному commit и workflow run.
+> **Последняя актуализация: 2026-12-28.** Актуально для исходников v1.0.4; результаты QA относятся только к точному commit и workflow run.
 
 ## Продукт и поставка
 - ACE — Windows x64 desktop-приложение на stable Rust/Cargo с русским GUI и отдельным CLI.
@@ -17,7 +17,7 @@
 - По умолчанию: Alt+C — добавление выделения Explorer в очередь; Alt+V — вставка списка файлов в выбранную папку назначения и запуск копирования.
 - Сочетания редактируются: Ctrl/Alt/Shift/Win плюс буква, цифра или F1–F24. Настройки сохраняются в %APPDATA%\ACE\settings.ini.
 - Опциональный перехват Ctrl+C/Ctrl+V отдельный и выключен по умолчанию.
-- Регистрация — документированный RegisterHotKey; конфликты показываются, регистрации снимаются при выключении runtime. Поток горячих клавиш вызывает `Context::request_repaint()` после события, чтобы idle GUI сразу обработал очередь событий без периодического опроса.
+- Регистрация — документированный RegisterHotKey; конфликты показываются, регистрации снимаются при выключении runtime. Alt+V и опциональный Ctrl+V повторяют чтение CF_HDROP до четырёх раз при кратковременной задержке и передают ошибку в GUI; при не-file clipboard исходное сочетание передаётся активному приложению. Поток горячих клавиш вызывает `Context::request_repaint()` после события, чтобы idle GUI сразу обработал очередь событий без периодического опроса.
 - При отсутствии файлового контекста обычное сочетание передаётся активному приложению. Нет глобальных keyboard hooks или внедрения в процессы.
 
 ## Windows Explorer
@@ -26,12 +26,19 @@
 - ACE сохраняет marker владельца и путь portable EXE. Сравнение команды и пути точное; удаляются только принадлежащие ACE значения с ожидаемыми данными.
 - Windows workflow проверяет Shell COM verbs, CF_HDROP, пути с пробелами и фактическое копирование файла и вложенного файла каталога.
 
+## Определение накопителей и StrategyPlanner
+- GUI worker определяет source endpoint по всем выбранным путям, объединяет физические диски томов, отдельно определяет destination endpoint.
+- Windows resolver использует volume mount point/volume GUID, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, StorageDeviceProperty и StorageDeviceSeekPenaltyProperty для распознавания HDD, SATA SSD, NVMe, съёмной flash и network endpoints.
+- Множества физических дисков сравниваются как множества; частичное пересечение, неоднозначность или невозможность запроса оставляют топологию Unknown.
+- Выбор включает same-HDD staged, same-device SSD bounded, independent read/write для отдельных устройств с HDD, NVMe/SATA pipeline, metadata path для многих мелких файлов, bounded network/removable и fail-safe single queue.
+- Параллельность и буферы ограничены planner caps; реальные ускорения не заявляются без замеров на соответствующем ПК.
+
 ## Безопасность CopyJob
 - Сохранить no-overwrite, bounded I/O, sibling temporary file, flush/sync, атомарную публикацию и fail-closed обработку опасных путей.
 - Не заявлять защиту от TOCTOU без соответствующей реализации и тестов.
 
 ## Выпуск и ограничения проверки
 - Канонический Windows workflow: .github/workflows/desktop-package.yml.
-- Обязательные gates: fmt, Clippy -D warnings, Rust tests, Windows x64 build, PE audit, Explorer smoke и реальный GUI screenshot.
+- Обязательные gates: fmt, Clippy -D warnings, Rust tests, Windows x64 build, PE audit, Explorer smoke и реальный GUI screenshot со стресс-компоновкой настроек/длинного содержимого.
 - Portable ZIP, GUI/CLI EXE, RELEASE-QA.txt и SHA256SUMS.txt публикуются только после обязательных gates.
 - Hosted Windows CI не заменяет физические runtime-испытания Windows 10 22H2 и Windows 11. Не заявлять поддержку конкретных пользовательских сборок без фактического тестирования.
