@@ -649,7 +649,6 @@ mod tests {
     }
 }
 
-
 #[cfg(all(test, windows))]
 mod windows_hotkey_tests {
     use super::{HotkeyEvent, HotkeyRuntime, HotkeySettings};
@@ -686,14 +685,13 @@ mod windows_hotkey_tests {
         drop(runtime);
 
         let modifiers = 0x0001 | 0x0002 | 0x0004 | 0x4000;
-        let copy = unsafe {
-            RegisterHotKey(std::ptr::null_mut(), 20261, modifiers, 0x86)
-        };
-        assert_ne!(copy, 0, "ACE did not release Ctrl+Alt+Shift+F23 on shutdown");
+        let copy = unsafe { RegisterHotKey(std::ptr::null_mut(), 20261, modifiers, 0x86) };
+        assert_ne!(
+            copy, 0,
+            "ACE did not release Ctrl+Alt+Shift+F23 on shutdown"
+        );
 
-        let paste = unsafe {
-            RegisterHotKey(std::ptr::null_mut(), 20262, modifiers, 0x87)
-        };
+        let paste = unsafe { RegisterHotKey(std::ptr::null_mut(), 20262, modifiers, 0x87) };
         if paste == 0 {
             unsafe {
                 UnregisterHotKey(std::ptr::null_mut(), 20261);

@@ -54,6 +54,7 @@ struct AceApp {
     completed: Vec<String>,
     receiver: Option<Receiver<WorkerEvent>>,
     cancel_flag: Option<Arc<AtomicBool>>,
+    worker_thread: Option<thread::JoinHandle<()>>,
     running: bool,
     plan: Option<CopyExecutionPlan>,
     executor: CopyExecutionState,
@@ -670,11 +671,16 @@ impl AceApp {
                 run_copy_queue(files, destination, worker_cancel, sender);
             });
 
-        if let Err(error) = spawn {
-            self.running = false;
-            self.receiver = None;
-            self.cancel_flag = None;
-            self.status = format!("Не удалось запустить поток копирования: {error}");
+        match spawn {
+            Ok(worker) => {
+                self.worker_thread = Some(worker);
+            }
+            Err(error) => {
+                self.running = false;
+                self.receiver = None;
+                self.cancel_flag = None;
+                self.status = format!("Не удалось запустить поток копирования: {error}");
+            }
         }
     }
 
@@ -729,6 +735,12 @@ impl AceApp {
                     self.running = false;
                     self.receiver = None;
                     self.cancel_flag = None;
+                    if let Some(worker) = self.worker_thread.take() {
+                        if worker.join().is_err() {
+                            self.status =
+                                "Поток копирования завершился аварийно.".to_owned();
+                        }
+                    }
                     if self.status.starts_with("Отмена") {
                         self.status =
                             "Операция отменена. Уже завершённые файлы сохранены.".to_owned();
@@ -740,6 +752,21 @@ impl AceApp {
         }
     }
 }
+
+impl Drop for AceApp {
+    fn drop(&mut self) {
+        // Do not terminate the process while CopyJob is still publishing a file.
+        // Cancellation is cooperative; joining lets its owned temporary file be
+        // cleaned up before the GUI process exits.
+        if let Some(cancel) = &self.cancel_flag {
+            cancel.store(true, Ordering::Release);
+        }
+        if let Some(worker) = self.worker_thread.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
 
 fn run_copy_queue(
     files: Vec<PathBuf>,
