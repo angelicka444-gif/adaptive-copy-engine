@@ -247,12 +247,46 @@ fn registry_command_targets_executable(
         && normalized.contains(&expected_command.to_lowercase())
 }
 
+#[cfg(any(windows, test))]
+fn registry_command_matches_owner(
+    text: &str,
+    expected_command: &str,
+    current_executable: &str,
+    recorded_executable: Option<&str>,
+    owner_marked: bool,
+) -> bool {
+    if !is_ace_registry_command_text(text, expected_command) {
+        return false;
+    }
+    if registry_command_targets_executable(text, expected_command, current_executable) {
+        return true;
+    }
+    if !owner_marked {
+        return false;
+    }
+
+    match recorded_executable {
+        Some(recorded) => registry_command_targets_executable(text, expected_command, recorded),
+        // v1.0.2 stored the owner marker but not the executable path. Its exact
+        // ACE command verb plus that marker is sufficient for a one-time migration.
+        None => true,
+    }
+}
+
 #[cfg(windows)]
 fn is_ace_registry_command(key: &str, expected_command: &str, executable: &str) -> bool {
-    let command_key = format!("{key}\\command");
+    let command_key = format!("{key}\\\\command");
+    let owner_marked =
+        registry_value(key, "ACE.Owner").is_some_and(|text| text == ACE_REGISTRY_OWNER);
+    let recorded_executable = registry_value(key, "ACE.ExecutablePath");
     registry_default(&command_key).is_some_and(|text| {
-        is_ace_registry_command_text(&text, expected_command)
-            && registry_command_targets_executable(&text, expected_command, executable)
+        registry_command_matches_owner(
+            &text,
+            expected_command,
+            executable,
+            recorded_executable.as_deref(),
+            owner_marked,
+        )
     })
 }
 
@@ -302,9 +336,15 @@ fn install_explorer_integration() -> Result<(), String> {
             registry_value(key, "ACE.Owner").is_some_and(|text| text == ACE_REGISTRY_OWNER);
         let command_key = format!("{key}\\command");
         let existing_command = registry_default(&command_key);
+        let recorded_executable = registry_value(key, "ACE.ExecutablePath");
         let command_is_ace = existing_command.as_ref().is_some_and(|text| {
-            is_ace_registry_command_text(text, command)
-                && registry_command_targets_executable(text, command, &executable)
+            registry_command_matches_owner(
+                text,
+                command,
+                &executable,
+                recorded_executable.as_deref(),
+                owner_marked,
+            )
         });
         let command_is_foreign = existing_command.is_some() && !command_is_ace;
         if command_is_foreign || (!owner_marked && !command_is_ace) {
@@ -319,6 +359,7 @@ fn install_explorer_integration() -> Result<(), String> {
             ("MUIVerb", label.to_owned()),
             ("Icon", executable.clone()),
             ("ACE.Owner", ACE_REGISTRY_OWNER.to_owned()),
+            ("ACE.ExecutablePath", executable.clone()),
         ] {
             run_registry_command(&[
                 "add".to_owned(),
@@ -1463,7 +1504,10 @@ fn main() -> eframe::Result {
 
 #[cfg(test)]
 mod registry_command_tests {
-    use super::{is_ace_registry_command_text, registry_command_targets_executable};
+    use super::{
+        is_ace_registry_command_text, registry_command_matches_owner,
+        registry_command_targets_executable,
+    };
 
     #[test]
     fn recognizes_ace_file_and_folder_commands() {
@@ -1486,6 +1530,39 @@ mod registry_command_tests {
         assert!(!is_ace_registry_command_text(
             r#""C:\Program Files\ACE\ace-gui.exe" --paste-here %V"#,
             "--from-explorer %*"
+        ));
+    }
+
+    #[test]
+    fn owned_portable_command_remains_removable_after_the_app_is_moved() {
+        let old_path = r#""D:\Portable\Old\ace-gui.exe" --from-explorer %*"#;
+        let current_path = r#"D:\Portable\New\ace-gui.exe"#;
+        let recorded_path = r#"D:\Portable\Old\ace-gui.exe"#;
+        assert!(registry_command_matches_owner(
+            old_path,
+            "--from-explorer %*",
+            current_path,
+            Some(recorded_path),
+            true,
+        ));
+    }
+
+    #[test]
+    fn owner_marker_does_not_claim_a_different_shell_command() {
+        let changed_command = r#""C:\Other\tool.exe" --from-explorer %*"#;
+        assert!(!registry_command_matches_owner(
+            changed_command,
+            "--from-explorer %*",
+            r#"C:\ACE\ace-gui.exe"#,
+            None,
+            true,
+        ));
+        assert!(!registry_command_matches_owner(
+            r#""C:\Other\ace-gui.exe" --from-explorer %*"#,
+            "--from-explorer %*",
+            r#"C:\ACE\ace-gui.exe"#,
+            None,
+            false,
         ));
     }
 
