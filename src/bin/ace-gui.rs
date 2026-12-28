@@ -10,10 +10,11 @@ use std::thread;
 use std::time::Duration;
 
 use adaptive_copy_engine::parallel_copy::{
-    CopyExecutionPlan, CopyExecutionState, copy_paths_parallel_with_observer,
+    CopyExecutionPlan, CopyExecutionState, copy_paths_parallel_with_observer_and_devices,
 };
 use eframe::egui;
 use rfd::FileDialog;
+mod devices;
 #[cfg(windows)]
 mod hotkeys;
 #[cfg(windows)]
@@ -51,6 +52,8 @@ struct AceApp {
     current_file: Option<PathBuf>,
     current_bytes: u64,
     current_total: u64,
+    completed_files: u64,
+    total_files: u64,
     completed: Vec<String>,
     receiver: Option<Receiver<WorkerEvent>>,
     cancel_flag: Option<Arc<AtomicBool>>,
@@ -620,7 +623,9 @@ impl AceApp {
                     self.add_files(paths);
                     self.start_copy();
                 }
-                HotkeyEvent::PasteResult(Err(error)) => self.status = error,
+                HotkeyEvent::PasteResult(Err(error)) => {
+                    self.status = format!("Alt+V: {error}");
+                }
             }
         }
     }
@@ -676,6 +681,8 @@ impl AceApp {
         self.current_file = None;
         self.current_bytes = 0;
         self.current_total = 0;
+        self.completed_files = 0;
+        self.total_files = 0;
         self.plan = None;
         self.executor = CopyExecutionState::default();
         self.status = "Копирование запущено.".to_owned();
@@ -738,16 +745,24 @@ impl AceApp {
                         source.file_name().unwrap_or_default().to_string_lossy(),
                         bytes
                     ));
+                    self.completed_files = self.completed_files.saturating_add(1);
                     self.current_file = None;
+                    self.current_bytes = 0;
+                    self.current_total = 0;
                 }
                 WorkerEvent::FileFailed { source, message } => {
                     self.completed.push(format!(
                         "Ошибка: {} — {message}",
                         source.file_name().unwrap_or_default().to_string_lossy()
                     ));
+                    self.completed_files = self.completed_files.saturating_add(1);
                     self.current_file = None;
+                    self.current_bytes = 0;
+                    self.current_total = 0;
                 }
                 WorkerEvent::Plan(plan) => {
+                    self.total_files = plan.file_count;
+                    self.completed_files = 0;
                     self.plan = Some(plan);
                 }
                 WorkerEvent::Executor(state) => {
@@ -824,9 +839,13 @@ fn run_copy_queue(
     let progress_sender = sender.clone();
     let plan_sender = sender.clone();
     let executor_sender = sender.clone();
-    let result = copy_paths_parallel_with_observer(
+    let source_device = devices::detect_sources(&files);
+    let destination_device = devices::detect_endpoint(&destination_dir);
+    let result = copy_paths_parallel_with_observer_and_devices(
         &files,
         &destination_dir,
+        source_device,
+        destination_device,
         cancelled.as_ref(),
         |source, copied, total| {
             let _ = progress_sender.send(WorkerEvent::Progress {
@@ -921,6 +940,9 @@ impl eframe::App for AceApp {
                     .inner_margin(egui::Margin::same(18)),
             )
             .show(ui, |ui| {
+                egui::ScrollArea::both()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.label(
@@ -1270,10 +1292,31 @@ impl eframe::App for AceApp {
                                     )).size(10.5).color(muted));
                                     ui.label(egui::RichText::new(plan_rationale(&plan.plan)).size(10.5));
                                     ui.label(egui::RichText::new(format!(
-                                        "Входные данные: {} логических CPU · доступная ОЗУ {} · топология накопителей неизвестна",
+                                        "CPU: {} логических · доступная ОЗУ: {}",
                                         plan.logical_processors,
                                         format_bytes(plan.available_memory_bytes)
                                     )).size(10.0).color(muted));
+                                    ui.label(egui::RichText::new(format!(
+                                        "Источник: {}",
+                                        device_label(&plan.source_device)
+                                    )).size(10.0).color(muted));
+                                    ui.label(egui::RichText::new(format!(
+                                        "Назначение: {} · физическая связь: {}",
+                                        device_label(&plan.destination_device),
+                                        topology_label(plan.plan.topology)
+                                    )).size(10.0).color(muted));
+                                    if self.total_files > 0 {
+                                        let queue_fraction = (self.completed_files as f32
+                                            / self.total_files as f32)
+                                            .clamp(0.0, 1.0);
+                                        ui.add_space(4.0);
+                                        ui.label(egui::RichText::new("ПРОГРЕСС ВСЕЙ ОЧЕРЕДИ").size(9.5).strong().color(accent));
+                                        ui.add(egui::ProgressBar::new(queue_fraction).show_percentage());
+                                        ui.label(egui::RichText::new(format!(
+                                            "Обработано файлов: {} из {}",
+                                            self.completed_files, self.total_files
+                                        )).size(10.0).color(muted));
+                                    }
                                     ui.separator();
                                     ui.label(egui::RichText::new(format!(
                                         "Параллельность: активно {} из {} потоков · ожидают {} · ёмкость I/O-очереди {} · буфер на поток {}",
@@ -1347,7 +1390,41 @@ impl eframe::App for AceApp {
                     self.files.remove(index);
                     self.status = "Элемент удалён из очереди.".to_owned();
                 }
+                    });
             });
+    }
+}
+
+fn device_label(endpoint: &adaptive_copy_engine::strategy::DeviceEndpoint) -> String {
+    use adaptive_copy_engine::strategy::StorageKind as K;
+    let kind = match endpoint.kind {
+        K::Hdd => "HDD",
+        K::SataSsd => "SATA SSD",
+        K::NvmeSsd => "NVMe SSD",
+        K::RemovableFlash => "съёмная флеш-память",
+        K::Network => "сетевое хранилище",
+        K::Unknown => "тип не определён",
+    };
+    let identity = if endpoint.physical_id.is_empty() {
+        "физический диск не определён".to_owned()
+    } else {
+        endpoint
+            .physical_id
+            .split(',')
+            .map(|id| id.trim().strip_prefix("disk:").unwrap_or(id.trim()))
+            .map(|id| format!("диск {id}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    format!("{kind} · {identity}")
+}
+
+fn topology_label(topology: adaptive_copy_engine::strategy::DeviceTopology) -> &'static str {
+    use adaptive_copy_engine::strategy::DeviceTopology as T;
+    match topology {
+        T::SamePhysicalDevice => "один физический диск",
+        T::SeparatePhysicalDevices => "разные физические диски",
+        T::Unknown => "не удалось достоверно определить",
     }
 }
 
@@ -1615,7 +1692,7 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([920.0, 640.0])
-            .with_min_inner_size([720.0, 480.0])
+            .with_min_inner_size([560.0, 360.0])
             .with_drag_and_drop(true),
         ..Default::default()
     };
