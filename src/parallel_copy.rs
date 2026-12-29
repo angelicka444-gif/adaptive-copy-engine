@@ -884,12 +884,22 @@ mod tests {
     #[test]
     fn interrupted_io_is_failure_unless_cancellation_was_requested() {
         let cancelled = AtomicBool::new(false);
-        assert!(!is_cancelled_interruption(io::ErrorKind::Interrupted, &cancelled));
-        assert!(!is_cancelled_interruption(io::ErrorKind::PermissionDenied, &cancelled));
+        assert!(!is_cancelled_interruption(
+            io::ErrorKind::Interrupted,
+            &cancelled
+        ));
+        assert!(!is_cancelled_interruption(
+            io::ErrorKind::PermissionDenied,
+            &cancelled
+        ));
         cancelled.store(true, Ordering::Release);
-        assert!(is_cancelled_interruption(io::ErrorKind::Interrupted, &cancelled));
-        assert!(!is_cancelled_interruption(io::ErrorKind::PermissionDenied, &cancelled));
+        assert!(is_cancelled_interruption(
+            io::ErrorKind::Interrupted,
+            &cancelled
+        ));
+        assert!(!is_cancelled_interruption(
+            io::ErrorKind::PermissionDenied,
+            &cancelled
+        ));
     }
-
-
 }

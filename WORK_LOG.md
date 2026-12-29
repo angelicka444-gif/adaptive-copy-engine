@@ -90,3 +90,5 @@
 ## 2026-12-29 — interrupted I/O vs requested cancellation
 
 - Progress accounting now distinguishes a genuine OS `Interrupted` I/O failure from a user-requested cancellation. Only an Interrupted result observed while the cancellation flag is set is excluded from completed/failed counts; otherwise it is retained as a failed file outcome. Added a deterministic classification regression test.
+
+- Formatting for the cross-platform cancellation regression test is kept rustfmt-clean; README is updated in the same source push to satisfy the repository documentation gate.

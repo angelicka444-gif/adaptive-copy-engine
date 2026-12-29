@@ -82,3 +82,5 @@ Storage-planner test coverage includes mixed device classes and ambiguous/unknow
 
 
 Progress accounting also distinguishes user-requested cancellation from an unrelated OS `Interrupted` I/O error: only the former is excluded from completed/failed file totals.
+
+The cancellation-classification regression test covers both `Interrupted` and ordinary I/O error kinds with and without the cancel flag.
