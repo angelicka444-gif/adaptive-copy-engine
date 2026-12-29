@@ -1294,17 +1294,17 @@ mod tests {
             let invalid = Arc::clone(&invalid);
             thread::spawn(move || {
                 while !finished.load(Ordering::Acquire) {
-                    if let Ok(metadata) = fs::metadata(&destination) {
-                        if metadata.len() != expected_len {
-                            invalid.store(true, Ordering::Release);
-                        }
+                    if let Ok(metadata) = fs::metadata(&destination)
+                        && metadata.len() != expected_len
+                    {
+                        invalid.store(true, Ordering::Release);
                     }
                     thread::yield_now();
                 }
-                if let Ok(metadata) = fs::metadata(&destination) {
-                    if metadata.len() != expected_len {
-                        invalid.store(true, Ordering::Release);
-                    }
+                if let Ok(metadata) = fs::metadata(&destination)
+                    && metadata.len() != expected_len
+                {
+                    invalid.store(true, Ordering::Release);
                 }
             })
         };

@@ -93,3 +93,5 @@ Windows-only path regressions also cover NTFS junctions both in a source parent 
 The CopyJob regression test source is kept rustfmt-clean on both Linux and Windows targets; the source snapshot test also verifies that rename, not only write, is blocked while the Windows source handle is open.
 
 Both 32 MiB and 16 MiB sparse-file CopyJob regression fixtures are formatted and exercised by the common Linux/Windows Rust CI matrix.
+
+The atomic-publication observer uses clippy-clean let-chain guards and remains part of the Linux/Windows CI test matrix.
