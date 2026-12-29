@@ -70,3 +70,6 @@ Windows QA отдельно проверяет регистрацию горяч
 ## License
 
 Лицензия пока не выбрана.
+
+
+Rust-код проходит CI-проверки `cargo fmt --all -- --check`, Clippy с `-D warnings` и `cargo test --all-targets`; сценарии тестирования накопителей описаны в [TESTING.md](TESTING.md).

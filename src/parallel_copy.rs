@@ -75,23 +75,27 @@ pub struct CopyExecutionState {
     pub queue_capacity: usize,
 }
 
+struct ExecutionCounters<'a> {
+    active: &'a AtomicUsize,
+    queued: &'a AtomicUsize,
+    completed: &'a AtomicUsize,
+    successful: &'a AtomicUsize,
+    failed: &'a AtomicUsize,
+}
+
 fn notify_execution_state<F: Fn(CopyExecutionState)>(
     observer: &F,
-    active: &AtomicUsize,
-    queued: &AtomicUsize,
-    completed: &AtomicUsize,
-    successful: &AtomicUsize,
-    failed: &AtomicUsize,
+    counters: &ExecutionCounters<'_>,
     planned_workers: usize,
     queue_capacity: usize,
 ) {
     observer(CopyExecutionState {
-        active_workers: active.load(Ordering::Acquire),
+        active_workers: counters.active.load(Ordering::Acquire),
         planned_workers,
-        queued_tasks: queued.load(Ordering::Acquire),
-        completed_tasks: completed.load(Ordering::Acquire),
-        successful_tasks: successful.load(Ordering::Acquire),
-        failed_tasks: failed.load(Ordering::Acquire),
+        queued_tasks: counters.queued.load(Ordering::Acquire),
+        completed_tasks: counters.completed.load(Ordering::Acquire),
+        successful_tasks: counters.successful.load(Ordering::Acquire),
+        failed_tasks: counters.failed.load(Ordering::Acquire),
         queue_capacity,
     });
 }
@@ -388,17 +392,15 @@ where
     let completed_tasks = AtomicUsize::new(0);
     let successful_tasks = AtomicUsize::new(0);
     let failed_tasks = AtomicUsize::new(0);
+    let counters = ExecutionCounters {
+        active: &active_workers,
+        queued: &queued_tasks,
+        completed: &completed_tasks,
+        successful: &successful_tasks,
+        failed: &failed_tasks,
+    };
     let queue_state_lock = Mutex::new(());
-    notify_execution_state(
-        &on_state,
-        &active_workers,
-        &queued_tasks,
-        &completed_tasks,
-        &successful_tasks,
-        &failed_tasks,
-workers_used,
-        queue_capacity,
-    );
+    notify_execution_state(&on_state, &counters, workers_used, queue_capacity);
 
     thread::scope(|scope| {
         for _ in 0..workers_used {
@@ -411,6 +413,7 @@ workers_used,
             let completed_tasks_ref = &completed_tasks;
             let successful_tasks_ref = &successful_tasks;
             let failed_tasks_ref = &failed_tasks;
+            let counters_ref = &counters;
             let queue_state_lock_ref = &queue_state_lock;
 
             scope.spawn(move || {
@@ -443,16 +446,7 @@ workers_used,
                         thread::sleep(std::time::Duration::from_millis(1));
                     };
 
-                    notify_execution_state(
-                        on_state,
-                        active_workers_ref,
-                        queued_tasks_ref,
-                        completed_tasks_ref,
-                        successful_tasks_ref,
-                        failed_tasks_ref,
-workers_used,
-                        queue_capacity,
-                    );
+                    notify_execution_state(on_state, counters_ref, workers_used, queue_capacity);
 
                     let result = if cancelled.load(Ordering::Acquire) {
                         Err((io::ErrorKind::Interrupted, "copy cancelled".to_owned()))
@@ -482,16 +476,7 @@ workers_used,
                     }
                     let _ = result_sender.send((task.source, result));
                     active_workers_ref.fetch_sub(1, Ordering::AcqRel);
-                    notify_execution_state(
-                        on_state,
-                        active_workers_ref,
-                        queued_tasks_ref,
-                        completed_tasks_ref,
-                        successful_tasks_ref,
-                        failed_tasks_ref,
-workers_used,
-                        queue_capacity,
-                    );
+                    notify_execution_state(on_state, counters_ref, workers_used, queue_capacity);
                 }
             });
         }
@@ -530,29 +515,11 @@ workers_used,
 
                 match sent {
                     Some(true) => {
-                        notify_execution_state(
-                            &on_state,
-                            &active_workers,
-                            &queued_tasks,
-                            &completed_tasks,
-                            &successful_tasks,
-                            &failed_tasks,
-workers_used,
-                            queue_capacity,
-                        );
+                        notify_execution_state(&on_state, &counters, workers_used, queue_capacity);
                         break;
                     }
                     Some(false) => {
-                        notify_execution_state(
-                            &on_state,
-                            &active_workers,
-                            &queued_tasks,
-                            &completed_tasks,
-                            &successful_tasks,
-                            &failed_tasks,
-workers_used,
-                            queue_capacity,
-                        );
+                        notify_execution_state(&on_state, &counters, workers_used, queue_capacity);
                         if cancelled.load(Ordering::Acquire) {
                             break 'produce;
                         }
@@ -595,16 +562,7 @@ workers_used,
     report
         .outcomes
         .sort_by(|left, right| left.source.cmp(&right.source));
-    notify_execution_state(
-        &on_state,
-        &active_workers,
-        &queued_tasks,
-        &completed_tasks,
-        &successful_tasks,
-        &failed_tasks,
-workers_used,
-        queue_capacity,
-    );
+    notify_execution_state(&on_state, &counters, workers_used, queue_capacity);
     Ok(report)
 }
 
