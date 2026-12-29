@@ -1439,4 +1439,60 @@ mod tests {
         assert_eq!(fs::metadata(&destination).expect("metadata").len(), expected_len);
     }
 
+    #[test]
+    fn parent_components_are_normalized_without_traversing_untrusted_directories() {
+        let dir = TestDir::new();
+        let source = dir.path().join("source.bin");
+        let destination = dir.path().join("destination.bin");
+        let intermediary = dir.path().join("intermediary");
+        fs::create_dir(&intermediary).expect("create intermediary");
+        fs::write(&source, b"path normalization payload").expect("write source");
+
+        let source_with_parent = intermediary.join("..").join("source.bin");
+        let destination_with_parent = intermediary.join("..").join("destination.bin");
+        copy_file(&source_with_parent, &destination_with_parent)
+            .expect("normalized parent components should stay rooted");
+
+        assert_eq!(
+            fs::read(&destination).expect("read destination"),
+            b"path normalization payload"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn rejects_drive_relative_paths() {
+        let error = split_absolute_path(Path::new(r"C:..\\Windows\\System32"))
+            .expect_err("drive-relative paths are ambiguous and must be rejected");
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn rejects_junctions_inside_source_directory_trees() {
+        use std::process::Command;
+
+        let dir = TestDir::new();
+        let source = dir.path().join("source");
+        let outside = dir.path().join("outside");
+        let destination = dir.path().join("destination");
+        let junction = source.join("junction-to-outside");
+        fs::create_dir(&source).expect("create source");
+        fs::create_dir(&outside).expect("create outside");
+        fs::write(outside.join("secret.txt"), b"outside payload").expect("write outside file");
+
+        let status = Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&junction)
+            .arg(&outside)
+            .status()
+            .expect("start junction command");
+        assert!(status.success(), "Windows runner must create a directory junction");
+
+        let error = copy_directory(&source, &destination)
+            .expect_err("source-tree junction must be rejected");
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert!(!destination.join("junction-to-outside/secret.txt").exists());
+    }
+
 }
