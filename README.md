@@ -79,3 +79,6 @@ The storage benchmark verifies copied file trees and records repeat runs; it rep
 
 
 Storage-planner test coverage includes mixed device classes and ambiguous/unknown physical identity; the benchmark does not infer a speedup from the selected strategy.
+
+
+Progress accounting also distinguishes user-requested cancellation from an unrelated OS `Interrupted` I/O error: only the former is excluded from completed/failed file totals.

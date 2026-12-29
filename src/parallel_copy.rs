@@ -100,6 +100,7 @@ fn notify_execution_state<F: Fn(CopyExecutionState)>(
     });
 }
 
+/// An Interrupted I/O error is cancellation only after the caller sets the cancel flag.
 fn is_cancelled_interruption(kind: io::ErrorKind, cancelled: &AtomicBool) -> bool {
     kind == io::ErrorKind::Interrupted && cancelled.load(Ordering::Acquire)
 }
