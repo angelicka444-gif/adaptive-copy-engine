@@ -46,6 +46,13 @@ enum WorkerEvent {
     Finished,
 }
 
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum SettingsTab {
+    #[default]
+    Hotkeys,
+    Explorer,
+}
+
 #[derive(Default)]
 struct AceApp {
     files: Vec<PathBuf>,
@@ -64,6 +71,12 @@ struct AceApp {
     plan: Option<CopyExecutionPlan>,
     executor: CopyExecutionState,
     show_settings: bool,
+    settings_tab: SettingsTab,
+    reveal_window_pending: bool,
+    attention_pending: bool,
+    completion_sound_pending: bool,
+    notify_on_completion: bool,
+    pending_hotkey_start: bool,
     integration_status: String,
     integration_message: String,
     #[cfg(windows)]
@@ -557,7 +570,7 @@ fn app_from_command_line() -> AceApp {
                     )
                 })
                 .collect();
-            app.status = "Проверка узкого окна: настройки, длинные пути, очередь и результаты должны переноситься по строкам и оставаться доступны через вертикальную прокрутку.".to_owned();
+            app.status = "Проверка адаптивной ширины: настройки разнесены по вкладкам, очередь прокручивается отдельно, а основное содержимое центрируется и ограничено по ширине.".to_owned();
             #[cfg(windows)]
             {
                 app.hotkey_status =
@@ -638,23 +651,80 @@ impl AceApp {
             match event {
                 HotkeyEvent::Status(message) => self.hotkey_status = message,
                 HotkeyEvent::CopyResult(Ok(paths)) => {
-                    let before = self.files.len();
-                    self.add_files(paths);
-                    if self.files.len() == before {
-                        self.status =
-                            "ACE получил Ctrl+C, но новых файлов для очереди нет.".to_owned();
+                    self.reveal_window_pending = true;
+                    self.attention_pending = true;
+                    let added = self.add_files(paths);
+                    self.status = if added == 0 {
+                        "Alt+C: новых файлов для очереди нет — проверьте выделение в Проводнике.".to_owned()
                     } else {
-                        self.status =
-                            "Файлы из выделения Проводника добавлены в очередь ACE.".to_owned();
-                    }
+                        format!("Alt+C: в очередь добавлено {added}. Нажмите Alt+V, чтобы скопировать их в выбранную папку.")
+                    };
                 }
-                HotkeyEvent::CopyResult(Err(error)) => self.status = error,
+                HotkeyEvent::CopyResult(Err(error)) => {
+                    self.status = format!("Alt+C: {error}");
+                    self.reveal_window_pending = true;
+                    self.attention_pending = true;
+                }
                 HotkeyEvent::PasteResult(Ok(paths)) => {
-                    self.add_files(paths);
-                    self.start_copy();
+                    self.reveal_window_pending = true;
+                    self.attention_pending = true;
+                    let clipboard_count = paths.len();
+                    let added = self.add_files(paths);
+
+                    if self.files.is_empty() {
+                        self.status =
+                            "Alt+V: в буфере не найдено доступных файлов для копирования.".to_owned();
+                        self.completion_sound_pending = true;
+                        continue;
+                    }
+
+                    if self.running {
+                        if added > 0 {
+                            self.pending_hotkey_start = true;
+                            self.notify_on_completion = true;
+                            self.status = format!(
+                                "Alt+V: добавлено {added} объектов. Они начнут копироваться сразу после текущей очереди."
+                            );
+                        } else {
+                            self.notify_on_completion = true;
+                            self.status =
+                                "Alt+V: файлы уже находятся в активной очереди.".to_owned();
+                        }
+                        continue;
+                    }
+
+                    if !PathBuf::from(self.destination_dir.trim()).is_dir() {
+                        self.status =
+                            "Alt+V: выберите папку назначения для файлов из буфера обмена.".to_owned();
+                        match FileDialog::new().pick_folder() {
+                            Some(destination) => {
+                                self.destination_dir = destination.display().to_string();
+                            }
+                            None => {
+                                self.status =
+                                    "Alt+V: выбор папки отменён. Файлы остались в очереди; выберите папку назначения и нажмите «Начать копирование».".to_owned();
+                                continue;
+                            }
+                        }
+                    }
+
+                    self.notify_on_completion = true;
+                    self.start_copy_internal(false);
+                    if self.running {
+                        self.status = if added > 0 {
+                            format!(
+                                "Alt+V: добавлено {added} объектов из {clipboard_count}. Копирование запущено."
+                            )
+                        } else {
+                            "Alt+V: повторный запуск объектов, уже находящихся в очереди.".to_owned()
+                        };
+                    }
                 }
                 HotkeyEvent::PasteResult(Err(error)) => {
                     self.status = format!("Alt+V: {error}");
+                    self.reveal_window_pending = true;
+                    self.attention_pending = true;
+                    self.completion_sound_pending = true;
                 }
             }
         }
@@ -672,7 +742,7 @@ impl AceApp {
         }
     }
 
-    fn add_files(&mut self, paths: impl IntoIterator<Item = PathBuf>) {
+    fn add_files(&mut self, paths: impl IntoIterator<Item = PathBuf>) -> usize {
         let mut added = 0_usize;
         for path in paths {
             if (path.is_file() || path.is_dir()) && !self.files.contains(&path) {
@@ -683,19 +753,30 @@ impl AceApp {
         if added > 0 {
             self.status = format!("Добавлено файлов: {added}");
         }
+        added
     }
 
     fn start_copy(&mut self) {
+        self.notify_on_completion = false;
+        self.pending_hotkey_start = false;
+        self.start_copy_internal(false);
+    }
+
+    fn start_copy_internal(&mut self, preserve_results: bool) {
         if self.running {
             return;
         }
         let destination = PathBuf::from(self.destination_dir.trim());
         if !destination.is_dir() {
             self.status = "Выберите существующую папку назначения.".to_owned();
+            self.notify_on_completion = false;
+            self.pending_hotkey_start = false;
             return;
         }
         if self.files.is_empty() {
             self.status = "Сначала добавьте хотя бы один файл.".to_owned();
+            self.notify_on_completion = false;
+            self.pending_hotkey_start = false;
             return;
         }
 
@@ -707,7 +788,9 @@ impl AceApp {
         self.receiver = Some(receiver);
         self.cancel_flag = Some(cancel_flag);
         self.running = true;
-        self.completed.clear();
+        if !preserve_results {
+            self.completed.clear();
+        }
         self.current_file = None;
         self.current_bytes = 0;
         self.current_total = 0;
@@ -731,6 +814,8 @@ impl AceApp {
                 self.running = false;
                 self.receiver = None;
                 self.cancel_flag = None;
+                self.notify_on_completion = false;
+                self.pending_hotkey_start = false;
                 self.status = format!("Не удалось запустить поток копирования: {error}");
             }
         }
@@ -787,6 +872,7 @@ impl AceApp {
                         source.file_name().unwrap_or_default().to_string_lossy(),
                         bytes
                     ));
+                    self.files.retain(|pending| pending != &source);
                     self.current_file = None;
                     self.current_bytes = 0;
                     self.current_total = 0;
@@ -823,6 +909,7 @@ impl AceApp {
                     self.executor.queue_capacity = state.queue_capacity;
                 }
                 WorkerEvent::Summary { description } => {
+                    self.status = description.clone();
                     self.completed.push(description);
                 }
                 WorkerEvent::Cancelled => {
@@ -836,11 +923,25 @@ impl AceApp {
                         .take()
                         .is_some_and(|worker| worker.join().is_err());
                     let status = if worker_panicked {
-                        "Поток копирования завершился аварийно.".to_owned()
+                        format!(
+                            "Копирование аварийно остановлено. Успешно: {}; ошибок: {}.",
+                            self.executor.successful_tasks,
+                            self.executor.failed_tasks
+                        )
                     } else if self.status.starts_with("Отмена") {
-                        "Операция отменена. Уже завершённые файлы сохранены.".to_owned()
+                        format!(
+                            "Операция отменена. Успешно: {}; ошибок: {}.",
+                            self.executor.successful_tasks,
+                            self.executor.failed_tasks
+                        )
+                    } else if self.status.starts_with("Итог:") {
+                        self.status.clone()
                     } else {
-                        "Очередь обработки завершена.".to_owned()
+                        format!(
+                            "Очередь завершена. Успешно: {}; ошибок: {}.",
+                            self.executor.successful_tasks,
+                            self.executor.failed_tasks
+                        )
                     };
                     self.finish_worker(status);
                 }
@@ -872,6 +973,22 @@ impl AceApp {
                 )
             };
             self.finish_worker(status);
+        }
+
+        if !self.running && self.pending_hotkey_start {
+            self.pending_hotkey_start = false;
+            if self.executor.failed_tasks == 0 && !self.files.is_empty() {
+                self.start_copy_internal(true);
+            } else if !self.files.is_empty() {
+                self.status = "Текущая очередь завершилась с ошибками. Новые файлы остались в очереди; проверьте журнал и нажмите «Начать копирование».".to_owned();
+            }
+        }
+
+        if !self.running && self.notify_on_completion {
+            self.reveal_window_pending = true;
+            self.attention_pending = true;
+            self.completion_sound_pending = true;
+            self.notify_on_completion = false;
         }
     }
 }
@@ -985,6 +1102,25 @@ impl eframe::App for AceApp {
         #[cfg(windows)]
         self.poll_hotkeys();
 
+        if self.reveal_window_pending {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            self.reveal_window_pending = false;
+        }
+        if self.attention_pending {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
+                egui::UserAttentionType::Informational,
+            ));
+            self.attention_pending = false;
+        }
+        if self.completion_sound_pending {
+            #[cfg(windows)]
+            unsafe {
+                windows_sys::Win32::UI::WindowsAndMessaging::MessageBeep(0x0000_0040);
+            }
+            self.completion_sound_pending = false;
+        }
+
         let dropped = ui.ctx().input(|input| {
             input
                 .raw
@@ -1010,7 +1146,17 @@ impl eframe::App for AceApp {
                     .inner_margin(egui::Margin::same(18)),
             )
             .show(ui, |ui| {
+                let available_width = ui.available_width();
+                let content_width = available_width.min(900.0);
+                let side_margin = ((available_width - content_width) * 0.5).max(0.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(side_margin);
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(content_width, ui.available_height()),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| {
                 egui::ScrollArea::vertical()
+                    .id_salt("ace-main-content")
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                 ui.vertical(|ui| {
@@ -1058,79 +1204,176 @@ impl eframe::App for AceApp {
                 });
                 ui.add_space(14.0);
                 if self.show_settings {
-                    #[cfg(windows)]
                     egui::Frame::new()
                         .fill(surface)
                         .stroke(egui::Stroke::new(1.0, border))
                         .corner_radius(egui::CornerRadius::same(12))
                         .inner_margin(egui::Margin::same(14))
                         .show(ui, |ui| {
-                            ui.label(egui::RichText::new("ГЛОБАЛЬНЫЕ ГОРЯЧИЕ КЛАВИШИ").strong().color(accent));
-                            ui.add(egui::Label::new(egui::RichText::new(&self.hotkey_status).size(10.5).color(muted)).wrap());
-                            let mut changed = false;
-                            changed |= ui.checkbox(&mut self.hotkey_settings.intercept_ctrl, "Перехватывать Ctrl+C / Ctrl+V (выключено по умолчанию)").changed();
-                            changed |= ui.checkbox(&mut self.hotkey_settings.custom_enabled, "Включить пользовательские сочетания (по умолчанию)").changed();
-                            ui.horizontal(|ui| {
-                                ui.label("Копировать:");
-                                changed |= ui.add(egui::TextEdit::singleline(&mut self.hotkey_settings.copy_key).desired_width(112.0).char_limit(24)).changed();
-                                ui.label("Вставить:");
-                                changed |= ui.add(egui::TextEdit::singleline(&mut self.hotkey_settings.paste_key).desired_width(112.0).char_limit(24)).changed();
-                            });
-                            ui.add(egui::Label::new(egui::RichText::new("Поддерживаются Ctrl, Alt, Shift или Win вместе с буквой, цифрой либо F1–F24. По умолчанию: Alt+C и Alt+V. Старые настройки C/V автоматически преобразуются в Alt+C/Alt+V. При конфликте сочетание не регистрируется; обычные Ctrl+C/Ctrl+V передаются Windows, когда в буфере нет списка файлов.").size(10.0).color(muted)).wrap());
-                            if changed {
-                                self.apply_hotkey_settings();
-                            }
-                        });
-                    #[cfg(not(windows))]
-                    ui.label("Глобальные горячие клавиши доступны только в Windows.");
-                    ui.add_space(10.0);
-                    egui::Frame::new()
-                        .fill(surface)
-                        .stroke(egui::Stroke::new(1.0, border))
-                        .corner_radius(egui::CornerRadius::same(12))
-                        .inner_margin(egui::Margin::same(14))
-                        .show(ui, |ui| {
-                            ui.label(egui::RichText::new("ИНТЕГРАЦИЯ WINDOWS EXPLORER").strong().color(accent));
-                            ui.add(egui::Label::new(egui::RichText::new(&self.integration_status).size(11.5)).wrap());
-                            if !self.integration_message.is_empty() {
-                                ui.add(egui::Label::new(egui::RichText::new(&self.integration_message).size(10.5).color(muted)).wrap());
-                            }
-                            ui.horizontal(|ui| {
-                                let add = ui.add_enabled(!self.running, egui::Button::new("Добавить интеграцию"));
-                                if add.clicked() {
-                                    #[cfg(windows)]
-                                    {
-                                        self.integration_message = match install_explorer_integration() {
-                                            Ok(()) => "Команды ACE добавлены в контекстное меню текущего пользователя.".to_owned(),
-                                            Err(error) => format!("Не удалось добавить интеграцию: {error}"),
-                                        };
-                                        self.refresh_integration_status();
-                                    }
-                                    #[cfg(not(windows))]
-                                    {
-                                        self.integration_message = "Действие доступно только в Windows.".to_owned();
-                                    }
+                            ui.label(
+                                egui::RichText::new("НАСТРОЙКИ ACE")
+                                    .size(12.0)
+                                    .strong()
+                                    .color(accent),
+                            );
+                            ui.label(
+                                egui::RichText::new("Параметры разделены по назначению — выберите вкладку.")
+                                    .size(10.5)
+                                    .color(muted),
+                            );
+                            ui.add_space(8.0);
+                            ui.horizontal_wrapped(|ui| {
+                                if ui.selectable_label(
+                                    self.settings_tab == SettingsTab::Hotkeys,
+                                    "Горячие клавиши",
+                                ).clicked() {
+                                    self.settings_tab = SettingsTab::Hotkeys;
                                 }
-
-                                let remove = ui.add_enabled(!self.running, egui::Button::new("Удалить интеграцию"));
-                                if remove.clicked() {
-                                    #[cfg(windows)]
-                                    {
-                                        self.integration_message = match remove_explorer_integration() {
-                                            Ok(()) => "Команды ACE отключены. Служебные метки оставлены для безопасной переустановки; чужие значения не затронуты.".to_owned(),
-                                            Err(error) => format!("Не удалось удалить интеграцию: {error}"),
-                                        };
-                                        self.refresh_integration_status();
-                                    }
-                                    #[cfg(not(windows))]
-                                    {
-                                        self.integration_message = "Действие доступно только в Windows.".to_owned();
-                                    }
+                                if ui.selectable_label(
+                                    self.settings_tab == SettingsTab::Explorer,
+                                    "Интеграция Проводника",
+                                ).clicked() {
+                                    self.settings_tab = SettingsTab::Explorer;
                                 }
                             });
-                            ui.add(egui::Label::new(egui::RichText::new(
-                                "Регистрация выполняется только для текущего пользователя Windows и не требует прав администратора."
-                            ).size(10.0).color(muted)).wrap());
+                            ui.separator();
+                            match self.settings_tab {
+                                SettingsTab::Hotkeys => {
+                                    ui.label(
+                                        egui::RichText::new("ГОРЯЧИЕ КЛАВИШИ")
+                                            .strong()
+                                            .color(egui::Color32::WHITE),
+                                    );
+                                    #[cfg(windows)]
+                                    {
+                                        ui.add(
+                                            egui::Label::new(
+                                                egui::RichText::new(&self.hotkey_status)
+                                                    .size(10.5)
+                                                    .color(muted),
+                                            )
+                                            .wrap(),
+                                        );
+                                        let mut changed = false;
+                                        changed |= ui.checkbox(
+                                            &mut self.hotkey_settings.custom_enabled,
+                                            "Включить сочетания ACE (Alt+C и Alt+V по умолчанию)",
+                                        ).changed();
+                                        egui::Grid::new("ace-hotkey-settings")
+                                            .num_columns(2)
+                                            .spacing(egui::vec2(12.0, 7.0))
+                                            .show(ui, |ui| {
+                                                ui.label("Добавить выделение:");
+                                                changed |= ui.add_sized(
+                                                    [160.0, 28.0],
+                                                    egui::TextEdit::singleline(&mut self.hotkey_settings.copy_key)
+                                                        .char_limit(24),
+                                                ).changed();
+                                                ui.end_row();
+                                                ui.label("Запустить копирование:");
+                                                changed |= ui.add_sized(
+                                                    [160.0, 28.0],
+                                                    egui::TextEdit::singleline(&mut self.hotkey_settings.paste_key)
+                                                        .char_limit(24),
+                                                ).changed();
+                                                ui.end_row();
+                                            });
+                                        changed |= ui.checkbox(
+                                            &mut self.hotkey_settings.intercept_ctrl,
+                                            "Дополнительно перехватывать Ctrl+C / Ctrl+V",
+                                        ).changed();
+                                        ui.add(
+                                            egui::Label::new(
+                                                egui::RichText::new(
+                                                    "Alt+C добавляет выделенные объекты Проводника в очередь. Alt+V запускает копирование в выбранную папку назначения. Перехват Ctrl+C/Ctrl+V выключен по умолчанию. Поддерживаются Ctrl, Alt, Shift или Win вместе с буквой, цифрой либо F1–F24.",
+                                                )
+                                                .size(10.0)
+                                                .color(muted),
+                                            )
+                                            .wrap(),
+                                        );
+                                        if changed {
+                                            self.apply_hotkey_settings();
+                                        }
+                                    }
+                                    #[cfg(not(windows))]
+                                    ui.label("Глобальные горячие клавиши доступны только в Windows.");
+                                }
+                                SettingsTab::Explorer => {
+                                    ui.label(
+                                        egui::RichText::new("ИНТЕГРАЦИЯ WINDOWS EXPLORER")
+                                            .strong()
+                                            .color(egui::Color32::WHITE),
+                                    );
+                                    ui.add(
+                                        egui::Label::new(
+                                            egui::RichText::new(&self.integration_status)
+                                                .size(11.5),
+                                        )
+                                        .wrap(),
+                                    );
+                                    if !self.integration_message.is_empty() {
+                                        ui.add(
+                                            egui::Label::new(
+                                                egui::RichText::new(&self.integration_message)
+                                                    .size(10.5)
+                                                    .color(muted),
+                                            )
+                                            .wrap(),
+                                        );
+                                    }
+                                    ui.add_space(8.0);
+                                    ui.horizontal_wrapped(|ui| {
+                                        let add = ui.add_enabled(
+                                            !self.running,
+                                            egui::Button::new("Добавить интеграцию"),
+                                        );
+                                        if add.clicked() {
+                                            #[cfg(windows)]
+                                            {
+                                                self.integration_message = match install_explorer_integration() {
+                                                    Ok(()) => "Команды ACE добавлены в контекстное меню текущего пользователя.".to_owned(),
+                                                    Err(error) => format!("Не удалось добавить интеграцию: {error}"),
+                                                };
+                                                self.refresh_integration_status();
+                                            }
+                                            #[cfg(not(windows))]
+                                            {
+                                                self.integration_message = "Действие доступно только в Windows.".to_owned();
+                                            }
+                                        }
+                                        let remove = ui.add_enabled(
+                                            !self.running,
+                                            egui::Button::new("Удалить интеграцию"),
+                                        );
+                                        if remove.clicked() {
+                                            #[cfg(windows)]
+                                            {
+                                                self.integration_message = match remove_explorer_integration() {
+                                                    Ok(()) => "Команды ACE отключены. Служебные метки сохранены для безопасной переустановки; чужие значения не затронуты.".to_owned(),
+                                                    Err(error) => format!("Не удалось удалить интеграцию: {error}"),
+                                                };
+                                                self.refresh_integration_status();
+                                            }
+                                            #[cfg(not(windows))]
+                                            {
+                                                self.integration_message = "Действие доступно только в Windows.".to_owned();
+                                            }
+                                        }
+                                    });
+                                    ui.add_space(4.0);
+                                    ui.add(
+                                        egui::Label::new(
+                                            egui::RichText::new(
+                                                "Команды добавляются только для текущего пользователя Windows и не требуют прав администратора.",
+                                            )
+                                            .size(10.0)
+                                            .color(muted),
+                                        )
+                                        .wrap(),
+                                    );
+                                }
+                            }
                         });
                     ui.add_space(12.0);
                 }
@@ -1258,8 +1501,15 @@ impl eframe::App for AceApp {
                                         ui.add_space(22.0);
                                     });
                                 } else {
-                                    egui::ScrollArea::vertical().max_height(225.0)
+                                    egui::ScrollArea::vertical()
+                                        .id_salt("ace-queue")
+                                        .max_height(240.0)
                                         .auto_shrink([false, false])
+                                        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
+                                        .scroll_source(egui::scroll_area::ScrollSource {
+                                            drag: egui::scroll_area::DragScroll::Always,
+                                            ..Default::default()
+                                        })
                                         .show_rows(ui, 42.0, self.files.len(), |ui, rows| {
                                             for index in rows {
                                                 let path = &self.files[index];
@@ -1437,6 +1687,9 @@ impl eframe::App for AceApp {
                     self.status = "Элемент удалён из очереди.".to_owned();
                 }
                     });
+                        },
+                    );
+                });
             });
     }
 }
@@ -1870,14 +2123,14 @@ fn main() -> eframe::Result {
         .nth(1)
         .is_some_and(|arg| arg == "--ui-layout-self-test");
     let initial_size = if layout_self_test {
-        [560.0, 480.0]
+        [576.0, 520.0]
     } else {
-        [920.0, 640.0]
+        [1000.0, 740.0]
     };
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size(initial_size)
-            .with_min_inner_size([560.0, 360.0])
+            .with_min_inner_size([560.0, 480.0])
             .with_drag_and_drop(true),
         ..Default::default()
     };
@@ -2033,6 +2286,78 @@ mod gui_regression_tests {
         let message = explain_file_error(std::io::ErrorKind::PermissionDenied, "Access is denied");
         assert!(message.contains("Доступ запрещён"));
         assert!(message.contains("права"));
+    }
+
+    #[test]
+    fn adding_files_reports_only_new_existing_paths() {
+        let directory = std::env::temp_dir().join(format!(
+            "ace-gui-add-files-test-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&directory).expect("create test directory");
+        let first = directory.join("first.txt");
+        let second = directory.join("second.txt");
+        std::fs::write(&first, b"one").expect("write first");
+        std::fs::write(&second, b"two").expect("write second");
+
+        let mut app = AceApp::default();
+        assert_eq!(app.add_files([first.clone(), first.clone(), second.clone()]), 2);
+        assert_eq!(app.files.len(), 2);
+        assert_eq!(app.add_files([first]), 0);
+        assert_eq!(app.files.len(), 2);
+
+        std::fs::remove_dir_all(directory).expect("remove test directory");
+    }
+
+    #[test]
+    fn completed_file_is_removed_from_pending_queue_and_summary_stays_visible() {
+        let directory = std::env::temp_dir().join(format!(
+            "ace-gui-completed-queue-test-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&directory).expect("create test directory");
+        let source = directory.join("copied.txt");
+        std::fs::write(&source, b"payload").expect("write source");
+
+        let (sender, receiver) = mpsc::channel();
+        sender.send(WorkerEvent::FileCompleted {
+            source: source.clone(),
+            bytes: 7,
+        }).expect("send completion");
+        sender.send(WorkerEvent::Summary {
+            description: "Итог: успешно 1; ошибок 0; объём 7 B.".to_owned(),
+        }).expect("send summary");
+        sender.send(WorkerEvent::Finished).expect("send finished");
+
+        let mut app = AceApp::default();
+        app.files.push(source);
+        app.receiver = Some(receiver);
+        app.running = true;
+        app.total_files = 1;
+        app.executor.successful_tasks = 1;
+        app.executor.completed_tasks = 1;
+        app.worker_thread = Some(thread::spawn(|| {}));
+        app.poll_worker();
+
+        assert!(!app.running);
+        assert!(app.files.is_empty());
+        assert!(app.status.contains("Итог: успешно 1"));
+        assert!(app.completed.iter().any(|line| line.contains("Готово: copied.txt")));
+
+        std::fs::remove_dir_all(directory).expect("remove test directory");
+    }
+
+    #[test]
+    fn hotkey_started_batch_requests_attention_and_completion_sound() {
+        let mut app = AceApp::default();
+        app.running = true;
+        app.notify_on_completion = true;
+        app.receiver = Some(mpsc::channel().1);
+        app.worker_thread = Some(thread::spawn(|| {}));
+        app.poll_worker();
+        assert!(!app.running);
+        assert!(app.attention_pending);
+        assert!(app.completion_sound_pending);
     }
 
     #[test]

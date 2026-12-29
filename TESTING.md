@@ -65,7 +65,9 @@ Hosted Windows CI доказывает поведение только на runn
 ## Alt+V paste
 - Verify Alt+V registration, then inject the default chord and assert a PasteResult reaches the GUI event channel.
 - Verify CF_HDROP read retry, an explicit status on failure, and native Alt+V fallback when the clipboard does not contain file paths.
-- Verify a valid file-drop clipboard adds files and starts the copy using the selected destination directory.
+- Verify a valid file-drop clipboard adds files and starts the copy using the selected destination directory. When no valid destination is configured, Alt+V must show the native folder picker and start after selection.
+- If a paste arrives while another copy is active, verify it is queued and begins automatically after the current successful batch; verify errors are not silently retried.
+- Verify hotkey-started completion shows the final summary in the primary status, removes completed files from the pending queue, requests taskbar attention and plays a completion/error cue.
 
 ## Win32 storage descriptor field layout
 - Validate DEVICE_SEEK_PENALTY_DESCRIPTOR as two 32-bit header fields followed by the Boolean flag at byte offset 8.
@@ -79,8 +81,8 @@ Hosted Windows CI доказывает поведение только на runn
 
 ## GUI narrow-window and overflow regression
 - Run the GUI stress screenshot with settings open, long help text, destination path, 28 queue entries and 32 long result lines.
-- Confirm no horizontal scrollbar is needed; all content wraps within the client width and remains reachable by vertical scrolling.
-- Verify queue and execution/results cards remain full width at the minimum supported window size and status/action controls do not push past the right edge.
+- Confirm no horizontal scrollbar is needed; all content wraps within the client width and remains reachable by vertical scrolling. The queue also has its own always-visible draggable scrollbar.
+- Verify queue and execution/results cards remain full width at the minimum supported window size, are centered and width-capped on wide screens, and status/action controls do not push past the right edge.
 
 ## GUI minimum-width screenshot
 - The layout stress launch must open at 560×480 logical pixels, the minimum supported width, with settings expanded and long test content loaded.

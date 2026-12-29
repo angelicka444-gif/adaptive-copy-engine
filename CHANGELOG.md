@@ -1,3 +1,11 @@
+## v1.0.8 — Alt+V, completion feedback and responsive GUI (2026-12-29)
+
+- Alt+V now restores the ACE window, reports clipboard errors, retries CF_HDROP for about 550 ms, and opens the destination-folder picker when no valid destination is selected.
+- New hotkey paths arriving during an active copy are queued and processed automatically after the active batch completes successfully; failures stay visible for retry.
+- Successfully copied files are removed from the pending queue. The final summary is shown in the primary status and the result history. Hotkey-started copies request taskbar attention and play an audible completion/error cue.
+- Queue gets its own visible scrollbar and drag scrolling; settings are separated into Hotkeys and Explorer tabs.
+- Main content is centered with a maximum width on wide/maximized windows, while preserving a responsive narrow layout.
+
 ## v1.0.7 — CopyJob safety and fault-injection regressions (2026-12-29)
 
 - Windows source handles now allow readers while denying concurrent write/delete opens during copying.

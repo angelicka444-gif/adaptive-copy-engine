@@ -1,6 +1,6 @@
 # Текущее состояние ACE
 
-> **Последняя актуализация: 2026-12-29.** Исходники на main — v1.0.7; результаты QA относятся только к точному commit и workflow run.
+> **Последняя актуализация: 2026-12-29.** Исходники на main — v1.0.8; результаты QA относятся только к точному commit и workflow run.
 
 ## Продукт и поставка
 - ACE — Windows x64 desktop-приложение на stable Rust/Cargo с русским GUI и отдельным CLI.
@@ -81,3 +81,12 @@
 - Объединение нескольких source endpoints сортирует и удаляет дубликаты физических ID; смешанные типы и неизвестные источники переводят результат в fail-closed Unknown.
 - Planner matrix покрывает same/separate HDD, SATA SSD, NVMe, mixed SATA/NVMe, removable, HDD→removable, network и Unknown; противоречивые типы одного физического ID переключаются на одну очередь.
 - `examples/storage-benchmark.rs` добавляет чередующееся сравнение adaptive и conservative single-queue с проверкой копии по путям/длинам/hash и CSV. Физические замеры ещё не выполнены; ускорение не заявляется.
+
+
+## GUI and hotkey improvements (v1.0.8)
+- Alt+V restores ACE, opens the native destination picker when no valid destination has been selected, retries delayed CF_HDROP publication and starts CopyJob.
+- Hotkey pastes arriving during an active copy are queued; after a successful active batch, the new batch starts automatically. Errors are not silently retried and stay in the pending queue for review.
+- Successful files leave the pending queue; final summary is surfaced in primary status and results history.
+- Hotkey-started copy requests taskbar attention and audible completion/error feedback.
+- Queue scrollbar is always visible with drag scrolling. Settings are divided into Hotkeys and Explorer tabs.
+- Main content is centered and width-capped on maximized displays, while narrow-window layout remains responsive.

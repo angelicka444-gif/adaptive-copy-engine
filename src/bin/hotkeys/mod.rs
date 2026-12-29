@@ -783,15 +783,15 @@ fn read_file_drop_clipboard() -> Result<Vec<PathBuf>, String> {
 
 fn read_file_drop_clipboard_with_retry() -> Result<Vec<PathBuf>, String> {
     let mut last_error = None;
-    for attempt in 0..4 {
+    for attempt in 0..12 {
         match read_file_drop_clipboard() {
             Ok(paths) => return Ok(paths),
             Err(error) => {
                 last_error = Some(error);
-                if attempt < 3 {
-                    // Explorer/Office may publish CF_HDROP a moment after the
-                    // global hotkey is delivered. Retry without blocking the GUI.
-                    thread::sleep(Duration::from_millis(40));
+                if attempt < 11 {
+                    // Explorer/Office may publish CF_HDROP after the global hotkey
+                    // is delivered, or briefly keep the clipboard locked while publishing.
+                    thread::sleep(Duration::from_millis(50));
                 }
             }
         }

@@ -104,3 +104,14 @@
 - Exact-commit Windows and Rust CI results are pending.
 
 - Windows CI confirmed the no-follow junction open is rejected with native ERROR_CANT_ACCESS_FILE (681) on hosted Windows. The regression now recognizes that OS result explicitly and continues to assert that no destination is created.
+
+
+## 2026-12-29 — v1.0.8 Alt+V, completion feedback and responsive GUI
+
+- Alt+V now restores the application, reports clipboard errors, opens the native destination-folder picker if the destination has not been configured, and starts CopyJob. CF_HDROP reading retries for about 550 ms to tolerate delayed/temporarily locked clipboard publication.
+- If Alt+V occurs during an active copy, new paths are appended to the pending queue and start automatically after the active batch succeeds. If the active batch has errors, ACE does not silently retry; remaining entries stay in the queue and the status asks the user to review results.
+- Successfully copied paths are removed from the pending queue. The final success/error summary is shown in the main status and the result history.
+- Hotkey-started operations request taskbar attention and a completion/error sound, so the outcome is visible even while ACE is behind another window.
+- Settings are split into task-specific Hotkeys and Explorer tabs. Queue has an always-visible scrollbar and drag scrolling. Main content is centered and width-capped on maximized/wide displays.
+- Added GUI regression tests for unique queue addition, successful queue removal, visible final summary and completion notification flags.
+- Exact-commit Linux/Windows CI and Windows portable Alt+V/screenshot smoke are pending.
