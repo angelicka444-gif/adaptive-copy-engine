@@ -102,3 +102,5 @@
 - Added panic-unwind cleanup, Unix source-mutation detection, Windows junction rejection and a 64 KiB instrumented worker-buffer test on a 16 MiB sparse file.
 - Physical unplug and abrupt process/power termination are not simulated. Drop cleanup is not a claim of cleanup after process kill; stale-temp recovery is not implemented.
 - Exact-commit Windows and Rust CI results are pending.
+
+- Windows CI confirmed the no-follow junction open is rejected with native ERROR_CANT_ACCESS_FILE (681) on hosted Windows. The regression now recognizes that OS result explicitly and continues to assert that no destination is created.

@@ -95,3 +95,5 @@ The CopyJob regression test source is kept rustfmt-clean on both Linux and Windo
 Both 32 MiB and 16 MiB sparse-file CopyJob regression fixtures are formatted and exercised by the common Linux/Windows Rust CI matrix.
 
 The atomic-publication observer uses clippy-clean let-chain guards and remains part of the Linux/Windows CI test matrix.
+
+On Windows, the source-parent junction regression accepts both standard Rust I/O rejection kinds and the native ERROR_CANT_ACCESS_FILE response (681), while still requiring that no destination file is published.

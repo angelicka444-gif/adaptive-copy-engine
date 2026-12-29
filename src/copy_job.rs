@@ -1471,7 +1471,7 @@ mod tests {
             matches!(
                 error.kind(),
                 io::ErrorKind::PermissionDenied | io::ErrorKind::NotFound | io::ErrorKind::Other
-            ),
+            ) || error.raw_os_error() == Some(681),
             "unexpected junction rejection: {error}"
         );
         assert!(!destination.exists());
