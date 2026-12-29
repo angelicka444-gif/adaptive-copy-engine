@@ -936,8 +936,7 @@ impl AceApp {
                     } else if self.status.starts_with("Отмена") {
                         format!(
                             "Операция отменена. Успешно: {}; ошибок: {}.",
-                            self.executor.successful_tasks,
-                            self.executor.failed_tasks
+                            self.executor.successful_tasks, self.executor.failed_tasks
                         )
                     } else if self.status.starts_with("Итог:") {
                         self.status.clone()

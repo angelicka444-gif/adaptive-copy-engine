@@ -99,3 +99,5 @@ Both 32 MiB and 16 MiB sparse-file CopyJob regression fixtures are formatted and
 The atomic-publication observer uses clippy-clean let-chain guards and remains part of the Linux/Windows CI test matrix.
 
 On Windows, the source-parent junction regression accepts both standard Rust I/O rejection kinds and the native ERROR_CANT_ACCESS_FILE response (681), while still requiring that no destination file is published.
+
+The GUI's success/error notification uses the native Windows taskbar-attention signal plus an audible cue, while keeping the final summary visible in the main status area.
