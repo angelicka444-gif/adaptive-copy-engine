@@ -89,3 +89,5 @@ The cancellation-classification regression test covers both `Interrupted` and or
 CopyJob safety regression coverage for v1.0.7 includes concurrent same-name writers, complete-file-only publication, cancellation and panic cleanup, injected partial-write/StorageFull/BrokenPipe errors, source mutation, Windows writer exclusion junction/path-traversal rejection, no-overwrite behavior, and an instrumented 64 KiB worker-buffer test on a 16 MiB sparse file. These deterministic hosted tests do not simulate physically unplugging a disk or killing the process without unwind.
 
 Windows-only path regressions also cover NTFS junctions both in a source parent and inside a copied directory tree, and reject drive-relative paths; the Windows source-handle test checks that both write and rename attempts are denied until the copy finishes.
+
+The CopyJob regression test source is kept rustfmt-clean on both Linux and Windows targets; the source snapshot test also verifies that rename, not only write, is blocked while the Windows source handle is open.

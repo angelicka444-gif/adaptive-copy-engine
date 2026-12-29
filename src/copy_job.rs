@@ -401,7 +401,10 @@ fn write_temp_chunk(temp_file: &mut File, bytes: &[u8]) -> io::Result<()> {
                     temp_file.write_all(&bytes[..remaining])?;
                 }
                 INJECTED_TEMP_WRITE_FAILURE.with(|failure| failure.set(None));
-                return Err(io::Error::new(kind, "injected temporary-file write failure"));
+                return Err(io::Error::new(
+                    kind,
+                    "injected temporary-file write failure",
+                ));
             }
             INJECTED_TEMP_WRITE_FAILURE.with(|failure| {
                 failure.set(Some((remaining - bytes.len(), kind)));
@@ -1239,10 +1242,7 @@ mod tests {
             .into_iter()
             .map(|handle| handle.join().expect("copy worker must not panic"))
             .collect::<Vec<_>>();
-        assert_eq!(
-            results.iter().filter(|result| result.is_ok()).count(),
-            1
-        );
+        assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
         assert_eq!(
             results
                 .iter()
@@ -1272,8 +1272,8 @@ mod tests {
 
     #[test]
     fn final_name_is_never_visible_until_the_entire_file_is_ready() {
-        use std::sync::atomic::AtomicBool as Flag;
         use std::sync::Arc;
+        use std::sync::atomic::AtomicBool as Flag;
         use std::thread;
 
         let dir = TestDir::new();
@@ -1281,7 +1281,9 @@ mod tests {
         let destination = dir.path().join("published.bin");
         let expected_len = 32 * 1024 * 1024_u64;
         let source_file = File::create(&source).expect("create sparse source");
-        source_file.set_len(expected_len).expect("size sparse source");
+        source_file
+            .set_len(expected_len)
+            .expect("size sparse source");
         drop(source_file);
 
         let finished = Arc::new(Flag::new(false));
@@ -1342,13 +1344,17 @@ mod tests {
                 .map(|entry| entry.expect("entry").file_name())
                 .collect::<Vec<_>>();
             assert_eq!(names.len(), 2, "source and destination only");
-            assert!(names.iter().all(|name| !name.to_string_lossy().contains(".ace-tmp-")));
+            assert!(
+                names
+                    .iter()
+                    .all(|name| !name.to_string_lossy().contains(".ace-tmp-"))
+            );
         }
     }
 
     #[test]
     fn panic_during_streaming_unwinds_and_removes_private_temporary_file() {
-        use std::panic::{catch_unwind, AssertUnwindSafe};
+        use std::panic::{AssertUnwindSafe, catch_unwind};
 
         let dir = TestDir::new();
         let source = dir.path().join("source.bin");
@@ -1385,8 +1391,7 @@ mod tests {
 
         let error = copy_file_with_progress(&source, &destination, &cancelled, |copied, _| {
             if copied > 0 && !changed {
-                fs::write(&source, b"source changed during the copy")
-                    .expect("mutate source");
+                fs::write(&source, b"source changed during the copy").expect("mutate source");
                 changed = true;
             }
         })
@@ -1395,8 +1400,10 @@ mod tests {
         assert!(changed);
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
         assert!(!destination.exists());
-        let names = fs::read_dir(dir.path()).expect("read directory")
-            .map(|entry| entry.expect("entry").file_name()).collect::<Vec<_>>();
+        let names = fs::read_dir(dir.path())
+            .expect("read directory")
+            .map(|entry| entry.expect("entry").file_name())
+            .collect::<Vec<_>>();
         assert_eq!(names, vec![std::ffi::OsString::from("source.bin")]);
     }
 
@@ -1463,9 +1470,7 @@ mod tests {
         assert!(
             matches!(
                 error.kind(),
-                io::ErrorKind::PermissionDenied
-                    | io::ErrorKind::NotFound
-                    | io::ErrorKind::Other
+                io::ErrorKind::PermissionDenied | io::ErrorKind::NotFound | io::ErrorKind::Other
             ),
             "unexpected junction rejection: {error}"
         );
@@ -1484,19 +1489,17 @@ mod tests {
 
         let cancelled = AtomicBool::new(false);
         LAST_COPY_BUFFER_SIZE.with(|size| size.set(0));
-        let report = copy_file_with_buffer_limit(
-            &source,
-            &destination,
-            &cancelled,
-            64 * 1024,
-            |_, _| {},
-        )
-        .expect("stream large sparse file");
+        let report =
+            copy_file_with_buffer_limit(&source, &destination, &cancelled, 64 * 1024, |_, _| {})
+                .expect("stream large sparse file");
         let observed = LAST_COPY_BUFFER_SIZE.with(std::cell::Cell::get);
 
         assert_eq!(report.bytes_copied, expected_len);
         assert_eq!(observed, 64 * 1024);
-        assert_eq!(fs::metadata(&destination).expect("metadata").len(), expected_len);
+        assert_eq!(
+            fs::metadata(&destination).expect("metadata").len(),
+            expected_len
+        );
     }
 
     #[test]
@@ -1557,5 +1560,4 @@ mod tests {
         assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
         assert!(!destination.join("junction-to-outside/secret.txt").exists());
     }
-
 }
