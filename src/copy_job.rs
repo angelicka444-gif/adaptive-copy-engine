@@ -1484,7 +1484,9 @@ mod tests {
         let destination = dir.path().join("large-copy.bin");
         let expected_len = 16 * 1024 * 1024_u64;
         let source_file = File::create(&source).expect("create sparse source");
-        source_file.set_len(expected_len).expect("size sparse source");
+        source_file
+            .set_len(expected_len)
+            .expect("size sparse source");
         drop(source_file);
 
         let cancelled = AtomicBool::new(false);

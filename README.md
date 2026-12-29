@@ -91,3 +91,5 @@ CopyJob safety regression coverage for v1.0.7 includes concurrent same-name writ
 Windows-only path regressions also cover NTFS junctions both in a source parent and inside a copied directory tree, and reject drive-relative paths; the Windows source-handle test checks that both write and rename attempts are denied until the copy finishes.
 
 The CopyJob regression test source is kept rustfmt-clean on both Linux and Windows targets; the source snapshot test also verifies that rename, not only write, is blocked while the Windows source handle is open.
+
+Both 32 MiB and 16 MiB sparse-file CopyJob regression fixtures are formatted and exercised by the common Linux/Windows Rust CI matrix.
