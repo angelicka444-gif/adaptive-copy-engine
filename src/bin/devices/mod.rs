@@ -10,13 +10,19 @@ fn parse_seek_penalty_descriptor(bytes: &[u8]) -> Option<bool> {
 }
 
 #[cfg(any(windows, test))]
-fn classify_storage_device(bus_type: u32, removable_media: bool, seek_penalty: Option<bool>) -> StorageKind {
+fn classify_storage_device(
+    bus_type: u32,
+    removable_media: bool,
+    seek_penalty: Option<bool>,
+) -> StorageKind {
     const BUS_TYPE_USB: u32 = 7;
     const BUS_TYPE_SD: u32 = 12;
     const BUS_TYPE_MMC: u32 = 13;
     const BUS_TYPE_SATA: u32 = 11;
     const BUS_TYPE_NVME: u32 = 17;
-    if bus_type == BUS_TYPE_NVME { return StorageKind::NvmeSsd; }
+    if bus_type == BUS_TYPE_NVME {
+        return StorageKind::NvmeSsd;
+    }
     if removable_media && matches!(bus_type, BUS_TYPE_USB | BUS_TYPE_SD | BUS_TYPE_MMC) {
         return StorageKind::RemovableFlash;
     }
@@ -52,17 +58,34 @@ fn combine_source_endpoints(endpoints: impl IntoIterator<Item = DeviceEndpoint>)
     let mut kind = None;
     for endpoint in endpoints {
         if endpoint.kind == StorageKind::Network {
-            return DeviceEndpoint { kind: StorageKind::Network, physical_id: String::new() };
+            return DeviceEndpoint {
+                kind: StorageKind::Network,
+                physical_id: String::new(),
+            };
         }
         if endpoint.kind == StorageKind::Unknown || endpoint.physical_id.trim().is_empty() {
             return DeviceEndpoint::default();
         }
-        if kind.is_some_and(|known| known != endpoint.kind) { return DeviceEndpoint::default(); }
+        if kind.is_some_and(|known| known != endpoint.kind) {
+            return DeviceEndpoint::default();
+        }
         kind = Some(endpoint.kind);
-        ids.extend(endpoint.physical_id.split(',').map(str::trim).filter(|id| !id.is_empty()).map(str::to_owned));
+        ids.extend(
+            endpoint
+                .physical_id
+                .split(',')
+                .map(str::trim)
+                .filter(|id| !id.is_empty())
+                .map(str::to_owned),
+        );
     }
-    if ids.is_empty() { return DeviceEndpoint::default(); }
-    DeviceEndpoint { kind: kind.unwrap_or(StorageKind::Unknown), physical_id: ids.into_iter().collect::<Vec<_>>().join(",") }
+    if ids.is_empty() {
+        return DeviceEndpoint::default();
+    }
+    DeviceEndpoint {
+        kind: kind.unwrap_or(StorageKind::Unknown),
+        physical_id: ids.into_iter().collect::<Vec<_>>().join(","),
+    }
 }
 
 #[cfg(windows)]
@@ -270,9 +293,17 @@ mod windows {
         const BUS_TYPE_MMC: u32 = 13;
         const BUS_TYPE_NVME: u32 = 17;
         if descriptor.bus_type == BUS_TYPE_NVME
-            || (descriptor.removable_media != 0 && matches!(descriptor.bus_type, BUS_TYPE_USB | BUS_TYPE_SD | BUS_TYPE_MMC))
+            || (descriptor.removable_media != 0
+                && matches!(
+                    descriptor.bus_type,
+                    BUS_TYPE_USB | BUS_TYPE_SD | BUS_TYPE_MMC
+                ))
         {
-            return classify_storage_device(descriptor.bus_type, descriptor.removable_media != 0, None);
+            return classify_storage_device(
+                descriptor.bus_type,
+                descriptor.removable_media != 0,
+                None,
+            );
         }
 
         // A no-seek response alone does not identify a SATA device.
@@ -306,7 +337,11 @@ mod windows {
         let Some(incurs_seek_penalty) = parse_seek_penalty_descriptor(returned) else {
             return StorageKind::Unknown;
         };
-        classify_storage_device(descriptor.bus_type, descriptor.removable_media != 0, Some(incurs_seek_penalty))
+        classify_storage_device(
+            descriptor.bus_type,
+            descriptor.removable_media != 0,
+            Some(incurs_seek_penalty),
+        )
     }
 
     pub fn detect_endpoint(path: &Path) -> DeviceEndpoint {
@@ -387,55 +422,99 @@ mod windows {
     }
 }
 
-
 #[cfg(test)]
 mod storage_classification_tests {
     use super::{classify_storage_device, combine_source_endpoints};
     use adaptive_copy_engine::strategy::{DeviceEndpoint, StorageKind};
     fn endpoint(kind: StorageKind, ids: &str) -> DeviceEndpoint {
-        DeviceEndpoint { kind, physical_id: ids.to_owned() }
+        DeviceEndpoint {
+            kind,
+            physical_id: ids.to_owned(),
+        }
     }
 
     #[test]
     fn sata_requires_sata_bus_and_valid_no_seek_penalty() {
-        assert_eq!(classify_storage_device(11, false, Some(false)), StorageKind::SataSsd);
-        assert_eq!(classify_storage_device(3, false, Some(false)), StorageKind::Unknown);
-        assert_eq!(classify_storage_device(7, false, Some(false)), StorageKind::Unknown);
-        assert_eq!(classify_storage_device(11, false, None), StorageKind::Unknown);
+        assert_eq!(
+            classify_storage_device(11, false, Some(false)),
+            StorageKind::SataSsd
+        );
+        assert_eq!(
+            classify_storage_device(3, false, Some(false)),
+            StorageKind::Unknown
+        );
+        assert_eq!(
+            classify_storage_device(7, false, Some(false)),
+            StorageKind::Unknown
+        );
+        assert_eq!(
+            classify_storage_device(11, false, None),
+            StorageKind::Unknown
+        );
     }
 
     #[test]
     fn hdd_nvme_and_removable_types_have_explicit_classification() {
-        assert_eq!(classify_storage_device(3, false, Some(true)), StorageKind::Hdd);
-        assert_eq!(classify_storage_device(17, false, None), StorageKind::NvmeSsd);
-        assert_eq!(classify_storage_device(7, true, None), StorageKind::RemovableFlash);
-        assert_eq!(classify_storage_device(12, true, None), StorageKind::RemovableFlash);
-        assert_eq!(classify_storage_device(7, false, None), StorageKind::Unknown);
+        assert_eq!(
+            classify_storage_device(3, false, Some(true)),
+            StorageKind::Hdd
+        );
+        assert_eq!(
+            classify_storage_device(17, false, None),
+            StorageKind::NvmeSsd
+        );
+        assert_eq!(
+            classify_storage_device(7, true, None),
+            StorageKind::RemovableFlash
+        );
+        assert_eq!(
+            classify_storage_device(12, true, None),
+            StorageKind::RemovableFlash
+        );
+        assert_eq!(
+            classify_storage_device(7, false, None),
+            StorageKind::Unknown
+        );
     }
 
     #[test]
     fn multi_source_ids_are_sorted_deduplicated_and_trimmed() {
-        assert_eq!(combine_source_endpoints([
-            endpoint(StorageKind::NvmeSsd, "disk:2,disk:1"),
-            endpoint(StorageKind::NvmeSsd, " disk:3 ,disk:1 "),
-        ]), endpoint(StorageKind::NvmeSsd, "disk:1,disk:2,disk:3"));
+        assert_eq!(
+            combine_source_endpoints([
+                endpoint(StorageKind::NvmeSsd, "disk:2,disk:1"),
+                endpoint(StorageKind::NvmeSsd, " disk:3 ,disk:1 "),
+            ]),
+            endpoint(StorageKind::NvmeSsd, "disk:1,disk:2,disk:3")
+        );
     }
 
     #[test]
     fn mixed_types_and_unknown_roots_fail_closed() {
-        assert_eq!(combine_source_endpoints([
-            endpoint(StorageKind::Hdd, "disk:1"), endpoint(StorageKind::NvmeSsd, "disk:2")
-        ]), DeviceEndpoint::default());
-        assert_eq!(combine_source_endpoints([
-            endpoint(StorageKind::SataSsd, "disk:1"), endpoint(StorageKind::Unknown, "")
-        ]), DeviceEndpoint::default());
+        assert_eq!(
+            combine_source_endpoints([
+                endpoint(StorageKind::Hdd, "disk:1"),
+                endpoint(StorageKind::NvmeSsd, "disk:2")
+            ]),
+            DeviceEndpoint::default()
+        );
+        assert_eq!(
+            combine_source_endpoints([
+                endpoint(StorageKind::SataSsd, "disk:1"),
+                endpoint(StorageKind::Unknown, "")
+            ]),
+            DeviceEndpoint::default()
+        );
     }
 
     #[test]
     fn network_endpoint_dominates_multi_source_detection() {
-        assert_eq!(combine_source_endpoints([
-            endpoint(StorageKind::NvmeSsd, "disk:1"), endpoint(StorageKind::Network, "")
-        ]), endpoint(StorageKind::Network, ""));
+        assert_eq!(
+            combine_source_endpoints([
+                endpoint(StorageKind::NvmeSsd, "disk:1"),
+                endpoint(StorageKind::Network, "")
+            ]),
+            endpoint(StorageKind::Network, "")
+        );
     }
 }
 #[cfg(test)]

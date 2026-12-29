@@ -817,13 +817,20 @@ mod tests {
         fs::write(destination.join("conflict.txt"), b"keep").expect("write target");
         let final_state = Mutex::new(CopyExecutionState::default());
         let report = copy_paths_parallel_with_observer(
-            std::slice::from_ref(&source), &destination, &AtomicBool::new(false),
-            |_, _, _| {}, |_| {},
+            std::slice::from_ref(&source),
+            &destination,
+            &AtomicBool::new(false),
+            |_, _, _| {},
+            |_| {},
             |state| *final_state.lock().expect("lock final state") = state,
-        ).expect("conflict is a per-file result");
+        )
+        .expect("conflict is a per-file result");
         assert_eq!(report.files_copied, 0);
         assert_eq!(report.outcomes.len(), 1);
-        assert_eq!(report.outcomes[0].error_kind, Some(io::ErrorKind::AlreadyExists));
+        assert_eq!(
+            report.outcomes[0].error_kind,
+            Some(io::ErrorKind::AlreadyExists)
+        );
         let state = *final_state.lock().expect("final state");
         assert_eq!(state.completed_tasks, 1);
         assert_eq!(state.successful_tasks, 0);
@@ -837,25 +844,36 @@ mod tests {
         let destination = temp.path().join("destination");
         fs::create_dir(&source_dir).expect("create source");
         fs::create_dir(&destination).expect("create destination");
-        let sources = (0..24).map(|index| {
-            let source = source_dir.join(format!("{index:02}.bin"));
-            fs::write(&source, vec![index as u8; 256 * 1024]).expect("write source");
-            source
-        }).collect::<Vec<_>>();
+        let sources = (0..24)
+            .map(|index| {
+                let source = source_dir.join(format!("{index:02}.bin"));
+                fs::write(&source, vec![index as u8; 256 * 1024]).expect("write source");
+                source
+            })
+            .collect::<Vec<_>>();
         let cancelled = AtomicBool::new(false);
         let final_state = Mutex::new(CopyExecutionState::default());
         let report = copy_paths_parallel_with_observer(
-            &sources, &destination, &cancelled, |_, _, _| {}, |_| {},
+            &sources,
+            &destination,
+            &cancelled,
+            |_, _, _| {},
+            |_| {},
             |state| {
-                if state.completed_tasks > 0 { cancelled.store(true, Ordering::Release); }
+                if state.completed_tasks > 0 {
+                    cancelled.store(true, Ordering::Release);
+                }
                 *final_state.lock().expect("final state") = state;
             },
-        ).expect("partial report");
+        )
+        .expect("partial report");
         let state = *final_state.lock().expect("take state");
         assert!(report.cancelled);
         assert!(state.completed_tasks < sources.len());
-        assert_eq!(state.completed_tasks, state.successful_tasks + state.failed_tasks);
+        assert_eq!(
+            state.completed_tasks,
+            state.successful_tasks + state.failed_tasks
+        );
         assert_eq!(state.completed_tasks, report.outcomes.len());
     }
-
 }

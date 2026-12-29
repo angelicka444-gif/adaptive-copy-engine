@@ -644,23 +644,130 @@ mod tests {
     }
     #[test]
     fn storage_pair_matrix_uses_bounded_expected_strategies() {
-        let stream = WorkloadSummary { file_count: 16, total_bytes: 8 * 1024 * 1024 * 1024, small_file_count: 0, large_file_count: 8 };
+        let stream = WorkloadSummary {
+            file_count: 16,
+            total_bytes: 8 * 1024 * 1024 * 1024,
+            small_file_count: 0,
+            large_file_count: 8,
+        };
         let scenarios = [
-            ("same HDD", StorageKind::Hdd, "disk:1", StorageKind::Hdd, "disk:1", TransferStrategy::SameSpindleStaged, 1u32),
-            ("separate HDDs", StorageKind::Hdd, "disk:1", StorageKind::Hdd, "disk:2", TransferStrategy::IndependentReadWrite, 2),
-            ("same SATA", StorageKind::SataSsd, "disk:1", StorageKind::SataSsd, "disk:1", TransferStrategy::SameDeviceBounded, 2),
-            ("separate SATA", StorageKind::SataSsd, "disk:1", StorageKind::SataSsd, "disk:2", TransferStrategy::AsyncPipeline, 3),
-            ("separate NVMe", StorageKind::NvmeSsd, "disk:1", StorageKind::NvmeSsd, "disk:2", TransferStrategy::AsyncPipeline, 4),
-            ("mixed SATA/NVMe", StorageKind::SataSsd, "disk:1", StorageKind::NvmeSsd, "disk:2", TransferStrategy::AsyncPipeline, 4),
-            ("same removable", StorageKind::RemovableFlash, "disk:1", StorageKind::RemovableFlash, "disk:1", TransferStrategy::SameDeviceBounded, 1),
-            ("separate removable", StorageKind::RemovableFlash, "disk:1", StorageKind::RemovableFlash, "disk:2", TransferStrategy::AsyncPipeline, 2),
-            ("HDD to removable", StorageKind::Hdd, "disk:1", StorageKind::RemovableFlash, "disk:2", TransferStrategy::IndependentReadWrite, 2),
-            ("network source", StorageKind::Network, "", StorageKind::NvmeSsd, "disk:2", TransferStrategy::NetworkBounded, 2),
-            ("network destination", StorageKind::SataSsd, "disk:1", StorageKind::Network, "", TransferStrategy::NetworkBounded, 2),
-            ("unknown endpoint", StorageKind::Unknown, "", StorageKind::NvmeSsd, "disk:2", TransferStrategy::ConservativeSingleQueue, 1),
+            (
+                "same HDD",
+                StorageKind::Hdd,
+                "disk:1",
+                StorageKind::Hdd,
+                "disk:1",
+                TransferStrategy::SameSpindleStaged,
+                1u32,
+            ),
+            (
+                "separate HDDs",
+                StorageKind::Hdd,
+                "disk:1",
+                StorageKind::Hdd,
+                "disk:2",
+                TransferStrategy::IndependentReadWrite,
+                2,
+            ),
+            (
+                "same SATA",
+                StorageKind::SataSsd,
+                "disk:1",
+                StorageKind::SataSsd,
+                "disk:1",
+                TransferStrategy::SameDeviceBounded,
+                2,
+            ),
+            (
+                "separate SATA",
+                StorageKind::SataSsd,
+                "disk:1",
+                StorageKind::SataSsd,
+                "disk:2",
+                TransferStrategy::AsyncPipeline,
+                3,
+            ),
+            (
+                "separate NVMe",
+                StorageKind::NvmeSsd,
+                "disk:1",
+                StorageKind::NvmeSsd,
+                "disk:2",
+                TransferStrategy::AsyncPipeline,
+                4,
+            ),
+            (
+                "mixed SATA/NVMe",
+                StorageKind::SataSsd,
+                "disk:1",
+                StorageKind::NvmeSsd,
+                "disk:2",
+                TransferStrategy::AsyncPipeline,
+                4,
+            ),
+            (
+                "same removable",
+                StorageKind::RemovableFlash,
+                "disk:1",
+                StorageKind::RemovableFlash,
+                "disk:1",
+                TransferStrategy::SameDeviceBounded,
+                1,
+            ),
+            (
+                "separate removable",
+                StorageKind::RemovableFlash,
+                "disk:1",
+                StorageKind::RemovableFlash,
+                "disk:2",
+                TransferStrategy::AsyncPipeline,
+                2,
+            ),
+            (
+                "HDD to removable",
+                StorageKind::Hdd,
+                "disk:1",
+                StorageKind::RemovableFlash,
+                "disk:2",
+                TransferStrategy::IndependentReadWrite,
+                2,
+            ),
+            (
+                "network source",
+                StorageKind::Network,
+                "",
+                StorageKind::NvmeSsd,
+                "disk:2",
+                TransferStrategy::NetworkBounded,
+                2,
+            ),
+            (
+                "network destination",
+                StorageKind::SataSsd,
+                "disk:1",
+                StorageKind::Network,
+                "",
+                TransferStrategy::NetworkBounded,
+                2,
+            ),
+            (
+                "unknown endpoint",
+                StorageKind::Unknown,
+                "",
+                StorageKind::NvmeSsd,
+                "disk:2",
+                TransferStrategy::ConservativeSingleQueue,
+                1,
+            ),
         ];
         for (name, sk, si, dk, di, expected, depth) in scenarios {
-            let plan = StrategyPlanner::build(&dev(sk, si), &dev(dk, di), stream, host(), PlannerLimits::default());
+            let plan = StrategyPlanner::build(
+                &dev(sk, si),
+                &dev(dk, di),
+                stream,
+                host(),
+                PlannerLimits::default(),
+            );
             assert_eq!(plan.strategy, expected, "scenario: {name}");
             assert_eq!(plan.io_queue_depth, depth, "scenario: {name}");
         }
@@ -669,9 +776,16 @@ mod tests {
     #[test]
     fn same_physical_id_with_conflicting_device_types_is_conservative() {
         let plan = StrategyPlanner::build(
-            &dev(StorageKind::Hdd, "disk:4"), &dev(StorageKind::NvmeSsd, "disk:4"),
-            WorkloadSummary { file_count: 8, total_bytes: 2 * 1024 * 1024 * 1024, small_file_count: 0, large_file_count: 4 },
-            host(), PlannerLimits::default(),
+            &dev(StorageKind::Hdd, "disk:4"),
+            &dev(StorageKind::NvmeSsd, "disk:4"),
+            WorkloadSummary {
+                file_count: 8,
+                total_bytes: 2 * 1024 * 1024 * 1024,
+                small_file_count: 0,
+                large_file_count: 4,
+            },
+            host(),
+            PlannerLimits::default(),
         );
         assert_eq!(plan.topology, DeviceTopology::SamePhysicalDevice);
         assert_eq!(plan.strategy, TransferStrategy::ConservativeSingleQueue);
@@ -681,9 +795,19 @@ mod tests {
 
     #[test]
     fn duplicate_and_whitespace_disk_ids_do_not_change_topology() {
-        assert_eq!(topology(&dev(StorageKind::SataSsd, " disk:1, disk:1 ,disk:2 "),
-            &dev(StorageKind::SataSsd, "disk:2,disk:1")), DeviceTopology::SamePhysicalDevice);
-        assert_eq!(topology(&dev(StorageKind::SataSsd, "disk:1,,"), &dev(StorageKind::SataSsd, "")), DeviceTopology::Unknown);
+        assert_eq!(
+            topology(
+                &dev(StorageKind::SataSsd, " disk:1, disk:1 ,disk:2 "),
+                &dev(StorageKind::SataSsd, "disk:2,disk:1")
+            ),
+            DeviceTopology::SamePhysicalDevice
+        );
+        assert_eq!(
+            topology(
+                &dev(StorageKind::SataSsd, "disk:1,,"),
+                &dev(StorageKind::SataSsd, "")
+            ),
+            DeviceTopology::Unknown
+        );
     }
-
 }

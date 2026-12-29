@@ -791,7 +791,11 @@ impl AceApp {
                     self.current_bytes = 0;
                     self.current_total = 0;
                 }
-                WorkerEvent::FileFailed { source, kind, message } => {
+                WorkerEvent::FileFailed {
+                    source,
+                    kind,
+                    message,
+                } => {
                     self.completed.push(format!(
                         "Ошибка: {} — {}",
                         source.file_name().unwrap_or_default().to_string_lossy(),
@@ -807,8 +811,10 @@ impl AceApp {
                     self.plan = Some(plan);
                 }
                 WorkerEvent::Executor(state) => {
-                    self.executor.completed_tasks = self.executor.completed_tasks.max(state.completed_tasks);
-                    self.executor.successful_tasks = self.executor.successful_tasks.max(state.successful_tasks);
+                    self.executor.completed_tasks =
+                        self.executor.completed_tasks.max(state.completed_tasks);
+                    self.executor.successful_tasks =
+                        self.executor.successful_tasks.max(state.successful_tasks);
                     self.executor.failed_tasks = self.executor.failed_tasks.max(state.failed_tasks);
                     self.completed_files = self.executor.completed_tasks as u64;
                     self.executor.active_workers = state.active_workers.min(state.planned_workers);
@@ -825,7 +831,9 @@ impl AceApp {
                             .to_owned();
                 }
                 WorkerEvent::Finished => {
-                    let worker_panicked = self.worker_thread.take()
+                    let worker_panicked = self
+                        .worker_thread
+                        .take()
                         .is_some_and(|worker| worker.join().is_err());
                     let status = if worker_panicked {
                         "Поток копирования завершился аварийно.".to_owned()
@@ -842,14 +850,26 @@ impl AceApp {
         // If the worker exits without sending Finished (for example, due to a panic),
         // release the queue and join the thread instead of leaving the UI stuck "running".
         if worker_disconnected && self.running {
-            let worker_panicked = self.worker_thread.take()
+            let worker_panicked = self
+                .worker_thread
+                .take()
                 .is_some_and(|worker| worker.join().is_err());
             let status = if worker_panicked {
-                format!("Worker аварийно завершился; очередь остановлена. Обработано {} из {}: успешно {}, ошибок {}.",
-                    self.executor.completed_tasks, self.total_files, self.executor.successful_tasks, self.executor.failed_tasks)
+                format!(
+                    "Worker аварийно завершился; очередь остановлена. Обработано {} из {}: успешно {}, ошибок {}.",
+                    self.executor.completed_tasks,
+                    self.total_files,
+                    self.executor.successful_tasks,
+                    self.executor.failed_tasks
+                )
             } else {
-                format!("Worker завершился без итогового события; очередь остановлена. Обработано {} из {}: успешно {}, ошибок {}.",
-                    self.executor.completed_tasks, self.total_files, self.executor.successful_tasks, self.executor.failed_tasks)
+                format!(
+                    "Worker завершился без итогового события; очередь остановлена. Обработано {} из {}: успешно {}, ошибок {}.",
+                    self.executor.completed_tasks,
+                    self.total_files,
+                    self.executor.successful_tasks,
+                    self.executor.failed_tasks
+                )
             };
             self.finish_worker(status);
         }
@@ -906,7 +926,11 @@ fn run_copy_queue(
 
     match result {
         Ok(report) => {
-            let failed_files = report.outcomes.iter().filter(|outcome| outcome.error.is_some()).count();
+            let failed_files = report
+                .outcomes
+                .iter()
+                .filter(|outcome| outcome.error.is_some())
+                .count();
             for outcome in report.outcomes {
                 if let Some(bytes) = outcome.bytes_copied {
                     let _ = sender.send(WorkerEvent::FileCompleted {
@@ -1419,15 +1443,29 @@ impl eframe::App for AceApp {
 
 fn explain_file_error(kind: std::io::ErrorKind, detail: &str) -> String {
     let explanation = match kind {
-        std::io::ErrorKind::AlreadyExists => "Конфликт имён: файл с таким именем уже есть в папке назначения. ACE не перезаписывает существующие данные.",
-        std::io::ErrorKind::PermissionDenied => "Доступ запрещён: проверьте права на чтение источника и запись в папку назначения.",
-        std::io::ErrorKind::NotFound => "Путь не найден: источник или папка назначения отсутствует либо была перемещена.",
-        std::io::ErrorKind::StorageFull => "Недостаточно свободного места на накопителе назначения.",
-        std::io::ErrorKind::ReadOnlyFilesystem => "Накопитель или файловая система доступны только для чтения.",
+        std::io::ErrorKind::AlreadyExists => {
+            "Конфликт имён: файл с таким именем уже есть в папке назначения. ACE не перезаписывает существующие данные."
+        }
+        std::io::ErrorKind::PermissionDenied => {
+            "Доступ запрещён: проверьте права на чтение источника и запись в папку назначения."
+        }
+        std::io::ErrorKind::NotFound => {
+            "Путь не найден: источник или папка назначения отсутствует либо была перемещена."
+        }
+        std::io::ErrorKind::StorageFull => {
+            "Недостаточно свободного места на накопителе назначения."
+        }
+        std::io::ErrorKind::ReadOnlyFilesystem => {
+            "Накопитель или файловая система доступны только для чтения."
+        }
         std::io::ErrorKind::InvalidInput => "Некорректный путь или неподдерживаемый тип объекта.",
         std::io::ErrorKind::InvalidData => "Структура каталога или данные не прошли проверку.",
-        std::io::ErrorKind::Unsupported => "Эта операция не поддерживается файловой системой или устройством.",
-        std::io::ErrorKind::TimedOut => "Истекло время ожидания ответа файловой системы или устройства.",
+        std::io::ErrorKind::Unsupported => {
+            "Эта операция не поддерживается файловой системой или устройством."
+        }
+        std::io::ErrorKind::TimedOut => {
+            "Истекло время ожидания ответа файловой системы или устройства."
+        }
         _ => "Ошибка файловой операции. Дополнительная причина указана ниже.",
     };
     format!("{explanation}\nСистемная ошибка: {detail}")
@@ -1981,7 +2019,10 @@ mod gui_regression_tests {
 
     #[test]
     fn conflict_error_explains_no_overwrite_behavior() {
-        let message = explain_file_error(std::io::ErrorKind::AlreadyExists, "File exists (os error 17)");
+        let message = explain_file_error(
+            std::io::ErrorKind::AlreadyExists,
+            "File exists (os error 17)",
+        );
         assert!(message.contains("Конфликт имён"));
         assert!(message.contains("не перезаписывает"));
         assert!(message.contains("os error 17"));
