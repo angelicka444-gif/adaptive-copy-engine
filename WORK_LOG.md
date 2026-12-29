@@ -86,3 +86,7 @@
 - Source endpoint aggregation trims/sorts/deduplicates IDs and fails closed on mixed or unknown roots.
 - Added a repeatable storage benchmark with alternating adaptive/control trials, copied-tree path/type/size/hash verification and CSV metrics. No speedup is claimed without measurements on real devices.
 - Validation at this point: GitHub Actions Rust checks passed on Linux for format, Clippy, tests and release build; Windows exact-commit package QA remains the final hosted validation step. Physical device comparisons remain unrun and separate from CI.
+
+## 2026-12-29 — interrupted I/O vs requested cancellation
+
+- Progress accounting now distinguishes a genuine OS `Interrupted` I/O failure from a user-requested cancellation. Only an Interrupted result observed while the cancellation flag is set is excluded from completed/failed counts; otherwise it is retained as a failed file outcome. Added a deterministic classification regression test.

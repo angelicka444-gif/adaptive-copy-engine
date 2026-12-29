@@ -100,6 +100,10 @@ fn notify_execution_state<F: Fn(CopyExecutionState)>(
     });
 }
 
+fn is_cancelled_interruption(kind: io::ErrorKind, cancelled: &AtomicBool) -> bool {
+    kind == io::ErrorKind::Interrupted && cancelled.load(Ordering::Acquire)
+}
+
 fn invalid_input(message: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message)
 }
@@ -466,8 +470,8 @@ where
                             successful_tasks_ref.fetch_add(1, Ordering::AcqRel);
                             completed_tasks_ref.fetch_add(1, Ordering::AcqRel);
                         }
-                        Err((io::ErrorKind::Interrupted, _)) => {
-                            // A cancelled in-flight task has no final file outcome.
+                        Err((kind, _)) if is_cancelled_interruption(*kind, cancelled) => {
+                            // A cancellation interruption has no final file outcome.
                         }
                         Err(_) => {
                             failed_tasks_ref.fetch_add(1, Ordering::AcqRel);
@@ -543,7 +547,7 @@ where
                         error: None,
                     });
                 }
-                Err((io::ErrorKind::Interrupted, _)) => {
+                Err((kind, _message)) if is_cancelled_interruption(kind, cancelled) => {
                     report.cancelled = true;
                 }
                 Err((kind, message)) => {
@@ -876,4 +880,15 @@ mod tests {
         );
         assert_eq!(state.completed_tasks, report.outcomes.len());
     }
+    #[test]
+    fn interrupted_io_is_failure_unless_cancellation_was_requested() {
+        let cancelled = AtomicBool::new(false);
+        assert!(!is_cancelled_interruption(io::ErrorKind::Interrupted, &cancelled));
+        assert!(!is_cancelled_interruption(io::ErrorKind::PermissionDenied, &cancelled));
+        cancelled.store(true, Ordering::Release);
+        assert!(is_cancelled_interruption(io::ErrorKind::Interrupted, &cancelled));
+        assert!(!is_cancelled_interruption(io::ErrorKind::PermissionDenied, &cancelled));
+    }
+
+
 }
