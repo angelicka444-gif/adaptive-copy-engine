@@ -34,6 +34,7 @@ enum WorkerEvent {
     },
     FileFailed {
         source: PathBuf,
+        kind: std::io::ErrorKind,
         message: String,
     },
     Plan(CopyExecutionPlan),
@@ -542,14 +543,14 @@ fn app_from_command_line() -> AceApp {
         "--ui-layout-self-test" => {
             app.show_settings = true;
             app.destination_dir = r"C:\ACE layout test\A destination directory with a deliberately long path segment\Nested destination".to_owned();
-            app.files = (0..28)
+            app.files = (0..5_000)
                 .map(|index| {
                     PathBuf::from(format!(
                         r"C:\ACE layout test\Selected folders\Nested directory {index:02}\A deliberately long file name used to exercise wrapped text in the minimum-width window.txt"
                     ))
                 })
                 .collect();
-            app.completed = (0..32)
+            app.completed = (0..5_000)
                 .map(|index| {
                     format!(
                         "Результат {index:02}: проверочная операция с длинным именем файла и вложенным путём — успешно, содержимое сверено."
@@ -735,6 +736,18 @@ impl AceApp {
         }
     }
 
+    fn finish_worker(&mut self, status: String) {
+        self.running = false;
+        self.receiver = None;
+        self.cancel_flag = None;
+        self.current_file = None;
+        self.current_bytes = 0;
+        self.current_total = 0;
+        self.executor.active_workers = 0;
+        self.executor.queued_tasks = 0;
+        self.status = status;
+    }
+
     fn poll_worker(&mut self) {
         let mut events: Vec<WorkerEvent> = self
             .receiver
@@ -778,10 +791,11 @@ impl AceApp {
                     self.current_bytes = 0;
                     self.current_total = 0;
                 }
-                WorkerEvent::FileFailed { source, message } => {
+                WorkerEvent::FileFailed { source, kind, message } => {
                     self.completed.push(format!(
-                        "Ошибка: {} — {message}",
-                        source.file_name().unwrap_or_default().to_string_lossy()
+                        "Ошибка: {} — {}",
+                        source.file_name().unwrap_or_default().to_string_lossy(),
+                        explain_file_error(kind, &message)
                     ));
                     self.current_file = None;
                     self.current_bytes = 0;
@@ -793,8 +807,14 @@ impl AceApp {
                     self.plan = Some(plan);
                 }
                 WorkerEvent::Executor(state) => {
-                    self.completed_files = self.completed_files.max(state.completed_tasks as u64);
-                    self.executor = state;
+                    self.executor.completed_tasks = self.executor.completed_tasks.max(state.completed_tasks);
+                    self.executor.successful_tasks = self.executor.successful_tasks.max(state.successful_tasks);
+                    self.executor.failed_tasks = self.executor.failed_tasks.max(state.failed_tasks);
+                    self.completed_files = self.executor.completed_tasks as u64;
+                    self.executor.active_workers = state.active_workers.min(state.planned_workers);
+                    self.executor.planned_workers = state.planned_workers;
+                    self.executor.queued_tasks = state.queued_tasks.min(state.queue_capacity);
+                    self.executor.queue_capacity = state.queue_capacity;
                 }
                 WorkerEvent::Summary { description } => {
                     self.completed.push(description);
@@ -805,21 +825,16 @@ impl AceApp {
                             .to_owned();
                 }
                 WorkerEvent::Finished => {
-                    self.running = false;
-                    self.receiver = None;
-                    self.cancel_flag = None;
-                    let worker_panicked = self
-                        .worker_thread
-                        .take()
+                    let worker_panicked = self.worker_thread.take()
                         .is_some_and(|worker| worker.join().is_err());
-                    if worker_panicked {
-                        self.status = "Поток копирования завершился аварийно.".to_owned();
+                    let status = if worker_panicked {
+                        "Поток копирования завершился аварийно.".to_owned()
                     } else if self.status.starts_with("Отмена") {
-                        self.status =
-                            "Операция отменена. Уже завершённые файлы сохранены.".to_owned();
+                        "Операция отменена. Уже завершённые файлы сохранены.".to_owned()
                     } else {
-                        self.status = "Очередь обработки завершена.".to_owned();
-                    }
+                        "Очередь обработки завершена.".to_owned()
+                    };
+                    self.finish_worker(status);
                 }
             }
         }
@@ -827,19 +842,16 @@ impl AceApp {
         // If the worker exits without sending Finished (for example, due to a panic),
         // release the queue and join the thread instead of leaving the UI stuck "running".
         if worker_disconnected && self.running {
-            self.running = false;
-            self.receiver = None;
-            self.cancel_flag = None;
-            let worker_panicked = self
-                .worker_thread
-                .take()
+            let worker_panicked = self.worker_thread.take()
                 .is_some_and(|worker| worker.join().is_err());
-            self.status = if worker_panicked {
-                "Поток копирования завершился аварийно; очередь остановлена.".to_owned()
+            let status = if worker_panicked {
+                format!("Worker аварийно завершился; очередь остановлена. Обработано {} из {}: успешно {}, ошибок {}.",
+                    self.executor.completed_tasks, self.total_files, self.executor.successful_tasks, self.executor.failed_tasks)
             } else {
-                "Поток копирования остановился без итогового события; очередь остановлена."
-                    .to_owned()
+                format!("Worker завершился без итогового события; очередь остановлена. Обработано {} из {}: успешно {}, ошибок {}.",
+                    self.executor.completed_tasks, self.total_files, self.executor.successful_tasks, self.executor.failed_tasks)
             };
+            self.finish_worker(status);
         }
     }
 }
@@ -894,6 +906,7 @@ fn run_copy_queue(
 
     match result {
         Ok(report) => {
+            let failed_files = report.outcomes.iter().filter(|outcome| outcome.error.is_some()).count();
             for outcome in report.outcomes {
                 if let Some(bytes) = outcome.bytes_copied {
                     let _ = sender.send(WorkerEvent::FileCompleted {
@@ -903,6 +916,7 @@ fn run_copy_queue(
                 } else if let Some(message) = outcome.error {
                     let _ = sender.send(WorkerEvent::FileFailed {
                         source: outcome.source,
+                        kind: outcome.error_kind.unwrap_or(std::io::ErrorKind::Other),
                         message,
                     });
                 }
@@ -910,8 +924,9 @@ fn run_copy_queue(
 
             let _ = sender.send(WorkerEvent::Summary {
                 description: format!(
-                    "Итог: скопировано файлов {}; объём {}; использовано потоков {}.",
+                    "Итог: успешно {}; ошибок {}; объём {}; использовано потоков {}.",
                     report.files_copied,
+                    failed_files,
                     format_bytes(report.bytes_copied),
                     report.workers_used
                 ),
@@ -927,6 +942,7 @@ fn run_copy_queue(
             let source = files.first().cloned().unwrap_or_default();
             let _ = sender.send(WorkerEvent::FileFailed {
                 source,
+                kind: error.kind(),
                 message: error.to_string(),
             });
         }
@@ -1208,61 +1224,37 @@ impl eframe::App for AceApp {
                             .corner_radius(egui::CornerRadius::same(12))
                             .inner_margin(egui::Margin::same(10))
                             .show(ui, |ui| {
-                                egui::ScrollArea::vertical()
-                                    .max_height(225.0)
-                                    .show(ui, |ui| {
-                                        if self.files.is_empty() {
-                                            ui.add_space(22.0);
-                                            ui.vertical_centered(|ui| {
-                                                ui.label(
-                                                    egui::RichText::new("Очередь пока пуста")
-                                                        .color(muted),
-                                                );
-                                                ui.label(
-                                                    egui::RichText::new("Файлы появятся здесь")
-                                                        .size(11.0)
-                                                        .color(muted),
-                                                );
-                                            });
-                                            ui.add_space(22.0);
-                                        } else {
-                                            for (index, path) in self.files.iter().enumerate() {
+                                if self.files.is_empty() {
+                                    egui::ScrollArea::vertical().max_height(225.0).show(ui, |ui| {
+                                        ui.add_space(22.0);
+                                        ui.vertical_centered(|ui| {
+                                            ui.label(egui::RichText::new("Очередь пока пуста").color(muted));
+                                            ui.label(egui::RichText::new("Файлы появятся здесь").size(11.0).color(muted));
+                                        });
+                                        ui.add_space(22.0);
+                                    });
+                                } else {
+                                    egui::ScrollArea::vertical().max_height(225.0)
+                                        .auto_shrink([false, false])
+                                        .show_rows(ui, 42.0, self.files.len(), |ui, rows| {
+                                            for index in rows {
+                                                let path = &self.files[index];
                                                 ui.horizontal(|ui| {
-                                                    ui.label(
-                                                        egui::RichText::new(format!(
-                                                            "{:02}",
-                                                            index + 1
-                                                        ))
-                                                        .monospace()
-                                                        .color(accent),
-                                                    );
-                                                    ui.add(egui::Label::new(
-                                                        path.file_name()
-                                                            .unwrap_or_default()
-                                                            .to_string_lossy()
-                                                            .to_string(),
-                                                    ).wrap());
-                                                    if ui.add_enabled(!self.running, egui::Button::new("×"))
-                                                        .on_hover_text("Убрать из очереди")
-                                                        .clicked()
-                                                    {
+                                                    ui.label(egui::RichText::new(format!("{:02}", index + 1)).monospace().color(accent));
+                                                    let entry = format!("{} · {}",
+                                                        path.file_name().unwrap_or_default().to_string_lossy(),
+                                                        path.parent().unwrap_or(path).display());
+                                                    let width = (ui.available_width() - 62.0).max(60.0);
+                                                    ui.add_sized([width, 32.0], egui::Label::new(entry).truncate())
+                                                        .on_hover_text(path.display().to_string());
+                                                    if ui.add_enabled(!self.running, egui::Button::new("×").min_size(egui::vec2(24.0, 30.0)))
+                                                        .on_hover_text("Убрать из очереди").clicked() {
                                                         remove_queue_item = Some(index);
                                                     }
                                                 });
-                                                ui.add(egui::Label::new(
-                                                    egui::RichText::new(
-                                                        path.parent()
-                                                            .unwrap_or(path)
-                                                            .display()
-                                                            .to_string(),
-                                                    )
-                                                    .size(10.0)
-                                                    .color(muted),
-                                                ).wrap());
-                                                ui.separator();
                                             }
-                                        }
-                                    });
+                                        });
+                                }
                             });
                     });
 
@@ -1345,8 +1337,9 @@ impl eframe::App for AceApp {
                                         ui.label(egui::RichText::new("ПРОГРЕСС ВСЕЙ ОЧЕРЕДИ").size(9.5).strong().color(accent));
                                         ui.add(egui::ProgressBar::new(queue_fraction).show_percentage());
                                         ui.label(egui::RichText::new(format!(
-                                            "Обработано файлов: {} из {}",
-                                            self.completed_files, self.total_files
+                                            "Обработано: {} из {} · успешно: {} · ошибки: {}",
+                                            self.completed_files, self.total_files,
+                                            self.executor.successful_tasks, self.executor.failed_tasks
                                         )).size(10.0).color(muted));
                                     }
                                     ui.separator();
@@ -1396,23 +1389,20 @@ impl eframe::App for AceApp {
                             .corner_radius(egui::CornerRadius::same(12))
                             .inner_margin(egui::Margin::same(10))
                             .show(ui, |ui| {
-                                egui::ScrollArea::vertical()
-                                    .max_height(112.0)
-                                    .show(ui, |ui| {
-                                        if self.completed.is_empty() {
-                                            ui.label(
-                                                egui::RichText::new(
-                                                    "Завершённые операции появятся здесь",
-                                                )
-                                                .size(10.5)
-                                                .color(muted),
-                                            );
-                                        } else {
-                                            for line in &self.completed {
-                                                ui.add(egui::Label::new(egui::RichText::new(line).size(10.5)).wrap());
-                                            }
-                                        }
+                                if self.completed.is_empty() {
+                                    egui::ScrollArea::vertical().max_height(112.0).show(ui, |ui| {
+                                        ui.label(egui::RichText::new("Завершённые операции появятся здесь").size(10.5).color(muted));
                                     });
+                                } else {
+                                    egui::ScrollArea::vertical().max_height(112.0).auto_shrink([false, false])
+                                        .show_rows(ui, 22.0, self.completed.len(), |ui, rows| {
+                                            for index in rows {
+                                                let line = &self.completed[index];
+                                                ui.add(egui::Label::new(egui::RichText::new(line).size(10.5)).truncate())
+                                                    .on_hover_text(line);
+                                            }
+                                        });
+                                }
                             });
                     });
                 });
@@ -1425,6 +1415,22 @@ impl eframe::App for AceApp {
                     });
             });
     }
+}
+
+fn explain_file_error(kind: std::io::ErrorKind, detail: &str) -> String {
+    let explanation = match kind {
+        std::io::ErrorKind::AlreadyExists => "Конфликт имён: файл с таким именем уже есть в папке назначения. ACE не перезаписывает существующие данные.",
+        std::io::ErrorKind::PermissionDenied => "Доступ запрещён: проверьте права на чтение источника и запись в папку назначения.",
+        std::io::ErrorKind::NotFound => "Путь не найден: источник или папка назначения отсутствует либо была перемещена.",
+        std::io::ErrorKind::StorageFull => "Недостаточно свободного места на накопителе назначения.",
+        std::io::ErrorKind::ReadOnlyFilesystem => "Накопитель или файловая система доступны только для чтения.",
+        std::io::ErrorKind::InvalidInput => "Некорректный путь или неподдерживаемый тип объекта.",
+        std::io::ErrorKind::InvalidData => "Структура каталога или данные не прошли проверку.",
+        std::io::ErrorKind::Unsupported => "Эта операция не поддерживается файловой системой или устройством.",
+        std::io::ErrorKind::TimedOut => "Истекло время ожидания ответа файловой системы или устройства.",
+        _ => "Ошибка файловой операции. Дополнительная причина указана ниже.",
+    };
+    format!("{explanation}\nСистемная ошибка: {detail}")
 }
 
 fn device_label(endpoint: &adaptive_copy_engine::strategy::DeviceEndpoint) -> String {
@@ -1966,5 +1972,52 @@ mod registry_command_tests {
             "--from-explorer %* --another-command",
             expected
         ));
+    }
+}
+
+#[cfg(test)]
+mod gui_regression_tests {
+    use super::*;
+
+    #[test]
+    fn conflict_error_explains_no_overwrite_behavior() {
+        let message = explain_file_error(std::io::ErrorKind::AlreadyExists, "File exists (os error 17)");
+        assert!(message.contains("Конфликт имён"));
+        assert!(message.contains("не перезаписывает"));
+        assert!(message.contains("os error 17"));
+    }
+
+    #[test]
+    fn permission_error_identifies_access_rights() {
+        let message = explain_file_error(std::io::ErrorKind::PermissionDenied, "Access is denied");
+        assert!(message.contains("Доступ запрещён"));
+        assert!(message.contains("права"));
+    }
+
+    #[test]
+    fn worker_panic_disconnect_clears_stale_running_and_queue_state() {
+        let (sender, receiver) = mpsc::channel();
+        drop(sender);
+        let worker = thread::spawn(|| panic!("simulated worker panic"));
+        let mut app = AceApp {
+            receiver: Some(receiver), worker_thread: Some(worker), running: true,
+            current_file: Some(PathBuf::from("stuck.bin")), current_bytes: 12, current_total: 100,
+            executor: CopyExecutionState {
+                active_workers: 2, planned_workers: 4, queued_tasks: 7,
+                completed_tasks: 3, successful_tasks: 2, failed_tasks: 1, queue_capacity: 8,
+            },
+            total_files: 10,
+            ..AceApp::default()
+        };
+        app.poll_worker();
+        assert!(!app.running);
+        assert!(app.receiver.is_none() && app.cancel_flag.is_none());
+        assert!(app.current_file.is_none());
+        assert_eq!(app.current_bytes, 0);
+        assert_eq!(app.current_total, 0);
+        assert_eq!(app.executor.active_workers, 0);
+        assert_eq!(app.executor.queued_tasks, 0);
+        assert_eq!(app.executor.completed_tasks, 3);
+        assert!(app.status.contains("аварийно завершился"));
     }
 }

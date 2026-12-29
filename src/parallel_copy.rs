@@ -24,6 +24,7 @@ struct FileTask {
 pub struct FileCopyOutcome {
     pub source: PathBuf,
     pub bytes_copied: Option<u64>,
+    pub error_kind: Option<io::ErrorKind>,
     pub error: Option<String>,
 }
 
@@ -67,7 +68,10 @@ pub struct CopyExecutionState {
     pub active_workers: usize,
     pub planned_workers: usize,
     pub queued_tasks: usize,
+    /// Finalized successful and failed tasks. Cancelled work is excluded.
     pub completed_tasks: usize,
+    pub successful_tasks: usize,
+    pub failed_tasks: usize,
     pub queue_capacity: usize,
 }
 
@@ -76,6 +80,8 @@ fn notify_execution_state<F: Fn(CopyExecutionState)>(
     active: &AtomicUsize,
     queued: &AtomicUsize,
     completed: &AtomicUsize,
+    successful: &AtomicUsize,
+    failed: &AtomicUsize,
     planned_workers: usize,
     queue_capacity: usize,
 ) {
@@ -84,6 +90,8 @@ fn notify_execution_state<F: Fn(CopyExecutionState)>(
         planned_workers,
         queued_tasks: queued.load(Ordering::Acquire),
         completed_tasks: completed.load(Ordering::Acquire),
+        successful_tasks: successful.load(Ordering::Acquire),
+        failed_tasks: failed.load(Ordering::Acquire),
         queue_capacity,
     });
 }
@@ -378,13 +386,17 @@ where
     let active_workers = AtomicUsize::new(0);
     let queued_tasks = AtomicUsize::new(0);
     let completed_tasks = AtomicUsize::new(0);
+    let successful_tasks = AtomicUsize::new(0);
+    let failed_tasks = AtomicUsize::new(0);
     let queue_state_lock = Mutex::new(());
     notify_execution_state(
         &on_state,
         &active_workers,
         &queued_tasks,
         &completed_tasks,
-        workers_used,
+        &successful_tasks,
+        &failed_tasks,
+workers_used,
         queue_capacity,
     );
 
@@ -397,6 +409,8 @@ where
             let active_workers_ref = &active_workers;
             let queued_tasks_ref = &queued_tasks;
             let completed_tasks_ref = &completed_tasks;
+            let successful_tasks_ref = &successful_tasks;
+            let failed_tasks_ref = &failed_tasks;
             let queue_state_lock_ref = &queue_state_lock;
 
             scope.spawn(move || {
@@ -434,7 +448,9 @@ where
                         active_workers_ref,
                         queued_tasks_ref,
                         completed_tasks_ref,
-                        workers_used,
+                        successful_tasks_ref,
+                        failed_tasks_ref,
+workers_used,
                         queue_capacity,
                     );
 
@@ -451,15 +467,29 @@ where
                         .map(|report| report.bytes_copied)
                         .map_err(|error| (error.kind(), error.to_string()))
                     };
+                    match &result {
+                        Ok(_) => {
+                            successful_tasks_ref.fetch_add(1, Ordering::AcqRel);
+                            completed_tasks_ref.fetch_add(1, Ordering::AcqRel);
+                        }
+                        Err((io::ErrorKind::Interrupted, _)) => {
+                            // A cancelled in-flight task has no final file outcome.
+                        }
+                        Err(_) => {
+                            failed_tasks_ref.fetch_add(1, Ordering::AcqRel);
+                            completed_tasks_ref.fetch_add(1, Ordering::AcqRel);
+                        }
+                    }
                     let _ = result_sender.send((task.source, result));
-                    completed_tasks_ref.fetch_add(1, Ordering::AcqRel);
                     active_workers_ref.fetch_sub(1, Ordering::AcqRel);
                     notify_execution_state(
                         on_state,
                         active_workers_ref,
                         queued_tasks_ref,
                         completed_tasks_ref,
-                        workers_used,
+                        successful_tasks_ref,
+                        failed_tasks_ref,
+workers_used,
                         queue_capacity,
                     );
                 }
@@ -505,7 +535,9 @@ where
                             &active_workers,
                             &queued_tasks,
                             &completed_tasks,
-                            workers_used,
+                            &successful_tasks,
+                            &failed_tasks,
+workers_used,
                             queue_capacity,
                         );
                         break;
@@ -516,7 +548,9 @@ where
                             &active_workers,
                             &queued_tasks,
                             &completed_tasks,
-                            workers_used,
+                            &successful_tasks,
+                            &failed_tasks,
+workers_used,
                             queue_capacity,
                         );
                         if cancelled.load(Ordering::Acquire) {
@@ -538,16 +572,18 @@ where
                     report.outcomes.push(FileCopyOutcome {
                         source,
                         bytes_copied: Some(bytes),
+                        error_kind: None,
                         error: None,
                     });
                 }
                 Err((io::ErrorKind::Interrupted, _)) => {
                     report.cancelled = true;
                 }
-                Err((_, message)) => {
+                Err((kind, message)) => {
                     report.outcomes.push(FileCopyOutcome {
                         source,
                         bytes_copied: None,
+                        error_kind: Some(kind),
                         error: Some(message),
                     });
                 }
@@ -564,7 +600,9 @@ where
         &active_workers,
         &queued_tasks,
         &completed_tasks,
-        workers_used,
+        &successful_tasks,
+        &failed_tasks,
+workers_used,
         queue_capacity,
     );
     Ok(report)
@@ -811,4 +849,55 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn failed_tasks_are_processed_outcomes_and_increment_failure_counter() {
+        let temp = TestDir::new();
+        let source = temp.path().join("conflict.txt");
+        let destination = temp.path().join("destination");
+        fs::write(&source, b"new").expect("write source");
+        fs::create_dir(&destination).expect("create destination");
+        fs::write(destination.join("conflict.txt"), b"keep").expect("write target");
+        let final_state = Mutex::new(CopyExecutionState::default());
+        let report = copy_paths_parallel_with_observer(
+            std::slice::from_ref(&source), &destination, &AtomicBool::new(false),
+            |_, _, _| {}, |_| {},
+            |state| *final_state.lock().expect("lock final state") = state,
+        ).expect("conflict is a per-file result");
+        assert_eq!(report.files_copied, 0);
+        assert_eq!(report.outcomes.len(), 1);
+        assert_eq!(report.outcomes[0].error_kind, Some(io::ErrorKind::AlreadyExists));
+        let state = *final_state.lock().expect("final state");
+        assert_eq!(state.completed_tasks, 1);
+        assert_eq!(state.successful_tasks, 0);
+        assert_eq!(state.failed_tasks, 1);
+    }
+
+    #[test]
+    fn cancelled_pending_tasks_do_not_advance_whole_queue_progress() {
+        let temp = TestDir::new();
+        let source_dir = temp.path().join("source");
+        let destination = temp.path().join("destination");
+        fs::create_dir(&source_dir).expect("create source");
+        fs::create_dir(&destination).expect("create destination");
+        let sources = (0..24).map(|index| {
+            let source = source_dir.join(format!("{index:02}.bin"));
+            fs::write(&source, vec![index as u8; 256 * 1024]).expect("write source");
+            source
+        }).collect::<Vec<_>>();
+        let cancelled = AtomicBool::new(false);
+        let final_state = Mutex::new(CopyExecutionState::default());
+        let report = copy_paths_parallel_with_observer(
+            &sources, &destination, &cancelled, |_, _, _| {}, |_| {},
+            |state| {
+                if state.completed_tasks > 0 { cancelled.store(true, Ordering::Release); }
+                *final_state.lock().expect("final state") = state;
+            },
+        ).expect("partial report");
+        let state = *final_state.lock().expect("take state");
+        assert!(report.cancelled);
+        assert!(state.completed_tasks < sources.len());
+        assert_eq!(state.completed_tasks, state.successful_tasks + state.failed_tasks);
+        assert_eq!(state.completed_tasks, report.outcomes.len());
+    }
+
 }
