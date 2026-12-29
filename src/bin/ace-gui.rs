@@ -655,9 +655,12 @@ impl AceApp {
                     self.attention_pending = true;
                     let added = self.add_files(paths);
                     self.status = if added == 0 {
-                        "Alt+C: новых файлов для очереди нет — проверьте выделение в Проводнике.".to_owned()
+                        "Alt+C: новых файлов для очереди нет — проверьте выделение в Проводнике."
+                            .to_owned()
                     } else {
-                        format!("Alt+C: в очередь добавлено {added}. Нажмите Alt+V, чтобы скопировать их в выбранную папку.")
+                        format!(
+                            "Alt+C: в очередь добавлено {added}. Нажмите Alt+V, чтобы скопировать их в выбранную папку."
+                        )
                     };
                 }
                 HotkeyEvent::CopyResult(Err(error)) => {
@@ -673,7 +676,8 @@ impl AceApp {
 
                     if self.files.is_empty() {
                         self.status =
-                            "Alt+V: в буфере не найдено доступных файлов для копирования.".to_owned();
+                            "Alt+V: в буфере не найдено доступных файлов для копирования."
+                                .to_owned();
                         self.completion_sound_pending = true;
                         continue;
                     }
@@ -695,7 +699,8 @@ impl AceApp {
 
                     if !PathBuf::from(self.destination_dir.trim()).is_dir() {
                         self.status =
-                            "Alt+V: выберите папку назначения для файлов из буфера обмена.".to_owned();
+                            "Alt+V: выберите папку назначения для файлов из буфера обмена."
+                                .to_owned();
                         match FileDialog::new().pick_folder() {
                             Some(destination) => {
                                 self.destination_dir = destination.display().to_string();
@@ -716,7 +721,8 @@ impl AceApp {
                                 "Alt+V: добавлено {added} объектов из {clipboard_count}. Копирование запущено."
                             )
                         } else {
-                            "Alt+V: повторный запуск объектов, уже находящихся в очереди.".to_owned()
+                            "Alt+V: повторный запуск объектов, уже находящихся в очереди."
+                                .to_owned()
                         };
                     }
                 }
@@ -925,8 +931,7 @@ impl AceApp {
                     let status = if worker_panicked {
                         format!(
                             "Копирование аварийно остановлено. Успешно: {}; ошибок: {}.",
-                            self.executor.successful_tasks,
-                            self.executor.failed_tasks
+                            self.executor.successful_tasks, self.executor.failed_tasks
                         )
                     } else if self.status.starts_with("Отмена") {
                         format!(
@@ -1103,14 +1108,17 @@ impl eframe::App for AceApp {
         self.poll_hotkeys();
 
         if self.reveal_window_pending {
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Visible(true));
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::Minimized(false));
             self.reveal_window_pending = false;
         }
         if self.attention_pending {
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
-                egui::UserAttentionType::Informational,
-            ));
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
+                    egui::UserAttentionType::Informational,
+                ));
             self.attention_pending = false;
         }
         if self.completion_sound_pending {
@@ -2290,10 +2298,8 @@ mod gui_regression_tests {
 
     #[test]
     fn adding_files_reports_only_new_existing_paths() {
-        let directory = std::env::temp_dir().join(format!(
-            "ace-gui-add-files-test-{}",
-            std::process::id()
-        ));
+        let directory =
+            std::env::temp_dir().join(format!("ace-gui-add-files-test-{}", std::process::id()));
         std::fs::create_dir_all(&directory).expect("create test directory");
         let first = directory.join("first.txt");
         let second = directory.join("second.txt");
@@ -2301,7 +2307,10 @@ mod gui_regression_tests {
         std::fs::write(&second, b"two").expect("write second");
 
         let mut app = AceApp::default();
-        assert_eq!(app.add_files([first.clone(), first.clone(), second.clone()]), 2);
+        assert_eq!(
+            app.add_files([first.clone(), first.clone(), second.clone()]),
+            2
+        );
         assert_eq!(app.files.len(), 2);
         assert_eq!(app.add_files([first]), 0);
         assert_eq!(app.files.len(), 2);
@@ -2320,13 +2329,17 @@ mod gui_regression_tests {
         std::fs::write(&source, b"payload").expect("write source");
 
         let (sender, receiver) = mpsc::channel();
-        sender.send(WorkerEvent::FileCompleted {
-            source: source.clone(),
-            bytes: 7,
-        }).expect("send completion");
-        sender.send(WorkerEvent::Summary {
-            description: "Итог: успешно 1; ошибок 0; объём 7 B.".to_owned(),
-        }).expect("send summary");
+        sender
+            .send(WorkerEvent::FileCompleted {
+                source: source.clone(),
+                bytes: 7,
+            })
+            .expect("send completion");
+        sender
+            .send(WorkerEvent::Summary {
+                description: "Итог: успешно 1; ошибок 0; объём 7 B.".to_owned(),
+            })
+            .expect("send summary");
         sender.send(WorkerEvent::Finished).expect("send finished");
 
         let mut app = AceApp::default();
@@ -2342,7 +2355,11 @@ mod gui_regression_tests {
         assert!(!app.running);
         assert!(app.files.is_empty());
         assert!(app.status.contains("Итог: успешно 1"));
-        assert!(app.completed.iter().any(|line| line.contains("Готово: copied.txt")));
+        assert!(
+            app.completed
+                .iter()
+                .any(|line| line.contains("Готово: copied.txt"))
+        );
 
         std::fs::remove_dir_all(directory).expect("remove test directory");
     }
