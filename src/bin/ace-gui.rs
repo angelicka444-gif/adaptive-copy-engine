@@ -943,8 +943,7 @@ impl AceApp {
                     } else {
                         format!(
                             "Очередь завершена. Успешно: {}; ошибок: {}.",
-                            self.executor.successful_tasks,
-                            self.executor.failed_tasks
+                            self.executor.successful_tasks, self.executor.failed_tasks
                         )
                     };
                     self.finish_worker(status);

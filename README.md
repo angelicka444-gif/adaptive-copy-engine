@@ -101,3 +101,5 @@ The atomic-publication observer uses clippy-clean let-chain guards and remains p
 On Windows, the source-parent junction regression accepts both standard Rust I/O rejection kinds and the native ERROR_CANT_ACCESS_FILE response (681), while still requiring that no destination file is published.
 
 The GUI's success/error notification uses the native Windows taskbar-attention signal plus an audible cue, while keeping the final summary visible in the main status area.
+
+The source is rustfmt-checked on both Linux and Windows runners as part of the current commit's CI gate.
