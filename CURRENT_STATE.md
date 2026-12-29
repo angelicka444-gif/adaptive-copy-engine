@@ -55,3 +55,16 @@
 - Main page uses vertical-only scrolling; queue and execution/result cards are full-width stacked sections. Long helper text, integration messages, source/destination paths and result rows use wrapped labels instead of expanding the content width.
 
 - The Windows layout stress screenshot uses the minimum supported 560 px window width with settings open and long queue/result content.
+
+
+## GUI: ошибки, большие очереди, прогресс и восстановление worker (2026-12-29)
+- File outcomes сохраняют `io::ErrorKind`; GUI объясняет конфликты имён/no-overwrite, отказ в доступе, отсутствующие пути, заполненный накопитель, read-only media и неподдерживаемые операции, сохраняя исходное системное сообщение.
+- Очередь и результаты используют виртуализированную прокрутку `show_rows`; stress fixture увеличен до 5 000 элементов в обеих коллекциях. Полный текст строки доступен при наведении.
+- Живой прогресс считает завершённые успешные и неуспешные исходы. Отменённые задания не увеличивают счётчик обработанных; GUI объединяет монотонные счётчики worker и показывает успешные/неуспешные операции отдельно.
+- Штатное завершение и disconnect используют общую очистку состояния интерфейса. При panic снимаются застрявшие текущий файл, активные worker и очередь; добавлен regression test.
+
+## Storage classification, topology и воспроизводимые измерения (2026-12-29)
+- SATA SSD определяется только когда Win32 сообщает SATA bus и корректный no-seek-penalty. Отсутствие seek penalty на неизвестной шине теперь остаётся Unknown, а не угадывает SATA SSD. Для NVMe/removable добавлены deterministic tests.
+- Объединение нескольких source endpoints сортирует и удаляет дубликаты физических ID; смешанные типы и неизвестные источники переводят результат в fail-closed Unknown.
+- Planner matrix покрывает same/separate HDD, SATA SSD, NVMe, mixed SATA/NVMe, removable, HDD→removable, network и Unknown; противоречивые типы одного физического ID переключаются на одну очередь.
+- `examples/storage-benchmark.rs` добавляет чередующееся сравнение adaptive и conservative single-queue с проверкой копии по путям/длинам/hash и CSV. Физические замеры ещё не выполнены; ускорение не заявляется.

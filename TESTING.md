@@ -85,3 +85,18 @@ Hosted Windows CI доказывает поведение только на runn
 - The capture script itself sets the stress window to 576×520 outer pixels; screenshot width must be at least 540 px and height at least 450 px. Do not silently resize the stress capture back to the standard wide window.
 
 - The full Alt+V smoke must use the GUI event handler itself: PasteResult adds the clipboard paths to the queue and starts the copy. Verify a separate destination receives the selected file and nested directory with identical contents.
+
+
+## Воспроизводимое сравнение скорости накопителей
+
+В проект добавлен benchmark без дополнительных crates: `examples/storage-benchmark.rs`. Он копирует один и тот же неизменяемый каталог на реальные указанные пути, чередует порядок adaptive/control по повторам и сравнивает результат с консервативной однопоточной очередью. Перед замером каждая копия проверяется по относительным путям, типам объектов, длинам и потоковому FNV-1a hash; CSV фиксирует длительность, MiB/s, число файлов, выбранную стратегию, глубину очереди и число потоков.
+
+Запуск из PowerShell в корне репозитория:
+
+```powershell
+cargo run --release --example storage-benchmark -- "D:\\Dataset" "E:\\ACE-Bench" nvme disk:0 sata disk:1 5
+```
+
+Аргументы: исходный каталог, папка для результатов, тип и ID физического диска источника, тип и ID назначения, число повторов (1–20; по умолчанию 5). Типы: `hdd`, `sata`, `nvme`, `removable`, `network`, `unknown`; неизвестный ID задаётся как `-`. Типы и ID следует переносить из фактической диагностики ACE; нельзя подставлять профиль, не соответствующий реальным путям. CSV сохраняется в отдельной папке `ace-benchmark-*`.
+
+Контрольный режим использует Unknown endpoints и консервативную очередь, adaptive использует указанный профиль на тех же физических путях. Порядок прогонов чередуется. Benchmark не очищает системный файловый кэш и не заявляет ускорение: для выводов нужны несколько повторов на каждом реальном сочетании накопителей, одинаковое состояние фоновой нагрузки и интерпретация результатов именно на этом ПК. Hosted CI не заменяет тест на реальных HDD/SATA/NVMe/сетевых/съёмных устройствах.

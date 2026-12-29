@@ -46,3 +46,9 @@
 ## Storage discovery regression correction — v1.0.5
 - Исправлено чтение Win32 seek-penalty descriptor: флаг берётся с byte offset 8 после двух DWORD header fields.
 - Неполные ответы остаются Unknown; добавлены regression tests для SSD/HDD flag и truncated descriptor.
+
+
+## Следующая QA-граница после исправлений 2026-12-29
+- Source-level regression coverage теперь включает большую GUI-очередь (5 000 строк), понятные ошибки, worker panic recovery, outcome-based progress и комбинации storage classification/planner.
+- `examples/storage-benchmark.rs` позволяет повторять сравнения adaptive/conservative на явно заданных реальных путях.
+- До статуса hardware-validated остаётся exact-commit Windows CI, просмотр stress screenshot и запуск тестов на реальных same-HDD, separate HDD, SATA, NVMe, network и removable комбинациях. Фиксировать CSV и физические ID; ускорение не выводить только из выбранной стратегии.
