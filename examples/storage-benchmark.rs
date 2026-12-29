@@ -57,8 +57,17 @@ fn snapshot(root: &Path) -> io::Result<Vec<Entry>> {
 }
 fn csv(s: &str) -> String { format!("\"{}\"", s.replace('"', "\"\"")) }
 
+struct TrialResult {
+    elapsed_ms: u128,
+    plan: CopyPlan,
+    workers: u32,
+    state: CopyExecutionState,
+    bytes: u64,
+    files: u64,
+}
+
 fn trial(source: &Path, target: &Path, devices: CopyDeviceEndpoints)
-    -> Result<(u128, CopyPlan, u32, CopyExecutionState, u64, u64), Box<dyn Error>>
+    -> Result<TrialResult, Box<dyn Error>>
 {
     fs::create_dir(target)?;
     let final_state = std::sync::Mutex::new(CopyExecutionState::default());
@@ -81,7 +90,14 @@ fn trial(source: &Path, target: &Path, devices: CopyDeviceEndpoints)
     if before != after { return Err(err("copied directory tree verification failed").into()); }
     let files = before.iter().filter(|e| !e.directory).count() as u64;
     let state = *final_state.lock().expect("final executor state");
-    Ok((elapsed, report.plan, report.workers_used, state, report.bytes_copied, files))
+    Ok(TrialResult {
+        elapsed_ms: elapsed,
+        plan: report.plan,
+        workers: report.workers_used,
+        state,
+        bytes: report.bytes_copied,
+        files,
+    })
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -120,16 +136,40 @@ fn main() -> Result<(), Box<dyn Error>> {
         };
         for (mode, endpoints) in order {
             let target = root.join(format!("repeat-{:02}-{mode}", i + 1));
-            let (ms, plan, workers, state, bytes, count) = trial(&source, &target, endpoints.clone())?;
-            let rate = bytes as f64 / (1024.0 * 1024.0) / (ms as f64 / 1000.0).max(0.001);
-            let line = format!("{},{},{},{:.3},{},{},{},{},{},{},{},{},{},{},{},{},true",
-                i+1, mode, ms, rate, count, bytes, format!("{:?}",plan.strategy), plan.io_queue_depth,
-                workers, state.completed_tasks, state.successful_tasks, state.failed_tasks,
-                csv(&format!("{:?}",endpoints.source.kind)), csv(&endpoints.source.physical_id),
-                csv(&format!("{:?}",endpoints.destination.kind)), csv(&endpoints.destination.physical_id));
+            let trial = trial(&source, &target, endpoints.clone())?;
+            let rate = trial.bytes as f64 / (1024.0 * 1024.0)
+                / (trial.elapsed_ms as f64 / 1000.0).max(0.001);
+            let strategy = format!("{:?}", trial.plan.strategy);
+            let source_kind = format!("{:?}", endpoints.source.kind);
+            let destination_kind = format!("{:?}", endpoints.destination.kind);
+            let line = format!(
+                "{},{},{},{:.3},{},{},{},{},{},{},{},{},{},{},{},{},true",
+                i + 1,
+                mode,
+                trial.elapsed_ms,
+                rate,
+                trial.files,
+                trial.bytes,
+                strategy,
+                trial.plan.io_queue_depth,
+                trial.workers,
+                trial.state.completed_tasks,
+                trial.state.successful_tasks,
+                trial.state.failed_tasks,
+                csv(&source_kind),
+                csv(&endpoints.source.physical_id),
+                csv(&destination_kind),
+                csv(&endpoints.destination.physical_id)
+            );
             writeln!(file, "{line}")?; file.flush()?;
-            println!("repeat {} {mode}: {:.2} MiB/s · {:?} · queue {} · {} workers · verified",
-                i+1, rate, plan.strategy, plan.io_queue_depth, workers);
+            println!(
+                "repeat {} {mode}: {:.2} MiB/s · {:?} · queue {} · {} workers · verified",
+                i + 1,
+                rate,
+                trial.plan.strategy,
+                trial.plan.io_queue_depth,
+                trial.workers
+            );
         }
     }
     println!("CSV: {}", csv_path.display());

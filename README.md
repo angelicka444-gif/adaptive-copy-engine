@@ -73,3 +73,6 @@ Windows QA отдельно проверяет регистрацию горяч
 
 
 Rust-код проходит CI-проверки `cargo fmt --all -- --check`, Clippy с `-D warnings` и `cargo test --all-targets`; сценарии тестирования накопителей описаны в [TESTING.md](TESTING.md).
+
+
+The storage benchmark verifies copied file trees and records repeat runs; it reports measurements, not guaranteed speedups.

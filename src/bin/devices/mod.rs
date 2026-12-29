@@ -391,7 +391,7 @@ mod windows {
 #[cfg(test)]
 mod storage_classification_tests {
     use super::{classify_storage_device, combine_source_endpoints};
-    use crate::strategy::{DeviceEndpoint, StorageKind};
+    use adaptive_copy_engine::strategy::{DeviceEndpoint, StorageKind};
     fn endpoint(kind: StorageKind, ids: &str) -> DeviceEndpoint {
         DeviceEndpoint { kind, physical_id: ids.to_owned() }
     }

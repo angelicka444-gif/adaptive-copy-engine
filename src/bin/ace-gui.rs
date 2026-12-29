@@ -1999,16 +1999,23 @@ mod gui_regression_tests {
         let (sender, receiver) = mpsc::channel();
         drop(sender);
         let worker = thread::spawn(|| panic!("simulated worker panic"));
-        let mut app = AceApp {
-            receiver: Some(receiver), worker_thread: Some(worker), running: true,
-            current_file: Some(PathBuf::from("stuck.bin")), current_bytes: 12, current_total: 100,
-            executor: CopyExecutionState {
-                active_workers: 2, planned_workers: 4, queued_tasks: 7,
-                completed_tasks: 3, successful_tasks: 2, failed_tasks: 1, queue_capacity: 8,
-            },
-            total_files: 10,
-            ..AceApp::default()
+        let mut app = AceApp::default();
+        app.receiver = Some(receiver);
+        app.worker_thread = Some(worker);
+        app.running = true;
+        app.current_file = Some(PathBuf::from("stuck.bin"));
+        app.current_bytes = 12;
+        app.current_total = 100;
+        app.executor = CopyExecutionState {
+            active_workers: 2,
+            planned_workers: 4,
+            queued_tasks: 7,
+            completed_tasks: 3,
+            successful_tasks: 2,
+            failed_tasks: 1,
+            queue_capacity: 8,
         };
+        app.total_files = 10;
         app.poll_worker();
         assert!(!app.running);
         assert!(app.receiver.is_none() && app.cancel_flag.is_none());
