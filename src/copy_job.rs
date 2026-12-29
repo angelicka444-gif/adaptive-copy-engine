@@ -1209,6 +1209,7 @@ mod tests {
         drop(opened);
         fs::rename(&child, &moved).expect("rename should succeed after capability is dropped");
     }
+
     #[test]
     fn simultaneous_same_name_copies_publish_exactly_one_complete_file() {
         use std::sync::{Arc, Barrier};
@@ -1222,17 +1223,20 @@ mod tests {
 
         let workers = 8;
         let barrier = Arc::new(Barrier::new(workers));
-        let handles = (0..workers).map(|_| {
-            let source = source.clone();
-            let destination = destination.clone();
-            let barrier = Arc::clone(&barrier);
-            thread::spawn(move || {
-                barrier.wait();
-                copy_file(&source, &destination).map(|_| ())
+        let handles = (0..workers)
+            .map(|_| {
+                let source = source.clone();
+                let destination = destination.clone();
+                let barrier = Arc::clone(&barrier);
+                thread::spawn(move || {
+                    barrier.wait();
+                    copy_file(&source, &destination).map(|_| ())
+                })
             })
-        }).collect::<Vec<_>>();
+            .collect::<Vec<_>>();
 
-        let results = handles.into_iter()
+        let results = handles
+            .into_iter()
             .map(|handle| handle.join().expect("copy worker must not panic"))
             .collect::<Vec<_>>();
         assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
@@ -1243,10 +1247,16 @@ mod tests {
             workers - 1
         );
         assert_eq!(fs::read(&destination).expect("published destination"), expected);
-        let names = fs::read_dir(dir.path()).expect("read directory")
-            .map(|entry| entry.expect("entry").file_name()).collect::<Vec<_>>();
+        let names = fs::read_dir(dir.path())
+            .expect("read directory")
+            .map(|entry| entry.expect("entry").file_name())
+            .collect::<Vec<_>>();
         assert_eq!(names.len(), 2, "source and destination only");
-        assert!(names.iter().all(|name| !name.to_string_lossy().contains(".ace-tmp-")));
+        assert!(
+            names
+                .iter()
+                .all(|name| !name.to_string_lossy().contains(".ace-tmp-"))
+        );
     }
 
     #[test]
@@ -1291,7 +1301,10 @@ mod tests {
         watcher.join().expect("observer must not panic");
         result.expect("copy sparse source");
         assert!(!invalid.load(Ordering::Acquire));
-        assert_eq!(fs::metadata(&destination).expect("metadata").len(), expected_len);
+        assert_eq!(
+            fs::metadata(&destination).expect("metadata").len(),
+            expected_len
+        );
     }
 
     #[test]
@@ -1332,7 +1345,9 @@ mod tests {
 
         let result = catch_unwind(AssertUnwindSafe(|| {
             let _ = copy_file_with_progress(&source, &destination, &cancelled, |copied, _| {
-                if copied > 0 { panic!("injected worker panic"); }
+                if copied > 0 {
+                    panic!("injected worker panic");
+                }
             });
         }));
 
@@ -1355,10 +1370,12 @@ mod tests {
 
         let error = copy_file_with_progress(&source, &destination, &cancelled, |copied, _| {
             if copied > 0 && !changed {
-                fs::write(&source, b"source changed during the copy").expect("mutate source");
+                fs::write(&source, b"source changed during the copy")
+                    .expect("mutate source");
                 changed = true;
             }
-        }).expect_err("source mutation must be detected");
+        })
+        .expect_err("source mutation must be detected");
 
         assert!(changed);
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
@@ -1385,10 +1402,19 @@ mod tests {
                 assert_eq!(error.raw_os_error(), Some(32));
                 writer_blocked = true;
             }
-        }).expect("copy while source is held read-only");
+        })
+        .expect("copy while source is held read-only");
 
         assert!(writer_blocked);
-        assert_eq!(fs::metadata(&destination).expect("metadata").len(), 512 * 1024);
+        let moved = dir.path().join("source-moved.bin");
+        let rename_error = fs::rename(&source, &moved)
+            .expect_err("source rename must be denied while the copy handle is open");
+        assert_eq!(rename_error.raw_os_error(), Some(32));
+        assert!(source.exists());
+        assert_eq!(
+            fs::metadata(&destination).expect("metadata").len(),
+            512 * 1024
+        );
     }
 
     #[cfg(windows)]
@@ -1403,15 +1429,26 @@ mod tests {
         fs::create_dir(&real_parent).expect("create real parent");
         fs::write(real_parent.join("source.bin"), b"payload").expect("write source");
 
-        let status = Command::new("cmd").args(["/C", "mklink", "/J"])
-            .arg(&alias_parent).arg(&real_parent).status()
+        let status = Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&alias_parent)
+            .arg(&real_parent)
+            .status()
             .expect("start junction command");
-        assert!(status.success(), "Windows runner must create the test junction");
+        assert!(
+            status.success(),
+            "Windows runner must create the test junction"
+        );
 
         let error = copy_file(&alias_parent.join("source.bin"), &destination)
             .expect_err("junction in source path must be rejected");
         assert!(
-            matches!(error.kind(), io::ErrorKind::PermissionDenied | io::ErrorKind::NotFound | io::ErrorKind::Other),
+            matches!(
+                error.kind(),
+                io::ErrorKind::PermissionDenied
+                    | io::ErrorKind::NotFound
+                    | io::ErrorKind::Other
+            ),
             "unexpected junction rejection: {error}"
         );
         assert!(!destination.exists());
@@ -1430,8 +1467,13 @@ mod tests {
         let cancelled = AtomicBool::new(false);
         LAST_COPY_BUFFER_SIZE.with(|size| size.set(0));
         let report = copy_file_with_buffer_limit(
-            &source, &destination, &cancelled, 64 * 1024, |_, _| {}
-        ).expect("stream large sparse file");
+            &source,
+            &destination,
+            &cancelled,
+            64 * 1024,
+            |_, _| {},
+        )
+        .expect("stream large sparse file");
         let observed = LAST_COPY_BUFFER_SIZE.with(std::cell::Cell::get);
 
         assert_eq!(report.bytes_copied, expected_len);
@@ -1487,7 +1529,10 @@ mod tests {
             .arg(&outside)
             .status()
             .expect("start junction command");
-        assert!(status.success(), "Windows runner must create a directory junction");
+        assert!(
+            status.success(),
+            "Windows runner must create a directory junction"
+        );
 
         let error = copy_directory(&source, &destination)
             .expect_err("source-tree junction must be rejected");
