@@ -1239,14 +1239,25 @@ mod tests {
             .into_iter()
             .map(|handle| handle.join().expect("copy worker must not panic"))
             .collect::<Vec<_>>();
-        assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
         assert_eq!(
-            results.iter().filter(|result| {
-                result.as_ref().is_err_and(|error| error.kind() == io::ErrorKind::AlreadyExists)
-            }).count(),
+            results.iter().filter(|result| result.is_ok()).count(),
+            1
+        );
+        assert_eq!(
+            results
+                .iter()
+                .filter(|result| {
+                    result
+                        .as_ref()
+                        .is_err_and(|error| error.kind() == io::ErrorKind::AlreadyExists)
+                })
+                .count(),
             workers - 1
         );
-        assert_eq!(fs::read(&destination).expect("published destination"), expected);
+        assert_eq!(
+            fs::read(&destination).expect("published destination"),
+            expected
+        );
         let names = fs::read_dir(dir.path())
             .expect("read directory")
             .map(|entry| entry.expect("entry").file_name())
@@ -1326,8 +1337,10 @@ mod tests {
                 fs::read(&destination).expect("read destination"),
                 b"preserve foreign content"
             );
-            let names = fs::read_dir(dir.path()).expect("read directory")
-                .map(|entry| entry.expect("entry").file_name()).collect::<Vec<_>>();
+            let names = fs::read_dir(dir.path())
+                .expect("read directory")
+                .map(|entry| entry.expect("entry").file_name())
+                .collect::<Vec<_>>();
             assert_eq!(names.len(), 2, "source and destination only");
             assert!(names.iter().all(|name| !name.to_string_lossy().contains(".ace-tmp-")));
         }
@@ -1353,8 +1366,10 @@ mod tests {
 
         assert!(result.is_err());
         assert!(!destination.exists());
-        let names = fs::read_dir(dir.path()).expect("read directory")
-            .map(|entry| entry.expect("entry").file_name()).collect::<Vec<_>>();
+        let names = fs::read_dir(dir.path())
+            .expect("read directory")
+            .map(|entry| entry.expect("entry").file_name())
+            .collect::<Vec<_>>();
         assert_eq!(names, vec![std::ffi::OsString::from("source.bin")]);
     }
 
@@ -1394,22 +1409,25 @@ mod tests {
         fs::write(&source, vec![0x42; 512 * 1024]).expect("write source");
         let cancelled = AtomicBool::new(false);
         let mut writer_blocked = false;
+        let mut rename_blocked = false;
+        let moved = dir.path().join("source-moved.bin");
 
         copy_file_with_progress(&source, &destination, &cancelled, |copied, _| {
             if copied > 0 && !writer_blocked {
                 let error = fs::write(&source, b"concurrent mutation")
                     .expect_err("source write must be denied while the copy handle is open");
                 assert_eq!(error.raw_os_error(), Some(32));
+                let rename_error = fs::rename(&source, &moved)
+                    .expect_err("source rename must be denied while the copy handle is open");
+                assert_eq!(rename_error.raw_os_error(), Some(32));
                 writer_blocked = true;
+                rename_blocked = true;
             }
         })
         .expect("copy while source is held read-only");
 
         assert!(writer_blocked);
-        let moved = dir.path().join("source-moved.bin");
-        let rename_error = fs::rename(&source, &moved)
-            .expect_err("source rename must be denied while the copy handle is open");
-        assert_eq!(rename_error.raw_os_error(), Some(32));
+        assert!(rename_blocked);
         assert!(source.exists());
         assert_eq!(
             fs::metadata(&destination).expect("metadata").len(),
