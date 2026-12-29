@@ -76,3 +76,6 @@ Rust-код проходит CI-проверки `cargo fmt --all -- --check`, C
 
 
 The storage benchmark verifies copied file trees and records repeat runs; it reports measurements, not guaranteed speedups.
+
+
+Storage-planner test coverage includes mixed device classes and ambiguous/unknown physical identity; the benchmark does not infer a speedup from the selected strategy.

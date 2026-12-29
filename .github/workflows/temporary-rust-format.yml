@@ -1,4 +1,4 @@
-name: Temporary Rust format and validation
+name: Temporary Rust format and validation retry 2
 
 on:
   push:
