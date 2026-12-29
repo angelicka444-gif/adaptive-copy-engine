@@ -92,3 +92,13 @@
 - Progress accounting now distinguishes a genuine OS `Interrupted` I/O failure from a user-requested cancellation. Only an Interrupted result observed while the cancellation flag is set is excluded from completed/failed counts; otherwise it is retained as a failed file outcome. Added a deterministic classification regression test.
 
 - Formatting for the cross-platform cancellation regression test is kept rustfmt-clean; README is updated in the same source push to satisfy the repository documentation gate.
+
+
+## 2026-12-29 — CopyJob race, publication and fault-injection QA
+
+- Hardened Windows source opening: ACE allows readers but denies new write/delete handles while the source is copied.
+- Added an eight-thread same-destination race and a concurrent observer for complete-file-only publication.
+- Added thread-local write fault injection for partial writes followed by StorageFull or BrokenPipe; tests assert cleanup and no overwrite.
+- Added panic-unwind cleanup, Unix source-mutation detection, Windows junction rejection and a 64 KiB instrumented worker-buffer test on a 16 MiB sparse file.
+- Physical unplug and abrupt process/power termination are not simulated. Drop cleanup is not a claim of cleanup after process kill; stale-temp recovery is not implemented.
+- Exact-commit Windows and Rust CI results are pending.

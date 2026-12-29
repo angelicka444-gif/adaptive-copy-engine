@@ -14,6 +14,13 @@ const COPY_BUFFER_BYTES: usize = 8 * 1024 * 1024;
 const MAX_TEMP_ATTEMPTS: u32 = 128;
 static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(0);
 
+#[cfg(test)]
+thread_local! {
+    static INJECTED_TEMP_WRITE_FAILURE: std::cell::Cell<Option<(usize, io::ErrorKind)>> =
+        const { std::cell::Cell::new(None) };
+    static LAST_COPY_BUFFER_SIZE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CopyFileReport {
     pub source: PathBuf,
@@ -336,6 +343,10 @@ fn open_file_child_no_follow(parent: &Dir, name: &OsStr) -> io::Result<File> {
     let mut options = CapOpenOptions::new();
     options.read(true).follow(FollowSymlinks::No);
 
+    // Keep a stable source snapshot on Windows: allow readers, deny writes/deletes.
+    #[cfg(windows)]
+    options.share_mode(0x0000_0001); // FILE_SHARE_READ
+
     let file = parent.open_with(Path::new(name), &options)?.into_std();
     let metadata = file.metadata()?;
     if is_reparse_or_symlink(&metadata) {
@@ -378,6 +389,26 @@ fn open_or_create_root_directory_no_follow(path: &Path) -> io::Result<(Dir, bool
 pub(crate) fn ensure_directory_no_follow(path: &Path) -> io::Result<bool> {
     let (_directory, created) = open_or_create_root_directory_no_follow(path)?;
     Ok(created)
+}
+
+fn write_temp_chunk(temp_file: &mut File, bytes: &[u8]) -> io::Result<()> {
+    #[cfg(test)]
+    {
+        let injected = INJECTED_TEMP_WRITE_FAILURE.with(std::cell::Cell::get);
+        if let Some((remaining, kind)) = injected {
+            if remaining <= bytes.len() {
+                if remaining > 0 {
+                    temp_file.write_all(&bytes[..remaining])?;
+                }
+                INJECTED_TEMP_WRITE_FAILURE.with(|failure| failure.set(None));
+                return Err(io::Error::new(kind, "injected temporary-file write failure"));
+            }
+            INJECTED_TEMP_WRITE_FAILURE.with(|failure| {
+                failure.set(Some((remaining - bytes.len(), kind)));
+            });
+        }
+    }
+    temp_file.write_all(bytes)
 }
 
 fn create_capability_temp(
@@ -466,6 +497,8 @@ where
             None => planned_buffer_size(initial_length),
         };
         let mut buffer = vec![0_u8; buffer_size];
+        #[cfg(test)]
+        LAST_COPY_BUFFER_SIZE.with(|size| size.set(buffer_size));
         let mut bytes_copied = 0_u64;
         loop {
             if cancelled.load(Ordering::Acquire) {
@@ -475,7 +508,7 @@ where
             if count == 0 {
                 break;
             }
-            temp_file.write_all(&buffer[..count])?;
+            write_temp_chunk(&mut temp_file, &buffer[..count])?;
             bytes_copied = bytes_copied.checked_add(count as u64).ok_or_else(|| {
                 io::Error::new(io::ErrorKind::InvalidData, "copied byte count overflowed")
             })?;
@@ -1176,4 +1209,234 @@ mod tests {
         drop(opened);
         fs::rename(&child, &moved).expect("rename should succeed after capability is dropped");
     }
+    #[test]
+    fn simultaneous_same_name_copies_publish_exactly_one_complete_file() {
+        use std::sync::{Arc, Barrier};
+        use std::thread;
+
+        let dir = TestDir::new();
+        let source = dir.path().join("source.bin");
+        let destination = dir.path().join("shared destination.bin");
+        let expected = vec![0xA7; 2 * 1024 * 1024];
+        fs::write(&source, &expected).expect("write source");
+
+        let workers = 8;
+        let barrier = Arc::new(Barrier::new(workers));
+        let handles = (0..workers).map(|_| {
+            let source = source.clone();
+            let destination = destination.clone();
+            let barrier = Arc::clone(&barrier);
+            thread::spawn(move || {
+                barrier.wait();
+                copy_file(&source, &destination).map(|_| ())
+            })
+        }).collect::<Vec<_>>();
+
+        let results = handles.into_iter()
+            .map(|handle| handle.join().expect("copy worker must not panic"))
+            .collect::<Vec<_>>();
+        assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
+        assert_eq!(
+            results.iter().filter(|result| {
+                result.as_ref().is_err_and(|error| error.kind() == io::ErrorKind::AlreadyExists)
+            }).count(),
+            workers - 1
+        );
+        assert_eq!(fs::read(&destination).expect("published destination"), expected);
+        let names = fs::read_dir(dir.path()).expect("read directory")
+            .map(|entry| entry.expect("entry").file_name()).collect::<Vec<_>>();
+        assert_eq!(names.len(), 2, "source and destination only");
+        assert!(names.iter().all(|name| !name.to_string_lossy().contains(".ace-tmp-")));
+    }
+
+    #[test]
+    fn final_name_is_never_visible_until_the_entire_file_is_ready() {
+        use std::sync::atomic::AtomicBool as Flag;
+        use std::sync::Arc;
+        use std::thread;
+
+        let dir = TestDir::new();
+        let source = dir.path().join("large-source.bin");
+        let destination = dir.path().join("published.bin");
+        let expected_len = 32 * 1024 * 1024_u64;
+        let source_file = File::create(&source).expect("create sparse source");
+        source_file.set_len(expected_len).expect("size sparse source");
+        drop(source_file);
+
+        let finished = Arc::new(Flag::new(false));
+        let invalid = Arc::new(Flag::new(false));
+        let watcher = {
+            let destination = destination.clone();
+            let finished = Arc::clone(&finished);
+            let invalid = Arc::clone(&invalid);
+            thread::spawn(move || {
+                while !finished.load(Ordering::Acquire) {
+                    if let Ok(metadata) = fs::metadata(&destination) {
+                        if metadata.len() != expected_len {
+                            invalid.store(true, Ordering::Release);
+                        }
+                    }
+                    thread::yield_now();
+                }
+                if let Ok(metadata) = fs::metadata(&destination) {
+                    if metadata.len() != expected_len {
+                        invalid.store(true, Ordering::Release);
+                    }
+                }
+            })
+        };
+
+        let result = copy_file(&source, &destination);
+        finished.store(true, Ordering::Release);
+        watcher.join().expect("observer must not panic");
+        result.expect("copy sparse source");
+        assert!(!invalid.load(Ordering::Acquire));
+        assert_eq!(fs::metadata(&destination).expect("metadata").len(), expected_len);
+    }
+
+    #[test]
+    fn partial_write_storage_full_and_disconnect_errors_clean_up_temp_files() {
+        let dir = TestDir::new();
+        let source = dir.path().join("source.bin");
+        let destination = dir.path().join("destination.bin");
+        fs::write(&source, vec![0x55; 1024 * 1024]).expect("write source");
+        fs::write(&destination, b"preserve foreign content").expect("write destination");
+
+        for kind in [io::ErrorKind::StorageFull, io::ErrorKind::BrokenPipe] {
+            INJECTED_TEMP_WRITE_FAILURE.with(|failure| failure.set(Some((17, kind))));
+            let error = copy_file(&source, &destination)
+                .expect_err("injected write failure must abort the copy");
+            INJECTED_TEMP_WRITE_FAILURE.with(|failure| failure.set(None));
+
+            assert_eq!(error.kind(), kind);
+            assert_eq!(
+                fs::read(&destination).expect("read destination"),
+                b"preserve foreign content"
+            );
+            let names = fs::read_dir(dir.path()).expect("read directory")
+                .map(|entry| entry.expect("entry").file_name()).collect::<Vec<_>>();
+            assert_eq!(names.len(), 2, "source and destination only");
+            assert!(names.iter().all(|name| !name.to_string_lossy().contains(".ace-tmp-")));
+        }
+    }
+
+    #[test]
+    fn panic_during_streaming_unwinds_and_removes_private_temporary_file() {
+        use std::panic::{catch_unwind, AssertUnwindSafe};
+
+        let dir = TestDir::new();
+        let source = dir.path().join("source.bin");
+        let destination = dir.path().join("destination.bin");
+        fs::write(&source, vec![0x29; 1024 * 1024]).expect("write source");
+        let cancelled = AtomicBool::new(false);
+
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            let _ = copy_file_with_progress(&source, &destination, &cancelled, |copied, _| {
+                if copied > 0 { panic!("injected worker panic"); }
+            });
+        }));
+
+        assert!(result.is_err());
+        assert!(!destination.exists());
+        let names = fs::read_dir(dir.path()).expect("read directory")
+            .map(|entry| entry.expect("entry").file_name()).collect::<Vec<_>>();
+        assert_eq!(names, vec![std::ffi::OsString::from("source.bin")]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn source_mutation_during_copy_is_detected_before_publication() {
+        let dir = TestDir::new();
+        let source = dir.path().join("source.bin");
+        let destination = dir.path().join("destination.bin");
+        fs::write(&source, vec![0x42; 512 * 1024]).expect("write source");
+        let cancelled = AtomicBool::new(false);
+        let mut changed = false;
+
+        let error = copy_file_with_progress(&source, &destination, &cancelled, |copied, _| {
+            if copied > 0 && !changed {
+                fs::write(&source, b"source changed during the copy").expect("mutate source");
+                changed = true;
+            }
+        }).expect_err("source mutation must be detected");
+
+        assert!(changed);
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert!(!destination.exists());
+        let names = fs::read_dir(dir.path()).expect("read directory")
+            .map(|entry| entry.expect("entry").file_name()).collect::<Vec<_>>();
+        assert_eq!(names, vec![std::ffi::OsString::from("source.bin")]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn source_handle_prevents_writes_and_renames_until_copy_finishes() {
+        let dir = TestDir::new();
+        let source = dir.path().join("source.bin");
+        let destination = dir.path().join("destination.bin");
+        fs::write(&source, vec![0x42; 512 * 1024]).expect("write source");
+        let cancelled = AtomicBool::new(false);
+        let mut writer_blocked = false;
+
+        copy_file_with_progress(&source, &destination, &cancelled, |copied, _| {
+            if copied > 0 && !writer_blocked {
+                let error = fs::write(&source, b"concurrent mutation")
+                    .expect_err("source write must be denied while the copy handle is open");
+                assert_eq!(error.raw_os_error(), Some(32));
+                writer_blocked = true;
+            }
+        }).expect("copy while source is held read-only");
+
+        assert!(writer_blocked);
+        assert_eq!(fs::metadata(&destination).expect("metadata").len(), 512 * 1024);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn rejects_windows_junctions_as_reparse_points() {
+        use std::process::Command;
+
+        let dir = TestDir::new();
+        let real_parent = dir.path().join("real-parent");
+        let alias_parent = dir.path().join("junction-parent");
+        let destination = dir.path().join("copy.bin");
+        fs::create_dir(&real_parent).expect("create real parent");
+        fs::write(real_parent.join("source.bin"), b"payload").expect("write source");
+
+        let status = Command::new("cmd").args(["/C", "mklink", "/J"])
+            .arg(&alias_parent).arg(&real_parent).status()
+            .expect("start junction command");
+        assert!(status.success(), "Windows runner must create the test junction");
+
+        let error = copy_file(&alias_parent.join("source.bin"), &destination)
+            .expect_err("junction in source path must be rejected");
+        assert!(
+            matches!(error.kind(), io::ErrorKind::PermissionDenied | io::ErrorKind::NotFound | io::ErrorKind::Other),
+            "unexpected junction rejection: {error}"
+        );
+        assert!(!destination.exists());
+    }
+
+    #[test]
+    fn large_sparse_file_copy_uses_only_the_configured_worker_buffer() {
+        let dir = TestDir::new();
+        let source = dir.path().join("large-sparse.bin");
+        let destination = dir.path().join("large-copy.bin");
+        let expected_len = 16 * 1024 * 1024_u64;
+        let source_file = File::create(&source).expect("create sparse source");
+        source_file.set_len(expected_len).expect("size sparse source");
+        drop(source_file);
+
+        let cancelled = AtomicBool::new(false);
+        LAST_COPY_BUFFER_SIZE.with(|size| size.set(0));
+        let report = copy_file_with_buffer_limit(
+            &source, &destination, &cancelled, 64 * 1024, |_, _| {}
+        ).expect("stream large sparse file");
+        let observed = LAST_COPY_BUFFER_SIZE.with(std::cell::Cell::get);
+
+        assert_eq!(report.bytes_copied, expected_len);
+        assert_eq!(observed, 64 * 1024);
+        assert_eq!(fs::metadata(&destination).expect("metadata").len(), expected_len);
+    }
+
 }

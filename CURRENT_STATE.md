@@ -1,6 +1,6 @@
 # Текущее состояние ACE
 
-> **Последняя актуализация: 2026-12-28.** Актуально для исходников v1.0.5; результаты QA относятся только к точному commit и workflow run.
+> **Последняя актуализация: 2026-12-29.** Исходники на main — v1.0.7; результаты QA относятся только к точному commit и workflow run.
 
 ## Продукт и поставка
 - ACE — Windows x64 desktop-приложение на stable Rust/Cargo с русским GUI и отдельным CLI.
@@ -36,6 +36,19 @@
 ## Безопасность CopyJob
 - Сохранить no-overwrite, bounded I/O, sibling temporary file, flush/sync, атомарную публикацию и fail-closed обработку опасных путей.
 - Не заявлять защиту от TOCTOU без соответствующей реализации и тестов.
+- Windows source handle разрешает совместное чтение, но запрещает новые write/delete handles на время копирования.
+- Final name публикуется атомарным same-directory hard link и не заменяет существующую запись; требуется поддержка hard links на файловой системе назначения.
+- CopyJob QA включает concurrent same-name race, complete-file visibility, StorageFull/BrokenPipe partial-write injection, panic-unwind cleanup, source mutation, Windows junction rejection, no-overwrite и измерение фактического размера рабочего буфера.
+- Аварийный TerminateProcess, потеря питания или сбой ОС обходят Drop; очистка temp после такого события не гарантируется. Stale-temp recovery пока не реализовано.
+
+## CopyJob safety QA expansion (2026-12-29)
+- Added deterministic write-fault injection for partial writes followed by StorageFull or BrokenPipe; tests assert temp cleanup and preservation of a foreign destination.
+- Eight concurrent writers race for one destination; exactly one may publish.
+- A concurrent observer verifies that the public destination appears only with its complete expected length.
+- Panic unwind is tested. Windows blocks concurrent source write/delete opens; Unix detects a length-changing source mutation before publication.
+- Windows hosted CI creates a real directory junction and verifies reparse rejection.
+- A 16 MiB sparse-file test instruments the real copy buffer and enforces a 64 KiB configured limit.
+- Limitations: the injected errors are not a physical disk unplug; Drop does not execute after abrupt process kill or power loss, and stale-temp recovery is not yet implemented.
 
 ## Выпуск и ограничения проверки
 - Канонический Windows workflow: .github/workflows/desktop-package.yml.

@@ -25,6 +25,15 @@ cargo build --release --bins
 ## CopyJob safety
 Проверять no-overwrite race, temp lifecycle, partial writes, flush/publication, source mutation, symlink/reparse, TOCTOU, bounded memory, error handling, cancellation, Unicode, длинные пути, пустые каталоги и per-file outcomes.
 
+### Automated CopyJob regressions (2026-12-29)
+- Eight concurrent writers race for one name; exactly one must publish and the other seven must receive AlreadyExists.
+- A concurrent observer checks the final destination is never visible with a partial length.
+- Partial writes followed by StorageFull and BrokenPipe are injected at the write boundary; temporary files must be removed and existing destinations preserved.
+- Panic-unwind cleanup, source mutation detection, Windows source write exclusion, and real Windows junction rejection are tested.
+- A 16 MiB sparse file is copied while the actual worker buffer is instrumented and constrained to 64 KiB.
+
+The injected StorageFull/BrokenPipe tests model failures at the filesystem-write boundary; hosted CI cannot physically unplug a disk. Drop cleanup is proven for cancellation, I/O errors and panic unwinding, not for TerminateProcess, power loss or OS crash. Stale temporary-file recovery after an unclean shutdown is not implemented.
+
 Hosted Windows CI доказывает поведение только на runner. Он не подтверждает runtime совместимость физических Windows 10 22H2/Windows 11 устройств.
 
 

@@ -1,3 +1,9 @@
+## v1.0.7 — CopyJob safety and fault-injection regressions (2026-12-29)
+
+- Windows source handles now allow readers while denying concurrent write/delete opens during copying.
+- Added same-name concurrency, atomic visibility, partial-write/StorageFull/BrokenPipe injection, panic-unwind cleanup, source mutation, Windows junction and bounded-buffer regressions.
+- Abrupt process termination and physical device disconnection remain outside deterministic hosted tests; stale-temp recovery is not claimed.
+
 ## v1.0.6 — GUI, прогресс очереди и адаптивная топология (2026-12-29)
 
 - GUI показывает понятные причины конфликтов имён/no-overwrite, отказа в доступе, отсутствующего пути, нехватки места, read-only и неподдерживаемых операций; исходное сообщение ОС сохраняется для диагностики.

@@ -5,7 +5,7 @@
 <!-- BEGIN AUTO-PRODUCT -->
 ## Версия и состав продукта
 
-**Версия исходников:** `1.0.6` (единственный источник — корневой `Cargo.toml`; QA нового исходного коммита проверяется отдельно).
+**Версия исходников:** `1.0.7` (единственный источник — корневой `Cargo.toml`; QA нового исходного коммита проверяется отдельно).
 
 - **GUI:** русскоязычное приложение на eframe/egui с выбором файлов и папок, очередью, удалением отдельных элементов, запуском и отменой операций, прогрессом текущего файла и живым счётчиком обработанных файлов всей очереди, обновляемым по мере завершения каждого задания, а также результатами. Очередь и журнал результатов используют виртуализированную прокрутку для больших наборов; строки длинных путей и ошибок сокращаются визуально, а полный текст доступен при наведении. Ошибки конфликтов, доступа, отсутствующих путей и нехватки места показывают понятную причину вместе с системной диагностикой. Интерфейс использует вертикальную прокрутку и полноширинные секции; длинные подписи, настройки, пути и результаты переносятся по строкам; панель выбора файлов и папок также не использует переполняющую горизонтальную строку и не требуют горизонтальной прокрутки. Файловые операции выполняются вне UI-потока; при закрытии окна выполняется безопасная отмена и ожидание рабочего потока.
 - **CLI:** отдельный консольный исполняемый файл `ace.exe`.
@@ -84,3 +84,6 @@ Storage-planner test coverage includes mixed device classes and ambiguous/unknow
 Progress accounting also distinguishes user-requested cancellation from an unrelated OS `Interrupted` I/O error: only the former is excluded from completed/failed file totals.
 
 The cancellation-classification regression test covers both `Interrupted` and ordinary I/O error kinds with and without the cancel flag.
+
+
+CopyJob safety regression coverage for v1.0.7 includes concurrent same-name writers, complete-file-only publication, cancellation and panic cleanup, injected partial-write/StorageFull/BrokenPipe errors, source mutation, Windows writer exclusion and junction rejection, no-overwrite behavior, and an instrumented 64 KiB worker-buffer test on a 16 MiB sparse file. These deterministic hosted tests do not simulate physically unplugging a disk or killing the process without unwind.
