@@ -103,3 +103,5 @@ On Windows, the source-parent junction regression accepts both standard Rust I/O
 The GUI's success/error notification uses the native Windows taskbar-attention signal plus an audible cue, while keeping the final summary visible in the main status area.
 
 The source is rustfmt-checked on both Linux and Windows runners as part of the current commit's CI gate.
+
+When Alt+V is pressed while ACE is minimized, it first restores the main window and only then opens the native destination-folder picker. This keeps the dialog attached to a visible owner window.

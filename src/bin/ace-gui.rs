@@ -1136,7 +1136,7 @@ impl eframe::App for AceApp {
         if self.destination_picker_pending {
             if self.destination_picker_delay_frames > 0 {
                 self.destination_picker_delay_frames -= 1;
-                ui.ctx().request_repaint();
+                ui.ctx().request_repaint_after(Duration::from_millis(80));
             } else {
                 self.destination_picker_pending = false;
                 match FileDialog::new().pick_folder() {
