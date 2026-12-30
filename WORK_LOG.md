@@ -122,3 +122,10 @@
 - Replaced an unavailable generated windows-sys MessageBeep item with a small direct user32 binding; no additional crate is required.
 - Added a regression test for deferred destination-picker scheduling.
 - Exact-commit Windows/Linux Clippy, tests and package smoke are rerun.
+
+
+## 2026-12-30 — v1.0.9 actual-window layout verification
+
+- Inspected the Windows GUI screenshot from the v1.0.8 release; it exposed that the horizontal centering wrapper collapsed the cross-axis height of the nested ScrollArea. Only the header was visible.
+- Replaced the horizontal spacer row with a centered top-down layout and full-height allocation for the 900 px capped content column.
+- Strengthened Windows screenshot QA: verify meaningful panel pixels below the header, capture both minimum-width and maximized windows, and check the maximized card-content bounds are centered.

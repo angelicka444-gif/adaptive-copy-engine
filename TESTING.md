@@ -85,7 +85,7 @@ Hosted Windows CI доказывает поведение только на runn
 - Verify queue and execution/results cards remain full width at the minimum supported window size, are centered and width-capped on wide screens, and status/action controls do not push past the right edge.
 
 ## GUI minimum-width screenshot
-- The layout stress launch must open at 560×480 logical pixels, the minimum supported width, with settings expanded and long test content loaded.
+- The layout stress launch must open at 560×480 logical pixels, the minimum supported width, with settings expanded and long test content loaded. The screenshot check must reject a window that shows only the header and verify that panel surfaces are rendered below it.
 - Verify that all labels wrap, controls remain inside the client width, and there is no horizontal scrollbar; long pages remain reachable through vertical scrolling.
 
 ## Alt+V global hotkey + CF_HDROP end-to-end
@@ -93,7 +93,7 @@ Hosted Windows CI доказывает поведение только на runn
 - Start the GUI-subsystem Alt+V probe, verify that both default hotkeys are registered, inject Alt+V, and require a PasteResult event before timeout.
 - Assert that the PasteResult contains both the exact selected file path and directory path from CF_HDROP. A clipboard-only read probe is not sufficient for this acceptance test.
 
-- The capture script itself sets the stress window to 576×520 outer pixels; screenshot width must be at least 540 px and height at least 450 px. Do not silently resize the stress capture back to the standard wide window.
+- The capture script itself sets the narrow stress window to 576×520 outer pixels; screenshot width must be at least 540 px and height at least 450 px. It must also maximize the window, capture a second image, and verify that the rendered content column is centered within the maximized viewport.
 
 - The full Alt+V smoke must use the GUI event handler itself: PasteResult adds the clipboard paths to the queue and starts the copy. Verify a separate destination receives the selected file and nested directory with identical contents.
 

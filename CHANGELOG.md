@@ -1,3 +1,9 @@
+## v1.0.9 — Centered GUI viewport regression fix (2026-12-30)
+
+- Fixed the centered content wrapper: a horizontal layout collapsed the child viewport height and clipped the main page after its header.
+- The main ScrollArea now sits inside a top-down centered layout with a full-height child allocation and a 900 px maximum content width.
+- Windows GUI QA now verifies rendered panel pixels and saves a second maximized-window screenshot, checking that the visible card area is centered.
+
 ## v1.0.8 — Alt+V, completion feedback and responsive GUI (2026-12-29)
 
 - Alt+V now restores the ACE window, reports clipboard errors, retries CF_HDROP for about 550 ms, and opens the destination-folder picker when no valid destination is selected.

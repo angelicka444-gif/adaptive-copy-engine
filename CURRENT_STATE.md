@@ -1,6 +1,6 @@
 # Текущее состояние ACE
 
-> **Последняя актуализация: 2026-12-29.** Исходники на main — v1.0.8; результаты QA относятся только к точному commit и workflow run.
+> **Последняя актуализация: 2026-12-30.** Исходники на main — v1.0.9; результаты QA относятся только к точному commit и workflow run.
 
 ## Продукт и поставка
 - ACE — Windows x64 desktop-приложение на stable Rust/Cargo с русским GUI и отдельным CLI.
@@ -95,3 +95,9 @@
 ### Alt+V window-restore and destination-picker follow-up
 - The hotkey event restores/unminimizes ACE first. If no destination is configured, the native folder picker is deferred for two GUI frames so the restored owner window is ready before the dialog is shown.
 - The audible success/error cue uses a direct Windows user32 MessageBeep binding, avoiding reliance on an unavailable windows-sys generated symbol.
+
+
+## GUI viewport allocation correction (v1.0.9)
+- A real Windows screenshot exposed a clipping bug in the centering wrapper: a horizontal parent collapsed the cross-axis height of the child ScrollArea, leaving only the header visible.
+- Replaced the horizontal spacer row with a top-down centered layout that allocates the capped-width content at full available height.
+- The Windows screenshot gate now checks for actual rendered panel content, captures the maximized window separately, and asserts that the visible card area is horizontally centered.

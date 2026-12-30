@@ -264,23 +264,74 @@ jobs:
             if ($w -lt 540 -or $h -lt 450) {
               throw "ACE GUI window bounds remain invalid after sizing: RECT=($($rect.Left),$($rect.Top),$($rect.Right),$($rect.Bottom)); size=${w}x${h}; HWND=$hwnd; title=$([AceWindow]::Title($hwnd))"
             }
-            $bitmap = New-Object System.Drawing.Bitmap($w, $h)
-            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-            try {
-              $graphics.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bitmap.Size)
-              $bitmap.Save((Join-Path $PWD "artifacts/ACE-GUI-Screenshot.png"), [System.Drawing.Imaging.ImageFormat]::Png)
-            } finally { $graphics.Dispose(); $bitmap.Dispose() }
-            if (!(Test-Path "artifacts/ACE-GUI-Screenshot.png")) { throw "Screenshot file was not created" }
-            $image = [System.Drawing.Image]::FromFile((Join-Path $PWD "artifacts/ACE-GUI-Screenshot.png"))
-            try { if ($image.Width -lt 540 -or $image.Height -lt 450) { throw "Screenshot dimensions invalid: $($image.Width)x$($image.Height)" } }
-            finally { $image.Dispose() }
+             function Save-AceScreenshot([string]$Path, [int]$Left, [int]$Top, [int]$Width, [int]$Height) {
+               $bitmap = New-Object System.Drawing.Bitmap($Width, $Height)
+               $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+               try {
+                 $graphics.CopyFromScreen($Left, $Top, 0, 0, $bitmap.Size)
+                 $bitmap.Save($Path, [System.Drawing.Imaging.ImageFormat]::Png)
+               } finally { $graphics.Dispose(); $bitmap.Dispose() }
+             }
+             function Assert-AceVisibleContent([string]$Path, [bool]$RequireCentered) {
+               $bitmap = New-Object System.Drawing.Bitmap($Path)
+               try {
+                 $surfacePixels = 0
+                 $minX = $bitmap.Width
+                 $maxX = -1
+                 for ($y = 110; $y -lt $bitmap.Height - 12; $y += 2) {
+                   for ($x = 0; $x -lt $bitmap.Width; $x += 2) {
+                     $pixel = $bitmap.GetPixel($x, $y)
+                     if ([Math]::Abs($pixel.R - 25) -le 2 -and
+                         [Math]::Abs($pixel.G - 32) -le 2 -and
+                         [Math]::Abs($pixel.B - 43) -le 2) {
+                       $surfacePixels++
+                       if ($x -lt $minX) { $minX = $x }
+                       if ($x -gt $maxX) { $maxX = $x }
+                     }
+                   }
+                 }
+                 if ($surfacePixels -lt 1000) {
+                   throw "ACE GUI screenshot contains too little rendered panel content below the header ($surfacePixels sampled surface pixels): $Path"
+                 }
+                 if ($RequireCentered) {
+                   $contentCenter = ($minX + $maxX) / 2.0
+                   $viewportCenter = $bitmap.Width / 2.0
+                   if ([Math]::Abs($contentCenter - $viewportCenter) -gt 40) {
+                     throw "Maximized ACE content is not centered: center=$contentCenter viewport=$viewportCenter bounds=$minX..$maxX"
+                   }
+                   if (($maxX - $minX) -gt 940) {
+                     throw "Maximized ACE content exceeds the 900 px design width: bounds=$minX..$maxX"
+                   }
+                 }
+                 Write-Host "Visible ACE panel pixels: $surfacePixels; horizontal bounds: $minX..$maxX"
+               } finally { $bitmap.Dispose() }
+             }
+
+             Save-AceScreenshot (Join-Path $PWD "artifacts/ACE-GUI-Screenshot.png") $rect.Left $rect.Top $w $h
+             Assert-AceVisibleContent (Join-Path $PWD "artifacts/ACE-GUI-Screenshot.png") $false
+
+             # Capture the actual maximized desktop state and assert the rendered
+             # panel surfaces are centered rather than merely checking window bounds.
+             [AceWindow]::ShowWindow($hwnd, 3) | Out-Null
+             Start-Sleep -Seconds 2
+             if (![AceWindow]::GetWindowRect($hwnd, [ref]$rect)) { throw "Could not read maximized ACE GUI window bounds" }
+             $maxWidth = $rect.Right - $rect.Left
+             $maxHeight = $rect.Bottom - $rect.Top
+             if ($maxWidth -lt 1100 -or $maxHeight -lt 650) {
+               throw "ACE did not maximize to the hosted desktop: size=$maxWidth x $maxHeight"
+             }
+             $maximizedScreenshot = Join-Path $PWD "artifacts/ACE-GUI-Maximized-Screenshot.png"
+             Save-AceScreenshot $maximizedScreenshot $rect.Left $rect.Top $maxWidth $maxHeight
+             Assert-AceVisibleContent $maximizedScreenshot $true
           } finally { if (!$proc.HasExited) { Stop-Process -Id $proc.Id -Force } }
       - name: Upload standalone GUI screenshot
         if: always() && steps.gui_screenshot.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: ACE-GUI-Screenshot
-          path: artifacts/ACE-GUI-Screenshot.png
+          name: ACE-GUI-Screenshots
+          path: |
+            artifacts/ACE-GUI-Screenshot.png
+            artifacts/ACE-GUI-Maximized-Screenshot.png
           if-no-files-found: error
 
       - name: Prepare emergency Windows binary bundle

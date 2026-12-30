@@ -1185,15 +1185,14 @@ impl eframe::App for AceApp {
                     .inner_margin(egui::Margin::same(18)),
             )
             .show(ui, |ui| {
-                let available_width = ui.available_width();
-                let content_width = available_width.min(900.0);
-                let side_margin = ((available_width - content_width) * 0.5).max(0.0);
-                ui.horizontal(|ui| {
-                    ui.add_space(side_margin);
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(content_width, ui.available_height()),
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| {
+                let content_width = ui.available_width().min(900.0);
+                ui.with_layout(
+                    egui::Layout::top_down(egui::Align::Center),
+                    |ui| {
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(content_width, ui.available_height()),
+                            egui::Layout::top_down(egui::Align::Min),
+                            |ui| {
                 egui::ScrollArea::vertical()
                     .id_salt("ace-main-content")
                     .auto_shrink([false, false])
