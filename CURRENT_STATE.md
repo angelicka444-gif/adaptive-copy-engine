@@ -90,3 +90,8 @@
 - Hotkey-started copy requests taskbar attention and audible completion/error feedback.
 - Queue scrollbar is always visible with drag scrolling. Settings are divided into Hotkeys and Explorer tabs.
 - Main content is centered and width-capped on maximized displays, while narrow-window layout remains responsive.
+
+
+### Alt+V window-restore and destination-picker follow-up
+- The hotkey event restores/unminimizes ACE first. If no destination is configured, the native folder picker is deferred for two GUI frames so the restored owner window is ready before the dialog is shown.
+- The audible success/error cue uses a direct Windows user32 MessageBeep binding, avoiding reliance on an unavailable windows-sys generated symbol.

@@ -65,7 +65,7 @@ Hosted Windows CI доказывает поведение только на runn
 ## Alt+V paste
 - Verify Alt+V registration, then inject the default chord and assert a PasteResult reaches the GUI event channel.
 - Verify CF_HDROP read retry, an explicit status on failure, and native Alt+V fallback when the clipboard does not contain file paths.
-- Verify a valid file-drop clipboard adds files and starts the copy using the selected destination directory. When no valid destination is configured, Alt+V must show the native folder picker and start after selection.
+- Verify a valid file-drop clipboard adds files and starts the copy using the selected destination directory. When no valid destination is configured, Alt+V must restore the main window first, then show the native folder picker and start after selection.
 - If a paste arrives while another copy is active, verify it is queued and begins automatically after the current successful batch; verify errors are not silently retried.
 - Verify hotkey-started completion shows the final summary in the primary status, removes completed files from the pending queue, requests taskbar attention and plays a completion/error cue.
 

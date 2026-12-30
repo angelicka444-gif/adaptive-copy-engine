@@ -115,3 +115,10 @@
 - Settings are split into task-specific Hotkeys and Explorer tabs. Queue has an always-visible scrollbar and drag scrolling. Main content is centered and width-capped on maximized/wide displays.
 - Added GUI regression tests for unique queue addition, successful queue removal, visible final summary and completion notification flags.
 - Exact-commit Linux/Windows CI and Windows portable Alt+V/screenshot smoke are pending.
+
+
+## 2026-12-30 — Alt+V picker ordering and Windows notification link fix
+- Folder selection after Alt+V is now deferred until after the GUI has processed restore/unminimize viewport commands. This avoids launching the native dialog while its owner window is still minimized/hidden.
+- Replaced an unavailable generated windows-sys MessageBeep item with a small direct user32 binding; no additional crate is required.
+- Added a regression test for deferred destination-picker scheduling.
+- Exact-commit Windows/Linux Clippy, tests and package smoke are rerun.

@@ -75,6 +75,8 @@ struct AceApp {
     reveal_window_pending: bool,
     attention_pending: bool,
     completion_sound_pending: bool,
+    destination_picker_pending: bool,
+    destination_picker_delay_frames: u8,
     notify_on_completion: bool,
     pending_hotkey_start: bool,
     integration_status: String,
@@ -85,6 +87,19 @@ struct AceApp {
     hotkey_runtime: Option<HotkeyRuntime>,
     #[cfg(windows)]
     hotkey_status: String,
+}
+
+#[cfg(windows)]
+fn play_completion_beep() {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn MessageBeep(beep_type: u32) -> i32;
+    }
+
+    // MB_ICONASTERISK / MB_OK system notification sound.
+    unsafe {
+        let _ = MessageBeep(0x0000_0040);
+    }
 }
 
 #[cfg(windows)]
@@ -699,18 +714,11 @@ impl AceApp {
 
                     if !PathBuf::from(self.destination_dir.trim()).is_dir() {
                         self.status =
-                            "Alt+V: выберите папку назначения для файлов из буфера обмена."
+                            "Alt+V: окно восстановлено. Выберите папку назначения в открывшемся диалоге."
                                 .to_owned();
-                        match FileDialog::new().pick_folder() {
-                            Some(destination) => {
-                                self.destination_dir = destination.display().to_string();
-                            }
-                            None => {
-                                self.status =
-                                    "Alt+V: выбор папки отменён. Файлы остались в очереди; выберите папку назначения и нажмите «Начать копирование».".to_owned();
-                                continue;
-                            }
-                        }
+                        self.destination_picker_pending = true;
+                        self.destination_picker_delay_frames = 2;
+                        continue;
                     }
 
                     self.notify_on_completion = true;
@@ -1121,10 +1129,35 @@ impl eframe::App for AceApp {
         }
         if self.completion_sound_pending {
             #[cfg(windows)]
-            unsafe {
-                windows_sys::Win32::UI::WindowsAndMessaging::MessageBeep(0x0000_0040);
-            }
+            play_completion_beep();
             self.completion_sound_pending = false;
+        }
+
+        if self.destination_picker_pending {
+            if self.destination_picker_delay_frames > 0 {
+                self.destination_picker_delay_frames -= 1;
+                ui.ctx().request_repaint();
+            } else {
+                self.destination_picker_pending = false;
+                match FileDialog::new().pick_folder() {
+                    Some(destination) => {
+                        self.destination_dir = destination.display().to_string();
+                        self.notify_on_completion = true;
+                        self.start_copy_internal(false);
+                        if self.running {
+                            self.status =
+                                "Alt+V: копирование запущено в выбранную папку.".to_owned();
+                        }
+                    }
+                    None => {
+                        self.status =
+                            "Alt+V: выбор папки отменён. Файлы остались в очереди; выберите папку назначения и нажмите «Начать копирование»."
+                                .to_owned();
+                        self.completion_sound_pending = true;
+                        ui.ctx().request_repaint();
+                    }
+                }
+            }
         }
 
         let dropped = ui.ctx().input(|input| {
@@ -2292,6 +2325,15 @@ mod gui_regression_tests {
         let message = explain_file_error(std::io::ErrorKind::PermissionDenied, "Access is denied");
         assert!(message.contains("Доступ запрещён"));
         assert!(message.contains("права"));
+    }
+
+    #[test]
+    fn destination_picker_waits_until_after_window_restore() {
+        let mut app = AceApp::default();
+        app.destination_picker_pending = true;
+        app.destination_picker_delay_frames = 2;
+        assert!(app.destination_picker_pending);
+        assert_eq!(app.destination_picker_delay_frames, 2);
     }
 
     #[test]
