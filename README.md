@@ -24,13 +24,13 @@ Windows QA отдельно проверяет регистрацию горяч
 <!-- BEGIN AUTO-RELEASE -->
 ## Последний релиз
 
-**[ACE v1.0.8](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/tag/v1.0.8)** · релиз · опубликован 2026-12-30
+**[ACE v1.0.9](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/tag/v1.0.9)** · релиз · опубликован 2026-12-30
 
-- [ACE-CLI-1.0.8-win-x64.exe](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.8/ACE-CLI-1.0.8-win-x64.exe) (0.31 MiB)
-- [ACE-GUI-1.0.8-win-x64.exe](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.8/ACE-GUI-1.0.8-win-x64.exe) (12.73 MiB)
-- [ACE-Portable-1.0.8-win-x64.zip](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.8/ACE-Portable-1.0.8-win-x64.zip) (5.55 MiB)
-- [RELEASE-QA.txt](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.8/RELEASE-QA.txt) (0.00 MiB)
-- [SHA256SUMS.txt](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.8/SHA256SUMS.txt) (0.00 MiB)
+- [ACE-CLI-1.0.9-win-x64.exe](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.9/ACE-CLI-1.0.9-win-x64.exe) (0.31 MiB)
+- [ACE-GUI-1.0.9-win-x64.exe](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.9/ACE-GUI-1.0.9-win-x64.exe) (12.73 MiB)
+- [ACE-Portable-1.0.9-win-x64.zip](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.9/ACE-Portable-1.0.9-win-x64.zip) (5.56 MiB)
+- [RELEASE-QA.txt](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.9/RELEASE-QA.txt) (0.00 MiB)
+- [SHA256SUMS.txt](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/download/v1.0.9/SHA256SUMS.txt) (0.00 MiB)
 
 [Все релизы](https://github.com/angelicka444-gif/adaptive-copy-engine/releases)
 
