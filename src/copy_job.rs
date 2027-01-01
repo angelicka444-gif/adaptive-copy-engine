@@ -1029,11 +1029,11 @@ mod tests {
     fn copying_file_onto_itself_never_truncates_or_mutates_source() {
         let dir = TestDir::new();
         let path = dir.path().join("same-file.bin");
-        let expected = b"preserve the original bytes";
-        fs::write(&path, expected).expect("write source");
+        let expected = b"preserve the original bytes".to_vec();
+        fs::write(&path, &expected).expect("write source");
 
-        let error = copy_file(&path, &path)
-            .expect_err("the existing source path must not be overwritten");
+        let error =
+            copy_file(&path, &path).expect_err("the existing source path must not be overwritten");
 
         assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
         assert_eq!(fs::read(&path).expect("read original file"), expected);
