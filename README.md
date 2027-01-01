@@ -39,6 +39,8 @@ Windows QA отдельно проверяет регистрацию горяч
 ## Скачать
 
 Откройте [последний GitHub Release](https://github.com/angelicka444-gif/adaptive-copy-engine/releases/latest):
+
+**Установка не требуется:** в ACE нет Setup EXE и инсталлятора. Скачайте portable ZIP, распакуйте его и запускайте GUI; Explorer-интеграция включается из настроек программы.
 - `ACE-GUI-…-win-x64.exe` — графическое приложение.
 - `ACE-CLI-…-win-x64.exe` — консольная версия.
 - `ACE-Portable-…-win-x64.zip` — portable-комплект.
