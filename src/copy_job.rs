@@ -1026,7 +1026,7 @@ mod tests {
     }
 
     #[test]
-    fn copying_file_onto_itself_never_truncates_or_mutates_source() {
+    fn same_path_copy_conflict_preserves_source_and_cleans_private_temp() {
         let dir = TestDir::new();
         let path = dir.path().join("same-file.bin");
         let expected = b"preserve the original bytes".to_vec();
