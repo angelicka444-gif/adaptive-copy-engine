@@ -1026,6 +1026,25 @@ mod tests {
     }
 
     #[test]
+    fn copying_file_onto_itself_never_truncates_or_mutates_source() {
+        let dir = TestDir::new();
+        let path = dir.path().join("same-file.bin");
+        let expected = b"preserve the original bytes";
+        fs::write(&path, expected).expect("write source");
+
+        let error = copy_file(&path, &path)
+            .expect_err("the existing source path must not be overwritten");
+
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&path).expect("read original file"), expected);
+        let entries = fs::read_dir(dir.path())
+            .expect("read directory")
+            .map(|entry| entry.expect("directory entry").file_name())
+            .collect::<Vec<_>>();
+        assert_eq!(entries, vec![std::ffi::OsString::from("same-file.bin")]);
+    }
+
+    #[test]
     fn supports_spaces_and_unicode_in_paths() {
         let dir = TestDir::new();
         let source = dir.path().join("исходный файл с пробелами.txt");
