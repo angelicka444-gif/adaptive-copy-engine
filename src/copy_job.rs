@@ -832,6 +832,26 @@ mod tests {
     }
 
     #[test]
+    fn rejects_directory_destination_that_resolves_to_source() {
+        let dir = TestDir::new();
+        let source = dir.path().join("source");
+        fs::create_dir(&source).expect("create source");
+        fs::write(source.join("keep.txt"), b"keep").expect("write source");
+
+        // A syntactically different path must not bypass the canonical
+        // source/destination containment check.
+        let destination = source.join(".");
+        let error = copy_directory(&source, &destination)
+            .expect_err("a destination resolving to the source must be rejected");
+
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert_eq!(
+            fs::read(source.join("keep.txt")).expect("read preserved source"),
+            b"keep"
+        );
+    }
+
+    #[test]
     fn pre_cancelled_empty_tree_does_not_create_destination() {
         let dir = TestDir::new();
         let source = dir.path().join("empty-source");
